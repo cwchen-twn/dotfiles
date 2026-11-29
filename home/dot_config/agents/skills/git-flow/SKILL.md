@@ -100,6 +100,8 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
 
 - Never commit to the default branch.
 - Never start on an unrelated branch.
+- Never edit in the main checkout: it stays on a clean default branch, so several agents can work in one repo at once.
+  Read-only work (questions, reviews, plans) stays there.
 
 1. **Issue.** Search first; create one only if none exists. Use [templates/issue.md](templates/issue.md) and leave out
    any section that would be empty:
@@ -116,11 +118,25 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
    do it by itself. Only the issue goes on the board. Its PR is linked by `Closes #N`, and Renovate PRs stay off
    boards (§3).
 
-2. **Branch.** Create it from an up-to-date default branch and name it `<issue>-<short-slug>`:
+2. **Branch in its own worktree.** One issue = one branch = one worktree = one PR. Name it `<issue>-<short-slug>`,
+   create it from the up-to-date remote default branch under `.claude/worktrees/` (gitignored globally), and move the
+   session into it:
 
    ```bash
-   git switch main && git pull --ff-only && git switch -c 48-git-flow
+   git fetch origin && git worktree add -b 48-git-flow .claude/worktrees/48-git-flow origin/main
    ```
+
+   Then `EnterWorktree` with `path: .claude/worktrees/48-git-flow` (not `name`: that picks its own branch name) and
+   `mise trust` there, since mise trusts by path. The pre-commit and pre-push hooks live in the shared `.git/hooks`,
+   so the gate runs unchanged. A PreToolUse hook (`~/.claude/hooks/main-worktree-guard.sh`) denies Edit/Write in the
+   main checkout of a repo with a Git profile; Bash writes (`sed -i`, `git commit`) are on you.
+
+   **Parallel agents:**
+   - Deploys and applies (`make deploy`, `terraform apply`, `chezmoi apply`) run from the main checkout after the
+     merge, one at a time. Worktrees are for changes, not for state that lives outside git.
+   - Caches (`node_modules`, `.terraform`, `build/`) are per worktree and cost disk; `make init` only if the repo's
+     targets need them.
+   - A subagent that writes files gets `isolation: "worktree"`.
 
 3. **Draft PR/MR.** Push and open it as soon as the work is "ready to push" (top of this skill), and keep it a draft
    until the user marks it ready, or until it is an agent-merged PR whose CI passed.
@@ -172,13 +188,16 @@ Rules for every style:
 
   GitLab and GitHub have no server-side fallback here: a local `git rebase origin/main` and
   `git push --force-with-lease` of the branch run only when the user asks.
-- After the merge: `git switch main && git pull --ff-only`, then `git branch -D <branch>` (`-D`: a server rebase
-  rewrote its commits, so `-d` refuses). Archive any OpenSpec change: `openspec archive <change>`.
+- After the merge: `ExitWorktree` with `action: keep` (back to the main checkout; in a session that started inside
+  the worktree it is a no-op, so prefix each command with `git -C <main checkout>`), then
+  `git pull --ff-only && git worktree remove .claude/worktrees/<branch> && git branch -D <branch>` (`-D`: a server
+  rebase rewrote its commits, so `-d` refuses). Archive any OpenSpec change: `openspec archive <change>`.
 
 **Stacked PRs** (work that splits into dependent changes):
 
-- Branch each one from the previous branch's tip, not from `main`. Every PR still targets `main`; its body says
-  `Stacked on #<n>, merge after it`.
+- Branch each one from the previous branch's tip, not from `main`, in its own worktree
+  (`git worktree add -b <next> .claude/worktrees/<next> <previous-branch>`). Every PR still targets `main`; its body
+  says `Stacked on #<n>, merge after it`.
 - Merge in order. Each fast-forwards when the previous one did; if the previous one took the server rebase, the next
   one takes it too.
 
@@ -208,4 +227,4 @@ What the agent does unasked, and what waits for the user:
 
 | Unasked | Only when asked |
 |---|---|
-| issue, branch, commits, push the issue branch and open its draft PR once ready to push, merge an agent-merged PR (docs, Renovate patch/minor, `planned`) once CI passed, `make release` preview, watching CI, reporting | force-push, push to `main`, mark any other PR ready or merge it, `make release … confirm=yes`, merge an infra bump PR, deploy |
+| issue, branch and its worktree (and removing both after the merge), commits, push the issue branch and open its draft PR once ready to push, merge an agent-merged PR (docs, Renovate patch/minor, `planned`) once CI passed, `make release` preview, watching CI, reporting | force-push, push to `main`, mark any other PR ready or merge it, `make release … confirm=yes`, merge an infra bump PR, deploy |

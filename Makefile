@@ -76,7 +76,7 @@ clean:
 ##apply/dry: Show what chezmoi apply would change on this machine (read-only)
 .PHONY: apply/dry
 apply/dry:
-	chezmoi apply --dry-run --verbose
+	chezmoi apply --dry-run --verbose --source "$(CURDIR)"
 
 ##lint/public: No internal IPs or work domains in tracked files (public repo)
 .PHONY: lint/public

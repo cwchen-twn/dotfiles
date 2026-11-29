@@ -194,7 +194,7 @@ missing language server.
 | Specs | OpenSpec (`openspec init` per repo, `/openspec-*` skills) | mise (npm) |
 | New project (repo from the Gitea `project-template`, clone, `make init`, Claude on `/kickoff`) | `new-project` script + `kickoff` skill | `dot_local/bin/`, `dot_config/agents/skills/` |
 | PRD, flows, sitemap, HTML mockups | `product-docs` skill | `dot_config/agents/skills/` |
-| Git (issue → branch → draft PR → fast-forward merge, on tea, glab or gh) | `git-flow` skill + the repo's `## Git profile` | `dot_config/agents/skills/` |
+| Git (issue → branch in its own worktree → draft PR → fast-forward merge, on tea, glab or gh) | `git-flow` skill + the repo's `## Git profile`; hooks deny edits in a main checkout and plans without a `Merge:` line | `dot_config/agents/skills/`, `dot_claude/hooks/` |
 | Task interface (`make help`, `make audit` = the gate) | `makefile` skill | `dot_config/agents/skills/` |
 | Review | built-in `/code-review`, plus pr-review-toolkit | plugin |
 | Security | built-in `/security-review`, plus security-guidance (patterns + Sonnet commit review; per-turn review off) | plugin, `env` in settings |

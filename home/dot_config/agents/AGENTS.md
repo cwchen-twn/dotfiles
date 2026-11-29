@@ -35,7 +35,9 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   (slow-moving config: one grouped PR a month). The self-hosted runner in `renovate-config` finds it by itself. Its PRs
   are `chore(deps):`.
 - **Git runs through the `git-flow` skill:**
-  - issue → `<issue>-<slug>` branch → draft PR/MR → fast-forward merge;
+  - issue → `<issue>-<slug>` branch in its own worktree (`.claude/worktrees/<issue>-<slug>`) → draft PR/MR →
+    fast-forward merge. The main checkout stays on a clean `main`, so several agents can work in one repo; a hook
+    denies edits there;
   - the repo's `## Git profile` overrides the defaults.
   - Commit, push the issue branch and open its draft PR once the gate and reviews pass ("Ready to push").
     Push in its own Bash call, with nothing chained to it.
