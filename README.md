@@ -152,8 +152,10 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   press keys through `~/.local/bin/sendkey` (wtype). Title bars in Catppuccin (`themerc-override`).
   `clip-img FILE` puts an image on the clipboard as an image: Ctrl+V in Claude Code attaches it (screenshots are
   copied the same way). kitty takes dropped files and folders too (pastes the path).
-- fcitx5 (desktop app): US keyboard + Chewing (`~/.config/fcitx5/profile`, chezmoi; stop fcitx5 before editing it by
-  hand, it saves its profile on exit). Ctrl+Space toggles, Shift_L switches temporarily. CJK font: `fonts-noto-cjk`.
+- fcitx5 (desktop app): US keyboard, Chewing and Spanish (Latin American layout, `keyboard-latam`)
+  (`~/.config/fcitx5/profile`, chezmoi; stop fcitx5 before editing it by hand, it saves its profile on exit).
+  Ctrl+Space toggles between US and the last one used, Shift_L switches temporarily; the tray menu picks Chewing or
+  Spanish. CJK font: `fonts-noto-cjk`.
 - Brave: fixed defaults are managed policies (`/etc/brave/policies/managed/dotfiles.json`: no Rewards/Wallet/VPN/News/Leo,
   no password manager, Bitwarden extension forced). Bookmarks, extensions and settings travel with Brave Sync;
   the profile directory is deliberately not in this repo.
