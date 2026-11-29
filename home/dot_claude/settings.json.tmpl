@@ -41,13 +41,14 @@
       "Bash(gh pr merge *)",
       "Bash(git tag *)",
       "Bash(make release *)",
-      "Bash(make deploy*)"
+      "Bash(make deploy*)",
+      "Bash(new-project *)"
     ]
   },
   "autoMode": {
     "environment": [
       "$defaults",
-      "Source control: the user's own forges (self-hosted Gitea via tea, GitLab via glab, GitHub via gh). Pushing an <issue>-<slug> feature branch and opening a draft PR/MR on it is routine once make audit passes, which the pre-push hook enforces. Marking ready and merging through the Gitea merge API (Do fast-forward-only, or Do rebase when main moved) is routine once CI passed, for docs-only PRs, Renovate patch/minor PRs, and PRs whose body says 'Merge: agent (agreed in plan)' (the plan the user approved carries a 'Merge: agent (...)' line; the PR gets it when opened, not just before merging). Merging any other PR, merge commits, force-pushing, pushing to main, tags and deploys are not routine."
+      "Source control: the user's own forges (self-hosted Gitea via tea, GitLab via glab, GitHub via gh). Pushing an <issue>-<slug> feature branch and opening a draft PR/MR on it is routine once make audit passes, which the pre-push hook enforces. Marking ready and merging through the Gitea merge API (Do fast-forward-only, or Do rebase when main moved) is routine once CI passed, for docs-only PRs, Renovate patch/minor PRs, and PRs whose body says 'Merge: agent (agreed in plan)' (the plan the user approved carries a 'Merge: agent (...)' line; the PR gets it when opened, not just before merging). Merging any other PR, merge commits, force-pushing, pushing to main, tags and deploys are not routine. Posting one status comment on the issue being worked on, and editing that same comment in place (tea api POST issues/<n>/comments, PATCH issues/comments/<id>), is routine. Creating a repository (new-project) is not routine: it always asks."
     ]
   },
   "hooks": {

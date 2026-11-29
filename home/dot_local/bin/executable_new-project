@@ -9,6 +9,8 @@
 #    Gitea fills $REPO_NAME and $REPO_DESCRIPTION in the template's CLAUDE.md and README.
 # 2. Clones it over HTTPS into ~/Documents/Gitea/<owner>/<name> and runs `make init`.
 # 3. Starts an interactive `claude "/kickoff"` there: you explain the idea, and the product-docs flow begins.
+#    With --no-claude it stops after make init: that is how a Claude session that already talked through the idea
+#    runs it, and then continues kickoff in the same session (AGENTS.md, "A new idea starts as a conversation").
 # The template is a separate repo; its Makefile follows the makefile skill's templates/Makefile.base.
 set -euo pipefail
 

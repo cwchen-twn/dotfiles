@@ -192,12 +192,13 @@ missing language server.
 | Library docs | context7 (hosted MCP, API key) | registered by the claude script (MCP keys below) |
 | Frontend design | frontend-design | plugin |
 | Specs | OpenSpec (`openspec init` per repo, `/openspec-*` skills) | mise (npm) |
-| New project (repo from the Gitea `project-template`, clone, `make init`, Claude on `/kickoff`) | `new-project` script + `kickoff` skill | `dot_local/bin/`, `dot_config/agents/skills/` |
+| New project (repo from the Gitea `project-template`, clone, `make init`, Claude on `/kickoff`; or `--no-claude` from the session that talked through the idea, which continues kickoff itself) | `new-project` script + `kickoff` skill | `dot_local/bin/`, `dot_config/agents/skills/` |
 | PRD, flows, sitemap, HTML mockups | `product-docs` skill | `dot_config/agents/skills/` |
 | Git (issue → branch in its own worktree → draft PR → fast-forward merge, on tea, glab or gh) | `git-flow` skill + the repo's `## Git profile`; hooks deny edits in a main checkout and plans without a `Merge:` line | `dot_config/agents/skills/`, `dot_claude/hooks/` |
 | Task interface (`make help`, `make audit` = the gate) | `makefile` skill | `dot_config/agents/skills/` |
 | Review | built-in `/code-review`, plus pr-review-toolkit | plugin |
 | Security | built-in `/security-review`, plus security-guidance (patterns + Sonnet commit review; per-turn review off) | plugin, `env` in settings |
+| Implementation | `implementer` agent (Sonnet): the approved plan from the issue body, in the issue's worktree; commits, never pushes | `dot_claude/agents/` |
 | Tests | `test-runner` agent (Haiku, `make audit`) | `dot_claude/agents/` |
 | E2E | `e2e-tester` agent (Playwright MCP, scoped to the agent, drives the installed Brave) | `dot_claude/agents/`, mise (npm) |
 | UI mockups | local HTML reviewed live in your browser; headless Brave screenshots are Claude's own layout check; Artifact only on request | `product-docs` skill |

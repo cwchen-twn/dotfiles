@@ -59,16 +59,36 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   Images that carry personal data go to a private org (`catopia`), and so does the repo that builds them: Gitea
   package visibility follows the owner, and a package links only to a repo of the same owner. Open code and shared
   tooling stay on `cwchen-twn`. Details in git-flow §4.
-- **A new project starts with `new-project <name> [description] [--owner <org>]`:** it generates the repo from the Gitea
-  `project-template`, clones it, runs `make init` and opens Claude on `/kickoff` (the `kickoff` skill), which takes the
-  idea and hands off to `product-docs`.
+- **A new idea starts as a conversation, the repo comes second.** Start idea sessions in the workspace root
+  `~/Documents/Gitea`, not inside a repo: `cd` and `EnterWorktree` only reach repos under the launch directory, and the
+  idea may belong in an existing one. When it needs a new repo, agree on name, owner (`catopia` for personal data) and
+  visibility. Then run `new-project <name> [description] [--owner <org>] --no-claude` (it always asks: it creates a
+  repo on the forge). It generates the repo from the Gitea `project-template`, clones it to
+  `~/Documents/Gitea/<owner>/<name>` and runs `make init`. Continue with the `kickoff` skill in the same session; it
+  skips the questions already answered and hands off to `product-docs`. Run by hand without `--no-claude`, the script
+  opens a new Claude session on `/kickoff` instead.
 - **New apps or UI features start with the `product-docs` skill:** PRD → Mermaid flows and sitemap → HTML mockups
   reviewed live in the local browser before any code. Then an OpenSpec change (`/openspec-propose`) where the repo
   uses OpenSpec.
 - **App media (images, icons, video) goes through the `mint` skill:** prompts in `assets/manifest.yaml`,
   generated with `mint` (machines with the `mint` extra), outputs committed. Never call a provider directly:
   the backend behind `mint` changes when a subscription does.
-- **The main session plans, implements and decides; subagents return conclusions, not logs.** Delegate:
+- **The main session plans, reviews and decides; the `implementer` implements.** Once the user approves a plan:
+  1. Put the plan in the issue body in the brief format (git-flow §1: Goal, Acceptance criteria, Risk tier,
+     `Merge:` line, Steps), and create the issue's worktree.
+  2. Post the issue's status comment, and edit it in place at each milestone (git-flow §1).
+  3. Hand the `implementer` (Sonnet) the issue number, the worktree's absolute path and the issue body, and wait. It
+     edits, runs the gate and commits; it never pushes or comments.
+  4. Review its diff and report: "Before a PR" below. Fix small findings yourself, or resume it with `SendMessage`.
+     After a second `blocked`, take over.
+  5. Push, and open the draft PR with its `## Lessons` (git-flow §1 step 3).
+
+  A change of a few lines with no iteration doesn't need the round trip; make it directly. Product docs, mockups and
+  other work shaped in conversation with the user stay in the main session too.
+
+  **Review is the bottleneck, not agents.** With 3 or more of your draft PRs awaiting the user's review, say so
+  before starting another.
+- **Subagents return conclusions, not logs.** Besides the `implementer`, delegate:
   - `test-runner` after a change and before committing (runs `make audit`, reports failures only);
   - `e2e-tester` for web UI flows and mockup comparison (Playwright);
   - `infra-reviewer` before committing Terraform, Helm, Ansible, Kubernetes or CI changes (read-only checks);
@@ -80,5 +100,18 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   - `/code-review` on the diff;
   - `/security-review` when auth, input handling, secrets or crypto changed;
   - `infra-reviewer` for infra diffs.
+- **Action tiers: friction only where consent matters.** Every action falls in a tier, and the strictest rule that
+  matches wins: a repo profile or project setting can tighten a tier, never loosen it.
+
+  | Tier | Actions | Who, and the gate |
+  |---|---|---|
+  | 0 read | read, search, web research | anyone |
+  | 1 write local | edit in an issue worktree, commit | `implementer` and main session; a hook keeps edits out of main checkouts |
+  | 2 share draft | push the issue branch, open a draft PR, the issue's status comment | main session: push and PR once "Ready to push" holds, the status comment from the start |
+  | 3 land | merge, tag, release | main session for the `Merge: agent` classes after CI; otherwise the user (`permissions.ask`) |
+  | 4 irreversible or outside | deploy, force-push, push to `main`, delete data, permissions, secrets, hooks, create a repo, publish outside the forge | the user, always |
+
+  The `Merge: ask` cases are the tier 4 list. A brief's **Risk tier** is the highest tier the change itself touches:
+  a docs fix is 3 (it only needs to land), a change to hooks, permissions or deploys is 4, so `Merge: ask`.
 - **Usage limits are shared.** Subagents run on Sonnet or Haiku. Keep the main context lean: delegate noisy output and
   `/compact` at natural breakpoints, rather than relying on a huge context.

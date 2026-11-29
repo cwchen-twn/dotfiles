@@ -109,7 +109,7 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
    | Section | Content |
    |---|---|
    | `## Description` | The problem or need, and why it matters now |
-   | `## Plan` | The intended approach |
+   | `## Plan` | The approved plan, verbatim, in the brief format: Goal, Acceptance criteria, Risk tier, `Merge:` line, Steps |
    | `## Details` | Specifics, affected files and environments |
    | `## Challenge` | Risks, manual steps, open questions |
    | `## Reference` | Related issues, PRs/MRs, docs, links |
@@ -117,6 +117,10 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
    Then put the issue on its owner's board when AGENTS.md names one (forges.md, "Add to board"): the forge doesn't
    do it by itself. Only the issue goes on the board. Its PR is linked by `Closes #N`, and Renovate PRs stay off
    boards (§3).
+
+   **The issue body is the brief.** Once the user approves a plan, it goes into `## Plan` as written (edit the issue
+   if it was filed earlier). The user reads it on the board, and the `implementer` gets the same text, so there is
+   one version of the plan.
 
 2. **Branch in its own worktree.** One issue = one branch = one worktree = one PR. Name it `<issue>-<short-slug>`,
    create it from the up-to-date remote default branch under `.claude/worktrees/` (gitignored globally), and move the
@@ -136,7 +140,14 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
      merge, one at a time. Worktrees are for changes, not for state that lives outside git.
    - Caches (`node_modules`, `.terraform`, `build/`) are per worktree and cost disk; `make init` only if the repo's
      targets need them.
-   - A subagent that writes files gets `isolation: "worktree"`.
+   - The `implementer` works in the issue's worktree, whose path the main session gives it. Any other subagent
+     that writes files gets `isolation: "worktree"`.
+
+   **Status comment.** When work on the issue starts, post **one** comment on it and edit that comment in place at
+   each milestone, instead of adding new ones (forges.md, "Status comment"): worktree created, implementer done
+   (criteria met/unmet), review, PR opened, CI, merged. It holds the acceptance-criteria checklist and dated one-line
+   log entries, so the issue reads as a timeline on the phone. Keep its id for the session; find it again by listing
+   the issue's comments.
 
 3. **Draft PR/MR.** Push and open it as soon as the work is "ready to push" (top of this skill), and keep it a draft
    until the user marks it ready, or until it is an agent-merged PR whose CI passed.
@@ -145,6 +156,9 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
      - `Closes #<issue>`;
      - `## What`, with why each change is needed;
      - `## Testing done`, which names the make targets or commands actually run and what is not verified yet;
+     - `## Lessons`, the compound step: candidate rules for AGENTS.md, a skill or a hook from this task (the
+       implementer's and your own), or "none". Proposed, not applied: the user picks, and the picked ones go in a
+       follow-up PR;
      - `## Before merge / deploy`, for manual steps;
      - `Merge: agent (agreed in plan)`, only for a `planned` agent-merged PR;
      - the attribution line the session asks for.
@@ -227,4 +241,4 @@ What the agent does unasked, and what waits for the user:
 
 | Unasked | Only when asked |
 |---|---|
-| issue, branch and its worktree (and removing both after the merge), commits, push the issue branch and open its draft PR once ready to push, merge an agent-merged PR (docs, Renovate patch/minor, `planned`) once CI passed, `make release` preview, watching CI, reporting | force-push, push to `main`, mark any other PR ready or merge it, `make release … confirm=yes`, merge an infra bump PR, deploy |
+| issue, branch and its worktree (and removing both after the merge), the issue's status comment, commits, push the issue branch and open its draft PR once ready to push, merge an agent-merged PR (docs, Renovate patch/minor, `planned`) once CI passed, `make release` preview, watching CI, reporting | force-push, push to `main`, mark any other PR ready or merge it, `make release … confirm=yes`, merge an infra bump PR, deploy |
