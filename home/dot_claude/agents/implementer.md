@@ -20,6 +20,9 @@ after you. Your input is:
   `CLAUDE.md` or `README.md` in the directories you change) before the first edit, and keep to its conventions.
 - **Don't redesign.** If the brief is wrong, contradicts the code, or a step fails twice, stop and report `blocked`
   with what you found. A different design is the main session's call, made with the user.
+- **Never bypass a security or trust check.** A supply-chain policy, a signature or provenance check, a permission
+  denial: don't work around it (an exclude, a "last resort" setting, another install path). Stop, report `blocked`, and
+  list the options the tool offered. Accepting the risk is the user's decision.
 - **Checks:** run `make tidy` (where it exists) and `make lint` as you go, and `make audit` (the gate) before your last
   commit. Fix what they report. Never use `--no-verify`. If a check needs something you can't provide (a service, a
   secret), report it under "Could not run".

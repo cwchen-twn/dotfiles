@@ -122,6 +122,13 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
    if it was filed earlier). The user reads it on the board, and the `implementer` gets the same text, so there is
    one version of the plan.
 
+   **Check the risky step before the hand-off.** A brief whose first step fails sends the implementer back as
+   `blocked`. Before writing it:
+   - a new tool or package pin installs: `mise install` it in a scratch dir (mise's npm backend refuses a package
+     when a transitive dependency lost its provenance, `trustPolicy=no-downgrade`);
+   - a command line the brief prescribes is the one you ran, with its exact flags (a fresh `--user-data-dir` hangs
+     headless Brave, for example).
+
 2. **Branch in its own worktree.** One issue = one branch = one worktree = one PR. Name it `<issue>-<short-slug>`,
    create it from the up-to-date remote default branch under `.claude/worktrees/` (gitignored globally), and move the
    session into it:
@@ -142,6 +149,9 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
      targets need them.
    - The `implementer` works in the issue's worktree, whose path the main session gives it. Any other subagent
      that writes files gets `isolation: "worktree"`.
+   - In a worktree session, compound shell commands (a heredoc with `$(…)`, functions, a chained `cd`) can be refused
+     as too complex to verify. Write payloads to files with Write, and run `git`, `tea` and loops as plain single
+     commands or a small script.
 
    **Status comment.** When work on the issue starts, post **one** comment on it and edit that comment in place at
    each milestone, instead of adding new ones (forges.md, "Status comment"): worktree created, implementer done

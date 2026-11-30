@@ -117,6 +117,9 @@ Start from [templates/Makefile.base](templates/Makefile.base), then add a snippe
   - Trigger on `push: branches: [main]` and `pull_request`, not on every push: a PR branch push would run twice.
   - Docs-only changes may skip it (`paths-ignore`: `"*.md"`, `"**/*.md"`, `docs/**`) when no branch protection
     requires the check; the pre-commit `make lint` still covers markdown.
+- **A CI job in the repo's own image** has to bootstrap: the image workflow builds on `main` only, so the PR that
+  points `ci.yaml` at the image can't run until the image exists. Land the image workflow first, in its own PR; the
+  PR that switches `ci.yaml` follows.
 - **The repo's CLAUDE.md** lists the main targets, with one line each, under a "Commands" heading.
 - **Git profile:** `gate: make audit` (pre-push and CI; `make lint` on commit). See the git-flow skill.
 - **Releases** (profile `tags: vX.Y.Z`): copy [templates/release.sh](templates/release.sh) to `scripts/release.sh`

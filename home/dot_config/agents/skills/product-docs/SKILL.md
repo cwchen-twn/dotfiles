@@ -51,6 +51,8 @@ Follow the **frontend-design** skill for the visual direction, and agree on that
    - Responsive from 390 px (phone) to 1280 px (desktop).
    - Links between mockups follow the sitemap, so the set is clickable.
    - For a mobile app, design at 390x844 first.
+   - A script that generates many screens for consistency is throwaway: don't commit it. Once generated, the HTML
+     files are the source, edited directly.
 2. **Look at it before the user does.** Screenshot every viewport in both themes with the installed Brave (headless
    Chromium, no extra browser), and read the PNGs. Fix overflow, clipping, contrast and alignment until they look right.
 
