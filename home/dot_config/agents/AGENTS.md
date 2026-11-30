@@ -61,10 +61,13 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   tooling stay on `cwchen-twn`. Details in git-flow §4.
 - **A new idea starts as a conversation, the repo comes second.** Start idea sessions in the workspace root
   `~/Documents/Gitea`, not inside a repo: `cd` and `EnterWorktree` only reach repos under the launch directory, and the
-  idea may belong in an existing one. When it needs a new repo, agree on name, owner (`catopia` for personal data) and
-  visibility. Then run `new-project <name> [description] [--owner <org>] --no-claude` (it always asks: it creates a
-  repo on the forge). It generates the repo from the Gitea `project-template`, clones it to
-  `~/Documents/Gitea/<owner>/<name>` and runs `make init`. Continue with the `kickoff` skill in the same session; it
+  idea may belong in an existing one. Such a session lists a repo's own skills under the repo's path
+  (`<owner>/<repo>:openspec-propose`): call them by exactly that name, also while working in one of the repo's
+  worktrees, which gets no skill names of its own (the files are the same). When it needs a new repo, agree on name,
+  owner (`catopia` for personal data) and visibility. Then run
+  `new-project <name> [description] [--owner <org>] --no-claude` (it always asks: it creates a repo on the forge).
+  It generates the repo from the Gitea `project-template`, clones it to `~/Documents/Gitea/<owner>/<name>` and runs
+  `make init`. Continue with the `kickoff` skill in the same session; it
   skips the questions already answered and hands off to `product-docs`. Run by hand without `--no-claude`, the script
   opens a new Claude session on `/kickoff` instead.
 - **New apps or UI features start with the `product-docs` skill:** PRD → Mermaid flows and sitemap → HTML mockups
