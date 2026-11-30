@@ -163,8 +163,9 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
      - the attribution line the session asks for.
    - When the work changes direction, update the body. It must describe what gets merged, not the first draft.
 
-   **Pick the lessons.** When you report the opened PR and its `## Lessons` isn't "none", ask the user one
-   multiple-choice question (AskUserQuestion, `multiSelect`) that lists them, each with where the rule would go. Then:
+   **Pick the lessons.** When you report the opened PR and its `## Lessons` isn't "none", ask the user which to keep
+   in one AskUserQuestion call: `multiSelect` questions listing the lessons, each with where the rule would go (up to
+   4 options per question and 4 questions per call; with more lessons, group related ones into one option). Then:
    - file each picked lesson as an issue in the repo that owns the rule (dotfiles for AGENTS.md, skills, agents and
      hooks; project-template for template files), in the brief format, on its owner's board, linking the PR. Lessons
      picked together may share one issue. Filing is tier 2: nothing changes until that issue's own PR merges;
