@@ -5,7 +5,7 @@
 # block in the installed Brave (headless, no download): the pinned `npm:mermaid` package from mise (config.toml,
 # claude-code extra) is loaded from the page by file://, and the results come back in the dumped DOM.
 # Prints `file:block N: ok` or Mermaid's parse error per block. Exit 0 = all parse, 1 = a block failed,
-# 2 = could not check (no Brave, no mermaid package, no mermaid block, no report).
+# 2 = could not check (no Brave, no mermaid package, no mermaid block, no report). KEEP=1 keeps the temp dir.
 set -euo pipefail
 
 die() {
@@ -33,8 +33,8 @@ mkdir "$work/blocks"
 for f in "$@"; do
     [ -f "$f" ] || die "$f: no such file"
     awk -v dir="$work/blocks" -v file="$f" -v start="$n" '
-		/^[ \t]*(```|~~~)[ \t]*mermaid[ \t]*$/ && !inb { inb = 1; k++; blk = k; out = sprintf("%s/%d.mmd", dir, start + k); printf "" > out; next }
-		inb && /^[ \t]*(```|~~~)[ \t]*$/ { inb = 0; close(out); printf "%s:block %d", file, blk > sprintf("%s/%d.label", dir, start + k); close(sprintf("%s/%d.label", dir, start + k)); next }
+		/^[ \t]*(```|~~~)[ \t]*mermaid[ \t]*$/ && !inb { inb = 1; k++; blk = k; out = sprintf("%s/%d.mmd", dir, start + k); printf "" > out; lbl = sprintf("%s/%d.label", dir, start + k); printf "%s:block %d", file, blk > lbl; close(lbl); next }
+		inb && /^[ \t]*(```|~~~)[ \t]*$/ { inb = 0; close(out); next }
 		inb { print > out }
 		END { print start + k > "/dev/stderr" }
 	' "$f" 2>"$work/count" || die "$f: could not read"
