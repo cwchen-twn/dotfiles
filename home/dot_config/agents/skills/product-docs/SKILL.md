@@ -36,8 +36,9 @@ Keep it short:
   → purpose → mockup file.
 
 Mermaid in Markdown renders on Gitea, GitHub and GitLab, and in nvim's markdown preview. **Check the syntax**: a broken
-diagram renders as an error block. Keep node IDs alphanumeric, and quote any label that contains punctuation:
-`A["Sign in (SSO)"]`.
+diagram renders as an error block. Run `mermaid-check docs/product/flows.md docs/product/sitemap.md` (the pinned
+`mermaid` package parsing each block in headless Brave) and fix until it passes. Keep node IDs alphanumeric, and quote
+any label that contains punctuation: `A["Sign in (SSO)"]`.
 
 ## Stage 3: UI mockups (`docs/product/mockups/<screen>.html`)
 
@@ -66,9 +67,7 @@ Follow the **frontend-design** skill for the visual direction, and agree on that
    ```
 
    - The window size is the viewport, so for a long page raise the height (e.g. `390,2400`) to capture all of it.
-   - No Brave on this machine? Use
-     `npx -y playwright screenshot --viewport-size=390,844 --full-page [--color-scheme=dark] <url> <png>` instead. It
-     downloads Chromium on first use.
+   - No Brave on this machine (it comes from the desktop role)? Skip this self-check and say so.
    - Add `.shots/` to `.gitignore` unless the user wants the screenshots committed.
    - **These screenshots are your own check, not a deliverable.** You can't see a rendered page any other way. Don't
      post them to the user unless they ask, or unless you're discussing a specific rendering problem.

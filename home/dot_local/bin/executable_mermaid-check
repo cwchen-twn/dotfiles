@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# mermaid-check <file.md>...: does every ```mermaid block in these Markdown files parse?
+#
+# A broken diagram renders as an error block on the forge, and an agent can't see that. This runs mermaid.parse() on each
+# block in the installed Brave (headless, no download): the pinned `npm:mermaid` package from mise (config.toml,
+# claude-code extra) is loaded from the page by file://, and the results come back in the dumped DOM.
+# Prints `file:block N: ok` or Mermaid's parse error per block. Exit 0 = all parse, 1 = a block failed,
+# 2 = could not check (no Brave, no mermaid package, no mermaid block, no report).
+set -euo pipefail
+
+die() {
+    echo "mermaid-check: $*" >&2
+    exit 2
+}
+
+[ $# -gt 0 ] || die "usage: mermaid-check <file.md>..."
+
+# The packaged binary: ~/.local/bin/brave-browser is a wrapper that adds force-dark flags.
+brave=/usr/bin/brave-browser
+[ -x "$brave" ] || brave="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+[ -x "$brave" ] || die "Brave not found (desktop role); skip the check and say so"
+
+dir=$(mise where npm:mermaid 2>/dev/null) || die "npm:mermaid is not installed: run chezmoi apply, then mise install"
+js=$(find "$dir" -path '*/dist/mermaid.min.js' -print -quit 2>/dev/null)
+[ -n "$js" ] || die "mermaid.min.js not found under $dir"
+
+work=$(mktemp -d)
+trap '[ -n "${KEEP:-}" ] || rm -rf "$work"' EXIT
+
+# One file per block: $work/blocks/<n>.mmd, with its label in <n>.label.
+n=0
+mkdir "$work/blocks"
+for f in "$@"; do
+    [ -f "$f" ] || die "$f: no such file"
+    awk -v dir="$work/blocks" -v file="$f" -v start="$n" '
+		/^[ \t]*(```|~~~)[ \t]*mermaid[ \t]*$/ && !inb { inb = 1; k++; blk = k; out = sprintf("%s/%d.mmd", dir, start + k); printf "" > out; next }
+		inb && /^[ \t]*(```|~~~)[ \t]*$/ { inb = 0; close(out); printf "%s:block %d", file, blk > sprintf("%s/%d.label", dir, start + k); close(sprintf("%s/%d.label", dir, start + k)); next }
+		inb { print > out }
+		END { print start + k > "/dev/stderr" }
+	' "$f" 2>"$work/count" || die "$f: could not read"
+    n=$(<"$work/count")
+done
+[ "$n" -gt 0 ] || die "no mermaid block in: $*"
+
+# JSON array of the sources, so quoting in the diagrams cannot break the page.
+for i in $(seq 1 "$n"); do
+    jq -Rs . "$work/blocks/$i.mmd"
+done | jq -s . >"$work/blocks.json"
+
+{
+    echo '<!doctype html><meta charset="utf-8"><pre id="out"></pre>'
+    echo "<script src=\"file://$js\"></script><script>"
+    echo "const blocks = $(<"$work/blocks.json");"
+    cat <<'JS'
+(async () => {
+  const out = document.getElementById("out");
+  mermaid.initialize({ startOnLoad: false });
+  for (let i = 0; i < blocks.length; i++) {
+    let r;
+    try { await mermaid.parse(blocks[i]); r = { n: i + 1, ok: true }; }
+    catch (e) { r = { n: i + 1, ok: false, msg: String((e && e.message) || e) }; }
+    out.textContent += "@@" + JSON.stringify(r) + "\n";
+  }
+  out.textContent += "@@DONE\n";
+})();
+</script>
+JS
+} >"$work/page.html"
+
+timeout 60 "$brave" --headless --disable-gpu --allow-file-access-from-files \
+    --virtual-time-budget=10000 --dump-dom "file://$work/page.html" >"$work/dom.html" 2>/dev/null || true
+
+grep -q '^@@DONE' "$work/dom.html" || die "the page never reported (is Brave headless working?)"
+sed -n 's/.*@@\({.*}\)$/\1/p; ' "$work/dom.html" | sed 's/&lt;/</g; s/&gt;/>/g; s/&quot;/"/g; s/&amp;/\&/g' >"$work/results.jsonl"
+
+rc=0
+while IFS= read -r line; do
+    i=$(jq -r .n <<<"$line")
+    label=$(<"$work/blocks/$i.label")
+    if [ "$(jq -r .ok <<<"$line")" = true ]; then
+        echo "$label: ok"
+    else
+        echo "$label: $(jq -r .msg <<<"$line")"
+        rc=1
+    fi
+done <"$work/results.jsonl"
+exit "$rc"

@@ -61,6 +61,10 @@ pnpm = "latest"
 "npm:@fission-ai/openspec" = "latest"     # `openspec init` per repo, /openspec-* skills
 "npm:@playwright/mcp" = "latest"          # e2e-tester subagent (playwright-mcp), drives Brave
 "npm:chrome-devtools-mcp" = "latest"      # perf-auditor subagent
+# A library, not a command (mise warns it installed no executables): `mermaid-check` loads its dist/mermaid.min.js in
+# headless Brave to parse the diagrams. Pinned, so the check is the same on every machine.
+# renovate: datasource=npm depName=mermaid
+"npm:mermaid" = "12.4.0"
 {{- end }}
 {{- end }}
 {{- if has "mint" .extras }}
