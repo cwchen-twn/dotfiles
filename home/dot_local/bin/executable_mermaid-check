@@ -32,20 +32,50 @@ n=0
 mkdir "$work/blocks"
 for f in "$@"; do
     [ -f "$f" ] || die "$f: no such file"
-    awk -v dir="$work/blocks" -v file="$f" -v start="$n" '
-		/^[ \t]*(```|~~~)[ \t]*mermaid[ \t]*$/ && !inb { inb = 1; k++; blk = k; out = sprintf("%s/%d.mmd", dir, start + k); printf "" > out; lbl = sprintf("%s/%d.label", dir, start + k); printf "%s:block %d", file, blk > lbl; close(lbl); next }
-		inb && /^[ \t]*(```|~~~)[ \t]*$/ { inb = 0; close(out); next }
-		inb { print > out }
+    # Fences as on the forge: up to 3 spaces of indent, 3+ backticks or tildes, closed only by the same character
+    # at least as long. A ```mermaid line inside another fenced block (a Markdown example) is not a diagram.
+    F="$f" awk -v dir="$work/blocks" -v start="$n" '
+		function fence(s,    ind, c, len) {
+			ind = match(s, /[^ ]/) - 1
+			if (ind < 0 || ind > 3) return ""
+			c = substr(s, ind + 1, 1)
+			if (c != "`" && c != "~") return ""
+			len = 0
+			while (substr(s, ind + 1 + len, 1) == c) len++
+			if (len < 3) return ""
+			rest = substr(s, ind + 1 + len)
+			return substr(s, ind + 1, len)
+		}
+		{
+			m = fence($0)
+			if (open == "") {
+				if (m == "") next
+				open = m
+				info = rest; gsub(/^[ \t]+|[ \t]+$/, "", info)
+				if (info == "mermaid") {
+					inb = 1; k++
+					out = sprintf("%s/%d.mmd", dir, start + k); printf "" > out
+					lbl = sprintf("%s/%d.label", dir, start + k); printf "%s:block %d", ENVIRON["F"], k > lbl; close(lbl)
+				}
+				next
+			}
+			if (m != "" && rest ~ /^[ \t]*$/ && substr(m, 1, 1) == substr(open, 1, 1) && length(m) >= length(open)) {
+				if (inb) close(out)
+				open = ""; inb = 0; next
+			}
+			if (inb) print > out
+		}
 		END { print start + k > "/dev/stderr" }
 	' "$f" 2>"$work/count" || die "$f: could not read"
     n=$(<"$work/count")
 done
 [ "$n" -gt 0 ] || die "no mermaid block in: $*"
 
-# JSON array of the sources, so quoting in the diagrams cannot break the page.
+# JSON array of the sources, so quoting in the diagrams cannot break the page; `<` as \u003c, so a `</script>` in a
+# label cannot end the inline script.
 for i in $(seq 1 "$n"); do
     jq -Rs . "$work/blocks/$i.mmd"
-done | jq -s . >"$work/blocks.json"
+done | jq -s . | sed 's/</\\u003c/g' >"$work/blocks.json"
 
 {
     echo '<!doctype html><meta charset="utf-8"><pre id="out"></pre>'
@@ -67,11 +97,16 @@ done | jq -s . >"$work/blocks.json"
 JS
 } >"$work/page.html"
 
-timeout 60 "$brave" --headless --disable-gpu --allow-file-access-from-files \
+# GNU timeout guards a hung browser; macOS has it only with coreutils (gtimeout).
+to=()
+if command -v timeout >/dev/null; then to=(timeout 60); elif command -v gtimeout >/dev/null; then to=(gtimeout 60); fi
+${to[@]+"${to[@]}"} "$brave" --headless --disable-gpu --allow-file-access-from-files \
     --virtual-time-budget=10000 --dump-dom "file://$work/page.html" >"$work/dom.html" 2>/dev/null || true
 
 grep -q '^@@DONE' "$work/dom.html" || die "the page never reported (is Brave headless working?)"
-sed -n 's/.*@@\({.*}\)$/\1/p; ' "$work/dom.html" | sed 's/&lt;/</g; s/&gt;/>/g; s/&quot;/"/g; s/&amp;/\&/g' >"$work/results.jsonl"
+# One `@@{json}` per block, at the start of a line or right after <pre> (a message's own `@@` is mid-line).
+sed -n 's/^\(.*<pre[^>]*>\)\{0,1\}@@\({.*}\)$/\2/p' "$work/dom.html" | sed 's/&lt;/</g; s/&gt;/>/g; s/&quot;/"/g; s/&amp;/\&/g' >"$work/results.jsonl"
+[ "$(wc -l <"$work/results.jsonl")" -eq "$n" ] || die "expected $n results, got $(wc -l <"$work/results.jsonl")"
 
 rc=0
 while IFS= read -r line; do
