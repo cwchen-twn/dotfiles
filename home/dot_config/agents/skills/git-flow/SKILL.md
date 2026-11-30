@@ -157,12 +157,19 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
      - `## What`, with why each change is needed;
      - `## Testing done`, which names the make targets or commands actually run and what is not verified yet;
      - `## Lessons`, the compound step: candidate rules for AGENTS.md, a skill or a hook from this task (the
-       implementer's and your own), or "none". Proposed, not applied: the user picks, and the picked ones go in a
-       follow-up PR;
+       implementer's and your own), or "none". Proposed, not applied: the user picks (below);
      - `## Before merge / deploy`, for manual steps;
      - `Merge: agent (agreed in plan)`, only for a `planned` agent-merged PR;
      - the attribution line the session asks for.
    - When the work changes direction, update the body. It must describe what gets merged, not the first draft.
+
+   **Pick the lessons.** When you report the opened PR and its `## Lessons` isn't "none", ask the user one
+   multiple-choice question (AskUserQuestion, `multiSelect`) that lists them, each with where the rule would go. Then:
+   - file each picked lesson as an issue in the repo that owns the rule (dotfiles for AGENTS.md, skills, agents and
+     hooks; project-template for template files), in the brief format, on its owner's board, linking the PR. Lessons
+     picked together may share one issue. Filing is tier 2: nothing changes until that issue's own PR merges;
+   - add a line under `## Lessons` naming what was filed where (`Filed: cwchen-twn/dotfiles#123`). Skipped lessons
+     stay in the body as the record.
 
 ## 2. Commits
 

@@ -84,7 +84,8 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
      edits, runs the gate and commits; it never pushes or comments.
   4. Review its diff and report: "Before a PR" below. Fix small findings yourself, or resume it with `SendMessage`.
      After a second `blocked`, take over.
-  5. Push, and open the draft PR with its `## Lessons` (git-flow §1 step 3).
+  5. Push, and open the draft PR with its `## Lessons` (git-flow §1 step 3). When you report it, ask the user which
+     lessons to keep, and file the picked ones as issues (git-flow §1, "Pick the lessons").
 
   A change of a few lines with no iteration doesn't need the round trip; make it directly. Product docs, mockups and
   other work shaped in conversation with the user stay in the main session too.
@@ -110,7 +111,7 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   |---|---|---|
   | 0 read | read, search, web research | anyone |
   | 1 write local | edit in an issue worktree, commit | `implementer` and main session; a hook keeps edits out of main checkouts |
-  | 2 share draft | push the issue branch, open a draft PR, the issue's status comment | main session: push and PR once "Ready to push" holds, the status comment from the start |
+  | 2 share draft | push the issue branch, open a draft PR, the issue's status comment, file an issue (a picked lesson) | main session: push and PR once "Ready to push" holds, the status comment from the start |
   | 3 land | merge, tag, release | main session for the `Merge: agent` classes after CI; otherwise the user (`permissions.ask`) |
   | 4 irreversible or outside | deploy, force-push, push to `main`, delete data, permissions, secrets, hooks, create a repo, publish outside the forge | the user, always |
 
