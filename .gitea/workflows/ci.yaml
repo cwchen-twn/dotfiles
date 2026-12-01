@@ -26,7 +26,7 @@ jobs:
       - name: Install the pinned tools
         uses: jdx/mise-action@v5.2.10
         with:
-          version: 2026.11.8 # mise itself, as on the machines
+          version: 2026.11.9 # mise itself, as on the machines
           cache: false
           # the default is the Gitea job token, which api.github.com rejects (401); mise downloads anonymously
           github_token: ""
