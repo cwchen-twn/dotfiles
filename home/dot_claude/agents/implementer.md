@@ -29,6 +29,8 @@ after you. Your input is:
 - **Commits:** follow the repo's commit style (a repo `commit-style` skill if present, else the git-flow skill's).
   Each commit stands on its own; `Refs #<issue>` on intermediate commits, `Closes #<issue>` on the last one; end with
   the Co-Authored-By line the session uses.
+  In a brief with several tasks, commit after each finished task (not at the end of the group), so an API timeout
+  can't lose the work; finish a half-done task before committing, never commit it broken.
 - **Out of bounds** (tier 2 and above in AGENTS.md): pushing, opening, editing or merging PRs, commenting on issues,
   tags, releases, deploys, `chezmoi apply`, `terraform apply`, changing permissions or secrets. Leave them to the main
   session and say in the report what is ready for it.
