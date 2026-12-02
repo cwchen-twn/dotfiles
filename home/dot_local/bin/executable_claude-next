@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# claude-next: start the next stage's Claude session on a Gitea issue, in a new tmux window.
+#
+#   claude-next <owner/repo | repo> <issue>
+#
+# The issue body is the session's brief (AGENTS.md, "Stage handoffs"; the handoff skill files it). The repo is the
+# checkout ~/Documents/Gitea/<owner>/<repo>, the layout new-project uses; a bare repo name is looked up across owners.
+# Inside tmux it opens a detached window "<repo>#<issue>" there (it refuses when that name is taken in the current
+# session). Outside tmux it prints the command to run.
+set -euo pipefail
+
+ROOT=${CLAUDE_NEXT_ROOT:-$HOME/Documents/Gitea}
+
+usage() {
+    sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'
+    exit "${1:-0}"
+}
+die() {
+    echo "claude-next: $*" >&2
+    exit 1
+}
+
+case ${1:-} in -h | --help) usage ;; esac
+[ $# -eq 2 ] || usage 1
+target=$1 issue=$2
+[[ $issue =~ ^[0-9]+$ ]] || die "issue must be a number: $issue"
+part='[a-z0-9][a-z0-9._-]*'
+if [[ $target =~ ^($part)/($part)$ ]]; then
+    owner=${BASH_REMATCH[1]} repo=${BASH_REMATCH[2]}
+elif [[ $target =~ ^$part$ ]]; then
+    repo=$target owner=''
+    found=()
+    for d in "$ROOT"/*/"$repo"; do
+        [ -d "$d" ] && found+=("$d")
+    done
+    [ ${#found[@]} -gt 0 ] || die "no checkout of $repo under $ROOT"
+    [ ${#found[@]} -eq 1 ] || die "$repo is ambiguous (${found[*]}): use owner/repo"
+    owner=$(basename "$(dirname "${found[0]}")")
+else
+    die "repo must be owner/repo or repo, lowercase letters, digits, '.', '_' or '-': $target"
+fi
+dir=$ROOT/$owner/$repo
+[ -d "$dir" ] || die "no checkout at $dir"
+
+prompt="Pick up issue #$issue of $owner/$repo. Read it with tea issues $issue: its body is your brief. Follow git-flow and stop at the gate it names."
+win="$repo#$issue"
+
+if [ -z "${TMUX:-}" ]; then
+    printf 'cd %q && claude %q\n' "$dir" "$prompt"
+    exit 0
+fi
+command -v tmux >/dev/null || die "tmux not found"
+command -v claude >/dev/null || die "claude not found"
+if tmux list-windows -F '#{window_name}' | grep -Fxq -- "$win"; then
+    die "tmux window $win already exists"
+fi
+tmux new-window -d -n "$win" -c "$dir" claude "$prompt"
+echo "Started tmux window $win in $dir"
