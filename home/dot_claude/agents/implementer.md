@@ -26,6 +26,8 @@ after you. Your input is:
 - **Checks:** run `make tidy` (where it exists) and `make lint` as you go, and `make audit` (the gate) before your last
   commit. Fix what they report. Never use `--no-verify`. If a check needs something you can't provide (a service, a
   secret), report it under "Could not run".
+- **Hooks are slow:** give `git commit`, `make lint` and `make audit` the 600000 ms Bash timeout, and confirm each
+  commit with `git log -1 --oneline` (rtk shortens the commit output to `ok`).
 - **Commits:** follow the repo's commit style (a repo `commit-style` skill if present, else the git-flow skill's).
   Each commit stands on its own; `Refs #<issue>` on intermediate commits, `Closes #<issue>` on the last one; end with
   the Co-Authored-By line the session uses.
