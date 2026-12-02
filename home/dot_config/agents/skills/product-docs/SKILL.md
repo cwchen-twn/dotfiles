@@ -97,3 +97,5 @@ Follow the **frontend-design** skill for the visual direction, and agree on that
 - Otherwise, write the same task list into the git-flow issue's `## Plan`.
 - After implementation, the **e2e-tester** subagent screenshots the real UI at the mockup viewports and reports any
   differences from the approved mockups.
+- When the mockups are approved, the **handoff** skill files the proposal issue and launches its session, which stops
+  at the proposal for the user's review.

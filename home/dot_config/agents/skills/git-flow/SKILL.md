@@ -230,6 +230,8 @@ Rules for every style:
   the worktree it is a no-op, so prefix each command with `git -C <main checkout>`), then
   `git pull --ff-only && git worktree remove .claude/worktrees/<branch> && git branch -D <branch>` (`-D`: a server
   rebase rewrote its commits, so `-d` refuses).
+- When the merged PR ends a stage (its OpenSpec change archived), the **handoff** skill files the next proposal's issue
+  and launches its session.
 
 **Stacked PRs** (work that splits into dependent changes):
 

@@ -62,3 +62,5 @@ mockups), `/code-review` and the PR, as AGENTS.md's working model describes.
 Product docs stay in this main session: they are shaped in conversation and reviewed by the user at every stage.
 Delegation to the `implementer` starts with the implementation issues that planning produces, one issue and brief
 each.
+
+At the end of the product-docs stages (mockups approved), the **handoff** skill launches the proposal session.
