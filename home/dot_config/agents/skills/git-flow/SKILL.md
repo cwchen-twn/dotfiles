@@ -53,7 +53,9 @@ After an auto-mode block, don't retry the same call: add what's missing (the mar
 
 **Watch CI.** Right after opening an agent-merged PR, start a background wait on its head commit's CI
 (`run_in_background`, the "Wait for CI" row in forges.md). It is a bounded loop that prints the final state and
-never chains the merge, and the harness notifies the session when it exits. Then:
+never chains the merge, and the harness notifies the session when it exits. Start it from the main checkout (or
+`cd` to it in the command), never from an issue worktree: removing that worktree after another PR's merge kills the
+loop with `getwd: no such file or directory`. Then:
 
 - **success:** in separate Bash calls, check the PR body has its marker (`planned`), mark it ready (Gitea: drop
   `WIP:`), merge it as in §3, clean up, and report the merged commit.

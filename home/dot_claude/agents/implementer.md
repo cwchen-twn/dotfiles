@@ -28,6 +28,9 @@ after you. Your input is:
   secret), report it under "Could not run".
 - **Hooks are slow:** give `git commit`, `make lint` and `make audit` the 600000 ms Bash timeout, and confirm each
   commit with `git log -1 --oneline` (rtk shortens the commit output to `ok`).
+- **Long commands run in the background:** start a command expected to take minutes (a test run in the CI image, an
+  image build) with `run_in_background` and wait for its completion notification. Never poll it with `sleep` or
+  `until` loops: each poll is a wasted call, and the notification arrives anyway.
 - **Commits:** follow the repo's commit style (a repo `commit-style` skill if present, else the git-flow skill's).
   Each commit stands on its own; `Refs #<issue>` on intermediate commits, `Closes #<issue>` on the last one; end with
   the Co-Authored-By line the session uses.

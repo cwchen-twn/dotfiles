@@ -20,7 +20,9 @@ description: The Makefile is every project's single task interface, with the sam
 ## Using an existing Makefile
 
 1. Run `make help`.
-2. Use the targets: `make test`, not `go test ./...`.
+2. Use the targets: `make test`, not `go test ./...`. Where `make test/docker` or `make test/e2e/docker` exists, run
+   the database, OCR and e2e tests through it, never a hand-built `docker run`: without `TEST_DATABASE_URL` such tests
+   skip silently, so a local `make test` can pass without running them.
 3. **`make audit` is the gate**, run before every push (pre-push hook) and in CI; `make lint` runs on every commit.
    Fix what they report; never bypass them (`--no-verify`).
 4. A new script or recurring command becomes a target with a `##` help line, not a loose shell file. A long script can
@@ -43,6 +45,7 @@ Every repo provides the targets that apply to it, under exactly these names:
 | `updatedep` | update dependencies to latest, by hand (Renovate does it on its schedule, see AGENTS.md) | yes |
 | `upgradeable` | list what could be updated | no |
 | `test/e2e` | Playwright specs (web apps) | no |
+| `test/docker`, `test/e2e/docker` | `test` and `test/e2e` inside the CI image, against a throwaway Postgres: the way to run tests that need a database, OCR or a browser locally | no |
 | `clean` | remove build output | yes |
 | `release` | preview the `vX.Y.Z` tag message; with `confirm=yes`, tag `main` and push (CI then publishes) | tag |
 | `dist` | the files a `release: page` release attaches, in `dist/` | yes |
