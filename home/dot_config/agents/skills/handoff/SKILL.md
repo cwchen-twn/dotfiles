@@ -9,16 +9,24 @@ A stage boundary is the right place to cut a context: the repo (docs, `openspec/
 already hold what the next stage needs. The stages and their gates are in AGENTS.md, "Stage handoffs". At a stage end
 you hand off and stop; you don't start the next stage in this session.
 
+**Hand off once the stage's PR is merged.** The next session builds its worktree from `origin/main`, so the stage's
+output (docs, the proposal, the archived change) must be there. An agent-merged PR: hand off right after the merge.
+A `Merge: ask` PR: stop at "Ready to push", and end the report with "after you merge #N, say `handoff`"; the user's
+merge, and that word, start steps 2 to 4.
+
 ## 1. Status
 
-Update the repo CLAUDE.md `**Status:**` line to the stage that starts next (kickoff §4 sets it, no later stage did):
-product docs, proposal, implementing, released.
+Before the stage's PR is pushed, commit the repo CLAUDE.md `**Status:**` line on its issue branch: the stage that
+starts next (proposal, implementing, released). After the merge the main checkout is read-only. kickoff §4 sets the
+first value, product docs.
 
 ## 2. The next stage's issue
 
 File it with the git-flow §1 issue template, and put it on the owner's board. Its body is the next session's brief:
 
-- what to do, in the `## Description` / `## Plan` shape;
+- what to do: a `## Description`, and a `## Plan` in the git-flow §1 brief format (Goal, Acceptance criteria, Risk
+  tier, `Merge:` line, Steps). For a proposal stage, the plan is the proposal itself, and its `Merge:` line is
+  decided while proposing;
 - context pointers: `docs/product/`, `openspec/specs/`, the archived change, related issues and PRs;
 - constraints the user set;
 - **the gate to stop at**, stated explicitly (a proposal for the user to review; "Ready to push" with its `Merge:`

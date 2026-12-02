@@ -89,7 +89,8 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   | OpenSpec proposal | The user approves the proposal | Ready to push (`Merge: ask`: the user merges; `Merge: agent`: after CI) |
   | Implementation | PR merged and the change archived | The next proposal (back to row 2) |
 
-  Small issues (a few lines, a docs fix) stay in one session.
+  The handoff waits for the stage's PR to merge. With `Merge: ask`, the stopped session's report asks the user to
+  say `handoff` after merging. Small issues (a few lines, a docs fix) stay in one session.
 - **App media (images, icons, video) goes through the `mint` skill:** prompts in `assets/manifest.yaml`,
   generated with `mint` (machines with the `mint` extra), outputs committed. Never call a provider directly:
   the backend behind `mint` changes when a subscription does.

@@ -50,17 +50,16 @@ Creating the issue and its worktree is part of kickoff. Commit, push and open th
 ## 4. Record the idea
 
 In `CLAUDE.md`, replace the `**Status:**` line with a two- or three-sentence summary of the idea and
-`**Status:** product docs (issue #<n>)`. Later stages update the status: planning, implementing, released.
+`**Status:** product docs (issue #<n>)`. The **handoff** skill updates it at each later stage: proposal, implementing, released.
 
 ## 5. Hand off
 
 Load the **product-docs** skill and start stage 1: write `docs/product/prd.md` from its template, using what the user
-already said, and stop for their review. From here product-docs drives the flow. After its stage 4
-(`/openspec-propose`), the flow goes on to planning, implementation (`test-runner`, `e2e-tester` against the
-mockups), `/code-review` and the PR, as AGENTS.md's working model describes.
+already said, and stop for their review. From here product-docs drives the flow until the mockups are approved and
+the product-docs PR is merged. Then the **handoff** skill launches the proposal session (product-docs stage 4,
+`/openspec-propose`), and later sessions implement it (`test-runner`, `e2e-tester` against the mockups,
+`/code-review`, the PR), as AGENTS.md's "Stage handoffs" describes.
 
 Product docs stay in this main session: they are shaped in conversation and reviewed by the user at every stage.
 Delegation to the `implementer` starts with the implementation issues that planning produces, one issue and brief
 each.
-
-At the end of the product-docs stages (mockups approved), the **handoff** skill launches the proposal session.

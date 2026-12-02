@@ -24,7 +24,7 @@ case ${1:-} in -h | --help) usage ;; esac
 [ $# -eq 2 ] || usage 1
 target=$1 issue=$2
 [[ $issue =~ ^[0-9]+$ ]] || die "issue must be a number: $issue"
-part='[a-z0-9][a-z0-9._-]*'
+part='[A-Za-z0-9][A-Za-z0-9._-]*'
 if [[ $target =~ ^($part)/($part)$ ]]; then
     owner=${BASH_REMATCH[1]} repo=${BASH_REMATCH[2]}
 elif [[ $target =~ ^$part$ ]]; then
@@ -37,7 +37,7 @@ elif [[ $target =~ ^$part$ ]]; then
     [ ${#found[@]} -eq 1 ] || die "$repo is ambiguous (${found[*]}): use owner/repo"
     owner=$(basename "$(dirname "${found[0]}")")
 else
-    die "repo must be owner/repo or repo, lowercase letters, digits, '.', '_' or '-': $target"
+    die "repo must be owner/repo or repo: letters, digits, '.', '_' or '-': $target"
 fi
 dir=$ROOT/$owner/$repo
 [ -d "$dir" ] || die "no checkout at $dir"
@@ -50,9 +50,12 @@ if [ -z "${TMUX:-}" ]; then
     exit 0
 fi
 command -v tmux >/dev/null || die "tmux not found"
-command -v claude >/dev/null || die "claude not found"
+claude=$(command -v claude) || die "claude not found"
 if tmux list-windows -F '#{window_name}' | grep -Fxq -- "$win"; then
     die "tmux window $win already exists"
 fi
-tmux new-window -d -n "$win" -c "$dir" claude "$prompt"
+# The tmux server's environment may predate mise's PATH: pass ours, and claude's absolute path.
+tmux new-window -d -e "PATH=$PATH" -n "$win" -c "$dir" "$claude" "$prompt"
+sleep 1
+tmux list-windows -F '#{window_name}' | grep -Fxq -- "$win" || die "claude exited at once in tmux window $win"
 echo "Started tmux window $win in $dir"
