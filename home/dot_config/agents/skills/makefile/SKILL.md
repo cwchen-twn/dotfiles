@@ -112,6 +112,11 @@ Start from [templates/Makefile.base](templates/Makefile.base), then add a snippe
   A `lint/hygiene` target that runs the file hooks on every file skips both (`SKIP=make-lint,make-audit,...`), or
   they recurse.
 
+  A script that make targets or hooks call finds the repo root from its own path
+  (`cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd`) or from make's `$(CURDIR)` passed in, never with
+  `git rev-parse --show-toplevel`. In a worktree the hook exports `GIT_DIR`, so `git -C <subdir> rev-parse
+  --show-toplevel` answers the subdir, and the script fails only under the hook, not when run by hand.
+
 - **CI** (Gitea, GitHub or GitLab): the job runs `mise install` (or the setup actions), then `make audit`, plus
   `make test/e2e` and `make build` where relevant. CI does nothing that isn't a make target.
   - Trigger on `push: branches: [main]` and `pull_request`, not on every push: a PR branch push would run twice.
