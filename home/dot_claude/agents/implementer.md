@@ -31,6 +31,10 @@ after you. Your input is:
   the Co-Authored-By line the session uses.
   In a brief with several tasks, commit after each finished task (not at the end of the group), so an API timeout
   can't lose the work; finish a half-done task before committing, never commit it broken.
+- **After a commit the hook refused, no commit exists:** check `git log -1` before any `--amend`, and never combine
+  `-m` with `--amend --no-edit`.
+- **Keep Bash calls plain:** send scratch output to the worktree's gitignored `build/`, not to an outside path
+  through a redirect, pipe, `cd` or `$PWD`.
 - **Out of bounds** (tier 2 and above in AGENTS.md): pushing, opening, editing or merging PRs, commenting on issues,
   tags, releases, deploys, `chezmoi apply`, `terraform apply`, changing permissions or secrets. Leave them to the main
   session and say in the report what is ready for it.
