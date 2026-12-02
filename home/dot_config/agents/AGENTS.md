@@ -72,7 +72,12 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   opens a new Claude session on `/kickoff` instead.
 - **New apps or UI features start with the `product-docs` skill:** PRD → Mermaid flows and sitemap → HTML mockups
   reviewed live in the local browser before any code. Then an OpenSpec change (`/openspec-propose`) where the repo
-  uses OpenSpec.
+  uses OpenSpec. The rest of the PRD follows one slice at a time:
+  - When a change is archived (the last commit of its PR, git-flow "OpenSpec archive"), the next PRD slice gets its own
+    `/openspec-propose`. A fresh session in the repo is fine: the PRD, the mockups and `openspec/specs/` are the
+    context.
+  - Approving the proposal is approving the plan: the issue brief is made from it.
+  - The proposal's `tasks.md` ends with a `Merge:` line, decided while proposing and copied into the issue brief.
 - **App media (images, icons, video) goes through the `mint` skill:** prompts in `assets/manifest.yaml`,
   generated with `mint` (machines with the `mint` extra), outputs committed. Never call a provider directly:
   the backend behind `mint` changes when a subscription does.

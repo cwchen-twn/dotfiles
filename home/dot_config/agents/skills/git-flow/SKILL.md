@@ -23,6 +23,10 @@ description: Git workflow for every repository, on any forge (Gitea via tea, Git
    separate calls. The permission rules match the whole command string, so a trailing `; git switch main`, or a
    `+`, `HEAD` or `-d` in a commit message or JSON body, makes a branch push prompt as a push to `main`.
 
+**OpenSpec archive.** In a repo with `openspec/`, the last commit on the branch archives the change
+(`/openspec-archive-change <change>` or `openspec archive <change> -y`), before the push and the draft PR. The archive
+and its spec updates then land in the same PR as the code, and nothing needs a commit on `main`.
+
 Then report the PR link. If any condition fails, stop and report instead of pushing.
 
 **Agent-merged PRs.** Merge without asking when all of these hold:
@@ -223,7 +227,7 @@ Rules for every style:
 - After the merge: `ExitWorktree` with `action: keep` (back to the main checkout; in a session that started inside
   the worktree it is a no-op, so prefix each command with `git -C <main checkout>`), then
   `git pull --ff-only && git worktree remove .claude/worktrees/<branch> && git branch -D <branch>` (`-D`: a server
-  rebase rewrote its commits, so `-d` refuses). Archive any OpenSpec change: `openspec archive <change>`.
+  rebase rewrote its commits, so `-d` refuses).
 
 **Stacked PRs** (work that splits into dependent changes):
 
