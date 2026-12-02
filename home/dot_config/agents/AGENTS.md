@@ -78,6 +78,10 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
     context.
   - Approving the proposal is approving the plan: the issue brief is made from it.
   - The proposal's `tasks.md` ends with a `Merge:` line, decided while proposing and copied into the issue brief.
+  - Repo guidance for OpenSpec goes in one of two places. What an artifact must contain (the `Merge:` line in
+    `tasks.md`) goes in `openspec/config.yaml` under `rules.<artifact>`; its `context` is project data and can't
+    change the skills' workflow. Which session does what (stop at the proposal, then `handoff`) goes in the repo's
+    `CLAUDE.md`. Never edit the vendored `openspec-*` skills: `openspec update` regenerates them.
 - **Stage handoffs: a stage ends the session, and the agent launches the next one.** A stage's end is the place to cut
   a context: the repo and the issue hold the state. At a stage end, run the `handoff` skill (it updates CLAUDE.md's
   status, files the next stage's issue as its brief and runs `claude-next <owner/repo> <issue>`, which opens a tmux
