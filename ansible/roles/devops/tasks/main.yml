@@ -64,7 +64,21 @@
     - name: Tailscale package
       ansible.builtin.apt: { name: tailscale, update_cache: true }
 
+# Local VMs from cloud images: qemu-img converts/resizes them, cloud-localds builds the cloud-init seed ISO.
+- name: QEMU (Debian/Ubuntu)
+  when: is_debian and 'qemu' in devops
+  block:
+    - name: QEMU packages
+      ansible.builtin.apt: { name: [qemu-system-x86, qemu-utils, cloud-image-utils] }
+    - name: User in kvm group (KVM acceleration without sudo)
+      ansible.builtin.user: { name: "{{ user }}", groups: kvm, append: true }
+
 - name: MacOS casks
   when: is_mac
   community.general.homebrew_cask:
     name: "{{ (['docker'] if 'docker' in devops else []) + (['tailscale'] if 'tailscale' in devops else []) }}"
+
+# cloud-image-utils has no formula: on macOS, mkisofs/xorriso builds a seed ISO by hand.
+- name: MacOS QEMU
+  when: is_mac and 'qemu' in devops
+  community.general.homebrew: { name: qemu }

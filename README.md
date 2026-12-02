@@ -17,7 +17,7 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b ~/.local/bin init --apply \
 
 | Category | Items |
 |---|---|
-| devops | kubernetes (kubectl, helm, kubectx), terraform, docker, tailscale |
+| devops | kubernetes (kubectl, helm, kubectx), terraform, docker, tailscale, qemu (+ qemu-utils, cloud-image-utils) |
 | runtimes | node (+pnpm), go, java (+maven, gradle), rust, bun, python (uv) |
 | desktop | brave, vscode, kitty, libinput-gestures, libreoffice, balena-etcher, calibre, obsidian, dbeaver, fcitx5 |
 | extras | postgres, openvpn (2.x), openfortivpn, nordvpn, nvidia-cuda, claude-code, mint |
@@ -171,7 +171,7 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
 
 | Source | Tools |
 |---|---|
-| apt / Homebrew (Ansible) | shell + base CLI, docker, tailscale, GUI apps, postgres, VPNs, CUDA |
+| apt / Homebrew (Ansible) | shell + base CLI, docker, tailscale, qemu, GUI apps, postgres, VPNs, CUDA |
 | mise (`~/.config/mise/config.toml`) | node, pnpm, go, java, maven, gradle, kubectl, helm, kubectx, terraform, hcloud (Hetzner), wrangler (Cloudflare), lazygit, neovim, glab, tea, sops, age, rtk, ... |
 | chezmoi script (`run_onchange_after_21-helm-plugins`) | the helm-diff plugin, pinned and signature-verified (Helm 4), bumped by Renovate |
 | own installers | rustup (`~/.cargo`), bun (`~/.bun`), uv and claude (`~/.local/bin`) |
