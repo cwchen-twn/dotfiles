@@ -92,8 +92,8 @@ Follow the **frontend-design** skill for the visual direction, and agree on that
   with `/openspec-propose`, or `openspec` directly.
   - Reference `docs/product/` from the proposal.
   - Turn each acceptance criterion into a task, naming the **make target that verifies it** (e.g. `make test/e2e`).
-  - End `tasks.md` with the `Merge:` line (AGENTS.md, "New apps or UI features"), which also covers the next slices
-    of the PRD, each proposed in turn.
+  - End `tasks.md` with the `Merge:` line (AGENTS.md, "New apps or UI features"). Each later slice of the PRD gets
+    its own proposal, and its own `Merge:` line.
 - Otherwise, write the same task list into the git-flow issue's `## Plan`.
 - After implementation, the **e2e-tester** subagent screenshots the real UI at the mockup viewports and reports any
   differences from the approved mockups.

@@ -25,7 +25,9 @@ description: Git workflow for every repository, on any forge (Gitea via tea, Git
 
 **OpenSpec archive.** In a repo with `openspec/`, the last commit on the branch archives the change
 (`/openspec-archive-change <change>` or `openspec archive <change> -y`), before the push and the draft PR. The archive
-and its spec updates then land in the same PR as the code, and nothing needs a commit on `main`.
+and its spec updates then land in the same PR as the code, and nothing needs a commit on `main`. A review fix after
+that commit that changes the behaviour also updates `openspec/specs/`; before the merge, `openspec list` shows no
+active change for this work.
 
 Then report the PR link. If any condition fails, stop and report instead of pushing.
 
