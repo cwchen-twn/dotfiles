@@ -49,6 +49,8 @@ Then report the PR link. If any condition fails, stop and report instead of push
     as the plan file. The PR report repeats it.
 - CI passed on the PR's head commit, and the "Ready to push" reviews left nothing open.
 
+After an auto-mode block, don't retry the same call: add what's missing (the marker line, the ready state) or ask.
+
 **Watch CI.** Right after opening an agent-merged PR, start a background wait on its head commit's CI
 (`run_in_background`, the "Wait for CI" row in forges.md). It is a bounded loop that prints the final state and
 never chains the merge, and the harness notifies the session when it exits. Then:
@@ -151,13 +153,15 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
    **Parallel agents:**
    - Deploys and applies (`make deploy`, `terraform apply`, `chezmoi apply`) run from the main checkout after the
      merge, one at a time. Worktrees are for changes, not for state that lives outside git.
-   - Caches (`node_modules`, `.terraform`, `build/`) are per worktree and cost disk; `make init` only if the repo's
-     targets need them.
+   - Caches (`node_modules`, `.terraform`, `build/`) are per worktree and cost disk; run `make init` in a new
+     worktree when the repo's scripts need a venv, `node_modules` or other `make init` outputs (`No module named …`
+     means it was skipped).
    - The `implementer` works in the issue's worktree, whose path the main session gives it. Any other subagent
      that writes files gets `isolation: "worktree"`.
    - In a worktree session, compound shell commands (a heredoc with `$(…)`, functions, a chained `cd`) can be refused
      as too complex to verify. Write payloads to files with Write, and run `git`, `tea` and loops as plain single
-     commands or a small script.
+     commands or a small script. Keep Bash calls plain, and send scratch output to the worktree's gitignored `build/`,
+     not to an outside path (the session scratchpad) through a redirect, pipe, `cd` or `$PWD`.
 
    **Status comment.** When work on the issue starts, post **one** comment on it and edit that comment in place at
    each milestone, instead of adding new ones (forges.md, "Status comment"): worktree created, implementer done
@@ -211,6 +215,8 @@ Rules for every style:
     push, `mise exec -- git push …`.
   - The pre-push gate can take minutes (database tests). Give the push a long timeout rather than reading a slow
     hook as a hang.
+- After a commit the hook refused, no commit exists: check `git log -1` before any `--amend`, or it rewrites the
+  previous commit. Never combine `-m` with `--amend --no-edit` (`-m` wins).
 - Each commit must stand on its own: with fast-forward merges, `main` gets the branch's commits as they are.
 - End with the Co-Authored-By line the session asks for.
 
