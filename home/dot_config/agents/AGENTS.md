@@ -78,6 +78,18 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
     context.
   - Approving the proposal is approving the plan: the issue brief is made from it.
   - The proposal's `tasks.md` ends with a `Merge:` line, decided while proposing and copied into the issue brief.
+- **Stage handoffs: a stage ends the session, and the agent launches the next one.** A stage's end is the place to cut
+  a context: the repo and the issue hold the state. At a stage end, run the `handoff` skill (it updates CLAUDE.md's
+  status, files the next stage's issue as its brief and runs `claude-next <owner/repo> <issue>`, which opens a tmux
+  window) and stop. The next session works until its gate and waits for the user there:
+
+  | Stage | Ends when | Next session's stop point (gate) |
+  |---|---|---|
+  | Kickoff and product docs | Mockups approved | The proposal is written: the user reviews it |
+  | OpenSpec proposal | The user approves the proposal | Ready to push (`Merge: ask`: the user merges; `Merge: agent`: after CI) |
+  | Implementation | PR merged and the change archived | The next proposal (back to row 2) |
+
+  Small issues (a few lines, a docs fix) stay in one session.
 - **App media (images, icons, video) goes through the `mint` skill:** prompts in `assets/manifest.yaml`,
   generated with `mint` (machines with the `mint` extra), outputs committed. Never call a provider directly:
   the backend behind `mint` changes when a subscription does.

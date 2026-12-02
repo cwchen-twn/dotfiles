@@ -193,6 +193,7 @@ missing language server.
 | Frontend design | frontend-design | plugin |
 | Specs | OpenSpec (`openspec init` per repo, `/openspec-*` skills) | mise (npm) |
 | New project (repo from the Gitea `project-template`, clone, `make init`, Claude on `/kickoff`; or `--no-claude` from the session that talked through the idea, which continues kickoff itself) | `new-project` script + `kickoff` skill | `dot_local/bin/`, `dot_config/agents/skills/` |
+| Stage handoff (the next stage's issue as its brief, then `claude-next <owner/repo> <issue>` opens the session in a tmux window) | `handoff` skill + `claude-next` script | `dot_config/agents/skills/`, `dot_local/bin/` |
 | PRD, flows, sitemap, HTML mockups | `product-docs` skill | `dot_config/agents/skills/` |
 | Mermaid syntax check (`mermaid-check file.md...`: `mermaid.parse()` on every block in headless Brave; the `mermaid` package is pinned, no Puppeteer, no Chromium download) | `mermaid-check` script | `dot_local/bin/`, mise (npm) |
 | Git (issue → branch in its own worktree → draft PR → fast-forward merge, on tea, glab or gh) | `git-flow` skill + the repo's `## Git profile`; hooks deny edits in a main checkout and plans without a `Merge:` line | `dot_config/agents/skills/`, `dot_claude/hooks/` |
