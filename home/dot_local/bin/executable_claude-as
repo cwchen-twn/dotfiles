@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# claude-as: run Claude Code under another account (config dir), or pick the default account.
+#
+#   claude-as                         list the accounts (main and ~/.claude-<profile>), marking the default
+#   claude-as <profile|main> [claude args...]   run claude as that account
+#   claude-as --default <profile|main>          make it the default for every new shell (fish universal variable)
+#
+# `main` is ~/.claude. A profile is the directory ~/.claude-<profile>, created by chezmoi from the machine's
+# claudeProfiles; log in once with `claude-as <profile>`, then /login. Settings, skills, hooks, agents, plugins and
+# projects are shared with ~/.claude; credentials and ~/.claude-<profile>/.claude.json are per account.
+set -euo pipefail
+
+usage() {
+    sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+    exit "${1:-0}"
+}
+die() {
+    echo "claude-as: $*" >&2
+    exit 1
+}
+
+check_name() {
+    [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "invalid profile name (letters, digits, '.', '_', '-'): $1"
+}
+
+# profile_dir <profile|main>: print the config dir, or die when the profile doesn't exist.
+profile_dir() {
+    if [ "$1" = main ]; then
+        echo "$HOME/.claude"
+        return
+    fi
+    check_name "$1"
+    [ -d "$HOME/.claude-$1" ] || die "no profile $1: $HOME/.claude-$1 does not exist (add it to claudeProfiles, run chezmoi apply)"
+    echo "$HOME/.claude-$1"
+}
+
+list() {
+    local current=${CLAUDE_CONFIG_DIR:-$HOME/.claude} dir name mark note
+    current=${current%/}
+    for dir in "$HOME/.claude" "$HOME"/.claude-*; do
+        [ -d "$dir" ] || continue
+        if [ "$dir" = "$HOME/.claude" ]; then name=main; else name=${dir#"$HOME"/.claude-}; fi
+        mark=' ' note=''
+        [ "$dir" = "$current" ] && mark='*'
+        [ -f "$dir/.credentials.json" ] || note="  (not logged in: run claude-as $name, then /login)"
+        printf '%s %s%s\n' "$mark" "$name" "$note"
+    done
+    echo "(* = default here; claude-as --default <profile|main> changes it)"
+}
+
+case ${1:-} in
+    -h | --help) usage ;;
+    '') list ;;
+    --default)
+        [ $# -eq 2 ] || usage 1
+        dir=$(profile_dir "$2")
+        command -v fish >/dev/null 2>&1 || die "fish not installed: --default sets a fish universal variable"
+        if [ "$2" = main ]; then
+            fish -c 'set -eU CLAUDE_CONFIG_DIR'
+            echo "default account: main (CLAUDE_CONFIG_DIR unset; new shells pick it up)"
+        else
+            # shellcheck disable=SC2016  # $argv is fish's, not bash's
+            fish -c 'set -Ux CLAUDE_CONFIG_DIR $argv[1]' "$dir"
+            echo "default account: $2 (CLAUDE_CONFIG_DIR=$dir; new shells pick it up)"
+        fi
+        ;;
+    -*) die "unknown option: $1" ;;
+    *)
+        dir=$(profile_dir "$1")
+        shift
+        if [ "$dir" = "$HOME/.claude" ]; then
+            unset CLAUDE_CONFIG_DIR
+        else
+            export CLAUDE_CONFIG_DIR=$dir
+        fi
+        exec claude "$@"
+        ;;
+esac

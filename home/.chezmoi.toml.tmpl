@@ -16,6 +16,21 @@
 {{-   $desktop = mustAppend (without $desktop "alacritty") "kitty" | uniq -}}
 {{- end -}}
 {{- $extras   := promptMultichoiceOnce . "extras" "Extras" $extrasAll (list "claude-code") -}}
+{{- /* Extra Claude accounts (#148), comma-separated names, one ~/.claude-<name> each. Saved as a list, so a later
+       `chezmoi init` reuses it (change it by editing claudeProfiles in chezmoi.toml). Names stay out of this public repo. */ -}}
+{{- $claudeProfiles := list -}}
+{{- if has "claude-code" $extras -}}
+{{-   if and (hasKey . "claudeProfiles") (kindIs "slice" .claudeProfiles) -}}
+{{-     $claudeProfiles = .claudeProfiles -}}
+{{-   else -}}
+{{-     $raw := promptStringOnce . "claudeProfilesRaw" "Extra Claude Code profiles (comma-separated names, empty for none)" "" -}}
+{{-     range splitList "," $raw -}}
+{{-       if trim . -}}
+{{-         $claudeProfiles = mustAppend $claudeProfiles (trim .) -}}
+{{-       end -}}
+{{-     end -}}
+{{-   end -}}
+{{- end }}
 
 sourceDir = {{ joinPath .chezmoi.homeDir "Documents/Gitea/cwchen-twn/dotfiles" | quote }}
 encryption = "age"
@@ -35,3 +50,4 @@ devops = {{ $devops | toToml }}
 runtimes = {{ $runtimes | toToml }}
 desktop = {{ $desktop | toToml }}
 extras = {{ $extras | toToml }}
+claudeProfiles = {{ $claudeProfiles | toToml }}

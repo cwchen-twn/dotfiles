@@ -24,38 +24,56 @@ claude plugin marketplace add {{ joinPath .chezmoi.workingTree "claude-plugins" 
 claude plugin install {{ . | quote }} --scope user >/dev/null 2>&1 || echo "plugin {{ . }} not installed (already present or failed)"
 {{ end -}}
 claude plugin update mason-lsp@cwchen-local --scope user >/dev/null 2>&1 || true
-{{ range $name, $cmd := .claude.mcpServers -}}
-claude mcp get {{ $name | quote }} >/dev/null 2>&1 || claude mcp add --scope user {{ $name | quote }} -- {{ range $cmd }}{{ . | quote }} {{ end }}\
-    || echo "MCP server {{ $name }} NOT registered" >&2
-command -v {{ index $cmd 0 | quote }} >/dev/null 2>&1 || echo "MCP server {{ $name }}: {{ index $cmd 0 }} not on PATH (mise install?)" >&2
-{{ end -}}
-
-# Remote MCP servers that take an API key, authenticated on every machine without OAuth: claude-mcp-headers (the
-# headersHelper) sends `Authorization: Bearer` from ~/.config/claude-mcp/<name>, an age-encrypted chezmoi file added
-# with `claude-mcp-key <name>`. The key is read per connection, so adding or rotating one needs no re-registration.
-# User scope outranks plugins, so this `cloudflare` replaces the cloudflare plugin's own copy (its skills stay).
-# run_after_41-claude-reminders.sh says which keys are still missing.
-{{- range $name, $url := .claude.keyedMcpServers }}
-want={{ dict "type" "http" "url" $url "headersHelper" (joinPath $.chezmoi.homeDir ".local/bin/claude-mcp-headers") | toJson | quote }}
-# Re-register only when the user-scope entry differs (`claude mcp get` doesn't show headersHelper; ~/.claude.json does).
-if [[ "$(jq -c --arg n {{ $name | quote }} '.mcpServers[$n] // {} | {headersHelper, type, url}' "$HOME/.claude.json" 2>/dev/null)" \
-      != "$(jq -c '{headersHelper, type, url}' <<<"$want")" ]]; then
-    claude mcp remove {{ $name | quote }} --scope user >/dev/null 2>&1 || true
-    claude mcp add-json --scope user {{ $name | quote }} "$want" >/dev/null || echo "MCP server {{ $name }} NOT registered" >&2
-fi
-{{- end }}
-
-# mason-lsp serves every language we use, so Claude Code's "install <lang>-lsp plugin?" suggestions only offer
-# duplicates (they fire whenever an official plugin's server binary is on PATH, and Mason puts them there). Same key
-# as the dialog's "Disable all LSP recommendations"; ~/.claude.json is rewritten atomically, and only when needed.
-CJ="$HOME/.claude.json"
-if [[ -f $CJ ]] && [[ "$(jq -r '.lspRecommendationDisabled // false' "$CJ" 2>/dev/null)" != true ]]; then
-    if ! { tmp=$(mktemp "$CJ.XXXXXX") && jq '.lspRecommendationDisabled = true' "$CJ" >"$tmp" && mv "$tmp" "$CJ"; }; then
-        rm -f "${tmp:-}"
-        echo "could not turn off LSP plugin suggestions in $CJ" >&2
+# User-scope state lives in .claude.json, one per account: ~/.claude.json for the default account, and
+# <profile dir>/.claude.json under CLAUDE_CONFIG_DIR for each profile (#148). Plugins are shared through plugins/.
+# profiles: {{ .claudeProfiles | default list | toJson }}
+user_scope() { # user_scope <config dir, empty for the default account>
+    if [[ -n $1 ]]; then
+        export CLAUDE_CONFIG_DIR=$1
+        CJ="$1/.claude.json"
+    else
+        unset CLAUDE_CONFIG_DIR
+        CJ="$HOME/.claude.json"
     fi
-fi
+    {{ range $name, $cmd := .claude.mcpServers -}}
+    claude mcp get {{ $name | quote }} >/dev/null 2>&1 || claude mcp add --scope user {{ $name | quote }} -- {{ range $cmd }}{{ . | quote }} {{ end }}\
+        || echo "MCP server {{ $name }} NOT registered" >&2
+    {{ end -}}
 
+    # Remote MCP servers that take an API key, authenticated on every machine without OAuth: claude-mcp-headers (the
+    # headersHelper) sends `Authorization: Bearer` from ~/.config/claude-mcp/<name>, an age-encrypted chezmoi file added
+    # with `claude-mcp-key <name>`. The key is read per connection, so adding or rotating one needs no re-registration.
+    # User scope outranks plugins, so this `cloudflare` replaces the cloudflare plugin's own copy (its skills stay).
+    # run_after_41-claude-reminders.sh says which keys are still missing.
+    {{- range $name, $url := .claude.keyedMcpServers }}
+    want={{ dict "type" "http" "url" $url "headersHelper" (joinPath $.chezmoi.homeDir ".local/bin/claude-mcp-headers") | toJson | quote }}
+    # Re-register only when the user-scope entry differs (`claude mcp get` doesn't show headersHelper; the account's .claude.json does).
+    if [[ "$(jq -c --arg n {{ $name | quote }} '.mcpServers[$n] // {} | {headersHelper, type, url}' "$CJ" 2>/dev/null)" \
+          != "$(jq -c '{headersHelper, type, url}' <<<"$want")" ]]; then
+        claude mcp remove {{ $name | quote }} --scope user >/dev/null 2>&1 || true
+        claude mcp add-json --scope user {{ $name | quote }} "$want" >/dev/null || echo "MCP server {{ $name }} NOT registered" >&2
+    fi
+    {{- end }}
+
+    # mason-lsp serves every language we use, so Claude Code's "install <lang>-lsp plugin?" suggestions only offer
+    # duplicates (they fire whenever an official plugin's server binary is on PATH, and Mason puts them there). Same key
+    # as the dialog's "Disable all LSP recommendations"; ~/.claude.json is rewritten atomically, and only when needed.
+    if [[ -f $CJ ]] && [[ "$(jq -r '.lspRecommendationDisabled // false' "$CJ" 2>/dev/null)" != true ]]; then
+        if ! { tmp=$(mktemp "$CJ.XXXXXX") && jq '.lspRecommendationDisabled = true' "$CJ" >"$tmp" && mv "$tmp" "$CJ"; }; then
+            rm -f "${tmp:-}"
+            echo "could not turn off LSP plugin suggestions in $CJ" >&2
+        fi
+    fi
+}
+
+user_scope ""
+{{- range .claudeProfiles | default list }}
+if [[ -d "$HOME/.claude-{{ . }}" ]]; then user_scope "$HOME/.claude-{{ . }}"; fi
+{{- end }}
+unset CLAUDE_CONFIG_DIR
+{{ range $name, $cmd := .claude.mcpServers -}}
+command -v {{ index $cmd 0 | quote }} >/dev/null 2>&1 || echo "MCP server {{ $name }}: {{ index $cmd 0 }} not on PATH (mise install?)" >&2
+{{ end }}
 # Language servers: installed by run_onchange_after_35-nvim-mason (Mason, from the nvim config).
 missing=()
 for bin in{{ range .claude.lspBinaries }} {{ . }}{{ end }}; do

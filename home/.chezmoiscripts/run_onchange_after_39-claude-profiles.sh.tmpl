@@ -1,0 +1,37 @@
+{{ if and (has "claude-code" .extras) (.claudeProfiles | default list) -}}
+#!/usr/bin/env bash
+# Extra Claude Code accounts (#148): ~/.claude-<profile> per account, sharing settings, skills, plugins and the rest with
+# ~/.claude by symlink. Credentials and .claude.json stay per account and are never touched. An existing real file or a
+# different symlink is left alone with a warning.
+# profiles: {{ .claudeProfiles | toJson }}
+set -euo pipefail
+
+shared_dirs=(agents hooks skills plugins plans projects)
+shared_files=(settings.json CLAUDE.md RTK.md)
+profiles=({{ range .claudeProfiles }}{{ . | quote }} {{ end }})
+
+link() { # link <source> <target>
+    local src=$1 dst=$2
+    if [[ -L $dst ]]; then
+        [[ "$(readlink "$dst")" == "$src" ]] || echo "claude profile: $dst is a different symlink, left alone" >&2
+    elif [[ -e $dst ]]; then
+        echo "claude profile: $dst exists and is not a symlink, left alone (move it away to share $src)" >&2
+    else
+        ln -s "$src" "$dst"
+    fi
+}
+
+for name in "${profiles[@]}"; do
+    dir="$HOME/.claude-$name"
+    mkdir -p "$dir"
+    chmod 700 "$dir"
+    for item in "${shared_dirs[@]}"; do
+        mkdir -p "$HOME/.claude/$item"
+        link "$HOME/.claude/$item" "$dir/$item"
+    done
+    for item in "${shared_files[@]}"; do
+        [[ -e $HOME/.claude/$item ]] || continue
+        link "$HOME/.claude/$item" "$dir/$item"
+    done
+done
+{{ end -}}

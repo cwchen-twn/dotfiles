@@ -46,7 +46,7 @@ prompt="Pick up issue #$issue of $owner/$repo. Read it with tea issues $issue: i
 win="$repo#$issue"
 
 if [ -z "${TMUX:-}" ]; then
-    printf 'cd %q && claude %q\n' "$dir" "$prompt"
+    printf 'cd %q && %sclaude %q\n' "$dir" "${CLAUDE_CONFIG_DIR:+CLAUDE_CONFIG_DIR=$(printf %q "$CLAUDE_CONFIG_DIR") }" "$prompt"
     exit 0
 fi
 command -v tmux >/dev/null || die "tmux not found"
@@ -55,7 +55,10 @@ if tmux list-windows -F '#{window_name}' | grep -Fxq -- "$win"; then
     die "tmux window $win already exists"
 fi
 # The tmux server's environment may predate mise's PATH: pass ours, and claude's absolute path.
-tmux new-window -d -e "PATH=$PATH" -n "$win" -c "$dir" "$claude" "$prompt"
+# The chosen account (claude-as) travels the same way.
+env_args=(-e "PATH=$PATH")
+[ -z "${CLAUDE_CONFIG_DIR:-}" ] || env_args+=(-e "CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR")
+tmux new-window -d "${env_args[@]}" -n "$win" -c "$dir" "$claude" "$prompt"
 sleep 1
 tmux list-windows -F '#{window_name}' | grep -Fxq -- "$win" || die "claude exited at once in tmux window $win"
 echo "Started tmux window $win in $dir"
