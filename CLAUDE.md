@@ -20,6 +20,13 @@ Tool versions are pinned in `mise.toml`; the Makefile puts them first on PATH. R
 - `make audit`: the gate, `lint` + `test` + gitleaks over the history. Never bypassed.
 - `make apply/dry`: what `chezmoi apply` would change on this machine.
 
+## chezmoi scripts
+
+`run_onchange_` scripts do work keyed to the source (install packages, build a cache): they rerun only when their own
+text or a hashed input changes. A check for state that can drift outside chezmoi (a symlink a tool may replace with a
+real file, a file another program edits) goes in a `run_after_` script instead, which runs on every apply, so keep it
+cheap and idempotent. Example: `run_after_39-claude-profiles`.
+
 ## Git profile
 
 Overrides for the shared `git-flow` skill (`home/dot_config/agents/skills/git-flow`):
