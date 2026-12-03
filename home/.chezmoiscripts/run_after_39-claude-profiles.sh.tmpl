@@ -1,15 +1,15 @@
-{{ if and (has "claude-code" .extras) (.claudeProfiles | default list) -}}
+{{ if and (has "claude-code" .extras) (get . "claudeProfiles") -}}
 #!/usr/bin/env bash
 # Extra Claude Code accounts (#148): ~/.claude-<profile> per account, sharing settings, skills, plugins and the rest with
 # ~/.claude by symlink. Credentials and .claude.json stay per account and are never touched. An existing real file or a
 # different symlink is left alone with a warning. run_after, not run_onchange: it re-checks the links on every apply,
 # so a link Claude Code replaced with a real file (an atomic rewrite) is reported.
-# profiles: {{ .claudeProfiles | toJson }}
+# profiles: {{ get . "claudeProfiles" | toJson }}
 set -euo pipefail
 
 shared_dirs=(agents hooks skills plugins plans projects file-history todos)
 shared_files=(settings.json CLAUDE.md RTK.md)
-profiles=({{ range .claudeProfiles }}{{ . | quote }} {{ end }})
+profiles=({{ range get . "claudeProfiles" }}{{ . | quote }} {{ end }})
 
 link() { # link <source> <target>
     local src=$1 dst=$2

@@ -2,6 +2,9 @@
 #!/usr/bin/env bash
 # claude data hash: {{ .claude | toJson | sha256sum }}
 # local plugins hash: {{ output "sh" "-c" (printf "cat \"%s\"/claude-plugins/*/.claude-plugin/*.json \"%s\"/claude-plugins/.claude-plugin/*.json | sha256sum" .chezmoi.workingTree .chezmoi.workingTree) | trim }}
+# What this script skips when it is missing: claude itself and the profile dirs. Rendered at every apply, so the script
+# reruns once claude is installed or a profile dir appears, instead of waiting for its next edit.
+# state hash: {{ output "sh" "-c" "PATH=\"$HOME/.local/bin:$PATH\" command -v claude; for d in \"$HOME\"/.claude-*; do [ -d \"$d\" ] && echo \"$d\"; done; true" | sha256sum }}
 set -euo pipefail
 # chezmoi scripts do not get the interactive PATH: claude lives in ~/.local/bin, MCP servers and the
 # toolkit CLIs come from mise, language servers from Mason (nvim).
@@ -29,7 +32,7 @@ claude plugin install {{ . | quote }} --scope user >/dev/null 2>&1 || echo "plug
 claude plugin update mason-lsp@cwchen-local --scope user >/dev/null 2>&1 || true
 # User-scope state lives in .claude.json, one per account: ~/.claude.json for the default account, and
 # <profile dir>/.claude.json under CLAUDE_CONFIG_DIR for each profile (#148). Plugins are shared through plugins/.
-# profiles: {{ .claudeProfiles | default list | toJson }}
+# profiles: {{ get . "claudeProfiles" | default list | toJson }}
 user_scope() { # user_scope <config dir, empty for the default account>
     if [[ -n $1 ]]; then
         export CLAUDE_CONFIG_DIR=$1
@@ -70,7 +73,7 @@ user_scope() { # user_scope <config dir, empty for the default account>
 }
 
 user_scope ""
-{{- range .claudeProfiles | default list }}
+{{- range get . "claudeProfiles" | default list }}
 if [[ -d "$HOME/.claude-"{{ . | quote }} ]]; then user_scope "$HOME/.claude-"{{ . | quote }}; fi
 {{- end }}
 unset CLAUDE_CONFIG_DIR
