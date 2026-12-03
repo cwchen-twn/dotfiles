@@ -105,6 +105,7 @@ return {
 				postgres_lsp = {},
 				taplo = { enabled = false },
 				tombi = {},
+				texlab = {}, -- .tex (not LazyVim's lang.tex extra: it pulls in vimtex)
 			},
 		},
 	},

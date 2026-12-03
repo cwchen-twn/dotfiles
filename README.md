@@ -204,6 +204,7 @@ IDE extensions and the desktop app ignore `CLAUDE_CONFIG_DIR` and keep using the
 | New project (repo from the Gitea `project-template`, clone, `make init`, Claude on `/kickoff`; or `--no-claude` from the session that talked through the idea, which continues kickoff itself) | `new-project` script + `kickoff` skill | `dot_local/bin/`, `dot_config/agents/skills/` |
 | Stage handoff (the next stage's issue as its brief, then `claude-next <owner/repo> <issue>` opens the session in a tmux window) | `handoff` skill + `claude-next` script | `dot_config/agents/skills/`, `dot_local/bin/` |
 | PRD, flows, sitemap, HTML mockups | `product-docs` skill | `dot_config/agents/skills/` |
+| LaTeX (`tectonic file.tex`: XeTeX, fetches only the packages a document uses; texlab for `.tex` in nvim and Claude) | Tectonic, texlab | mise (GitHub release), Mason |
 | Mermaid syntax check (`mermaid-check file.md...`: `mermaid.parse()` on every block in headless Brave; the `mermaid` package is pinned, no Puppeteer, no Chromium download) | `mermaid-check` script | `dot_local/bin/`, mise (npm) |
 | Git (issue → branch in its own worktree → draft PR → fast-forward merge, on tea, glab or gh) | `git-flow` skill + the repo's `## Git profile`; hooks deny edits in a main checkout and plans without a `Merge:` line | `dot_config/agents/skills/`, `dot_claude/hooks/` |
 | Task interface (`make help`, `make audit` = the gate) | `makefile` skill | `dot_config/agents/skills/` |

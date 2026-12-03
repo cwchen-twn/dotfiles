@@ -65,6 +65,11 @@ pnpm = "latest"
 # headless Brave to parse the diagrams. Pinned, so the check is the same on every machine.
 # renovate: datasource=npm depName=mermaid
 "npm:mermaid" = "12.4.0"
+# LaTeX (the career repo's CV): XeTeX engine, fetches only the packages a document uses; no TeX Live from apt
+{{- $ttArch := ternary "aarch64" "x86_64" (eq .chezmoi.arch "arm64") }}
+{{- $ttOs := ternary "apple-darwin" "unknown-linux-musl" (eq .chezmoi.os "darwin") }}
+# renovate: datasource=github-releases depName=tectonic-typesetting/tectonic extractVersion=^tectonic@(?<version>.+)$
+"github:tectonic-typesetting/tectonic" = { version = "0.17.0", asset_pattern = "tectonic-*-{{ $ttArch }}-{{ $ttOs }}.tar.gz" }
 {{- end }}
 {{- end }}
 {{- if has "mint" .extras }}
