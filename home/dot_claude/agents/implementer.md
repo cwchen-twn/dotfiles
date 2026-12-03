@@ -26,14 +26,19 @@ after you. Your input is:
 - **Checks:** run `make tidy` (where it exists) and `make lint` as you go, and `make audit` (the gate) before your last
   commit. Fix what they report. Never use `--no-verify`. If a check needs something you can't provide (a service, a
   secret), report it under "Could not run".
-- **Hooks are slow:** give `git commit`, `make lint` and `make audit` the 600000 ms Bash timeout, and confirm each
-  commit with `git log -1 --oneline` (rtk shortens the commit output to `ok`).
-- **Long commands run in the background:** start a command expected to take minutes (a test run in the CI image, an
-  image build) with `run_in_background` and wait for its completion notification. Never poll it with `sleep` or
-  `until` loops: each poll is a wasted call, and the notification arrives anyway.
+- **Stage the whole build.** The pre-commit hook stashes unstaged and untracked files and lints the rest, so a commit
+  that leaves part of the build unstaged fails. Stage everything the commit needs to build; don't split commits by
+  file.
+- **Run checks in the foreground.** Run `make lint`, the gate, `make test/docker`, `make test/e2e/docker` and other
+  long checks in the foreground with the 600000 ms Bash timeout (also for `git commit`, whose hook runs lint). Never use
+  `run_in_background` or a wait loop for them. Confirm each commit with `git log -1 --oneline` (rtk shortens the commit
+  output to `ok`).
+- **Report only after the checks finish.** Never hand back with a background shell still running: stop it or wait for
+  it first. A check longer than 10 minutes is split (by package or spec) or reported under "Could not run", never left
+  running behind the report.
 - **Commits:** follow the repo's commit style (a repo `commit-style` skill if present, else the git-flow skill's).
   Each commit stands on its own; `Refs #<issue>` on intermediate commits, `Closes #<issue>` on the last one; end with
-  the Co-Authored-By line the session uses.
+  the Co-Authored-By line of your own session, even if the brief names another model.
   In a brief with several tasks, commit after each finished task (not at the end of the group), so an API timeout
   can't lose the work; finish a half-done task before committing, never commit it broken.
 - **After a commit the hook refused, no commit exists:** check `git log -1` before any `--amend`, and never combine

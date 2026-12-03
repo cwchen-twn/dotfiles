@@ -24,10 +24,11 @@ description: Git workflow for every repository, on any forge (Gitea via tea, Git
    `+`, `HEAD` or `-d` in a commit message or JSON body, makes a branch push prompt as a push to `main`.
 
 **OpenSpec archive.** In a repo with `openspec/`, the last commit on the branch archives the change
-(`/openspec-archive-change <change>` or `openspec archive <change> -y`), before the push and the draft PR. The archive
-and its spec updates then land in the same PR as the code, and nothing needs a commit on `main`. A review fix after
-that commit that changes the behaviour also updates `openspec/specs/`; before the merge, `openspec list` shows no
-active change for this work.
+(`/openspec-archive-change <change>` or `openspec archive <change> -y`), before the push and the draft PR. Run
+`make tidy` then `make lint` after the archive and before the commit: it writes `## Purpose` without the blank line
+markdownlint (MD022) wants. The archive and its spec updates then land in the same PR as the code, and nothing needs a
+commit on `main`. A review fix after that commit that changes the behaviour also updates `openspec/specs/`; before the
+merge, `openspec list` shows no active change for this work.
 
 Then report the PR link. If any condition fails, stop and report instead of pushing.
 

@@ -103,7 +103,8 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
      `Merge:` line, Steps), and create the issue's worktree.
   2. Post the issue's status comment, and edit it in place at each milestone (git-flow §1).
   3. Hand the `implementer` (Sonnet) the issue number, the worktree's absolute path and the issue body, and wait. It
-     edits, runs the gate and commits; it never pushes or comments.
+     edits, runs the gate and commits; it never pushes or comments. The brief names no model for the Co-Authored-By
+     line: the implementer ends its commits with its own session's.
   4. Review its diff and report: "Before a PR" below. Fix small findings yourself, or resume it with `SendMessage`.
      After a second `blocked`, take over.
   5. Push, and open the draft PR with its `## Lessons` (git-flow §1 step 3). When you report it, ask the user which
