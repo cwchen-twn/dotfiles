@@ -68,7 +68,7 @@ user_scope() { # user_scope <config dir, empty for the default account>
 
 user_scope ""
 {{- range .claudeProfiles | default list }}
-if [[ -d "$HOME/.claude-{{ . }}" ]]; then user_scope "$HOME/.claude-{{ . }}"; fi
+if [[ -d "$HOME/.claude-"{{ . | quote }} ]]; then user_scope "$HOME/.claude-"{{ . | quote }}; fi
 {{- end }}
 unset CLAUDE_CONFIG_DIR
 {{ range $name, $cmd := .claude.mcpServers -}}

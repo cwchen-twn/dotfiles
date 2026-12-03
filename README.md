@@ -185,12 +185,13 @@ One tool per job, all on the Team plan subscription with no API key. `run_onchan
 installs the set listed in `home/.chezmoidata/claude.yaml`, uninstalls the ones replaced there, and warns about any
 missing language server.
 
-Several accounts (#148): `chezmoi init` asks for extra profile names (kept in the machine's chezmoi data, not in this
-repo); each gets `~/.claude-<name>`, which `run_onchange_after_39-claude-profiles` fills with symlinks to the shared
+Several accounts: `chezmoi init` asks for extra profile names (kept in the machine's chezmoi data, not in this
+repo); each gets `~/.claude-<name>`, which `run_after_39-claude-profiles` fills with symlinks to the shared
 settings, `CLAUDE.md`, agents, hooks, skills, plugins, plans and projects. Credentials and `.claude.json` stay per
-account, and the claude script registers the MCP servers in each. Run `claude-as <name>` and `/login` once; `claude-
-as` lists the accounts and `claude-as --default <name|main>` sets the one new shells use (fish universal
-`CLAUDE_CONFIG_DIR`). IDE extensions and the desktop app ignore `CLAUDE_CONFIG_DIR` and keep using the main account.
+account, and the claude script registers the MCP servers in each. Run `claude-as <name>` and `/login` once;
+`claude-as` lists the accounts and `claude-as --default <name|main>` sets the one fish shells use (a universal
+`CLAUDE_CONFIG_DIR`, picked up by open shells too).
+IDE extensions and the desktop app ignore `CLAUDE_CONFIG_DIR` and keep using the main account.
 
 | Job | Tool | Where |
 |---|---|---|

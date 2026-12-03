@@ -2,7 +2,8 @@
 #!/usr/bin/env bash
 # Extra Claude Code accounts (#148): ~/.claude-<profile> per account, sharing settings, skills, plugins and the rest with
 # ~/.claude by symlink. Credentials and .claude.json stay per account and are never touched. An existing real file or a
-# different symlink is left alone with a warning.
+# different symlink is left alone with a warning. run_after, not run_onchange: it re-checks the links on every apply,
+# so a link Claude Code replaced with a real file (an atomic rewrite) is reported.
 # profiles: {{ .claudeProfiles | toJson }}
 set -euo pipefail
 
