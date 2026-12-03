@@ -20,7 +20,7 @@
        `chezmoi init` reuses it (change it by editing claudeProfiles in chezmoi.toml). Names stay out of this public repo. */ -}}
 {{- $claudeProfiles := list -}}
 {{- if has "claude-code" $extras -}}
-{{-   if and (hasKey . "claudeProfiles") (kindIs "slice" .claudeProfiles) -}}
+{{-   if and (hasKey . "claudeProfiles") (kindIs "slice" .claudeProfiles) (gt (len .claudeProfiles) 0) -}}
 {{-     $claudeProfiles = .claudeProfiles -}}
 {{-   else -}}
 {{-     $raw := promptStringOnce . "claudeProfilesRaw" "Extra Claude Code profiles (comma-separated names, empty for none)" "" -}}
@@ -28,6 +28,11 @@
 {{-       if trim . -}}
 {{-         $claudeProfiles = mustAppend $claudeProfiles (trim .) -}}
 {{-       end -}}
+{{-     end -}}
+{{-   end -}}
+{{-   range $claudeProfiles -}}
+{{-     if or (eq . "main") (not (regexMatch "^[A-Za-z0-9][A-Za-z0-9._-]*$" .)) -}}
+{{-       fail (printf "Claude profile %q: use letters, digits, '.', '_' or '-', and not \"main\" (claude-as's name for ~/.claude)" .) -}}
 {{-     end -}}
 {{-   end -}}
 {{- end }}

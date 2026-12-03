@@ -42,7 +42,10 @@ list() {
         if [ "$dir" = "$HOME/.claude" ]; then name=main; else name=${dir#"$HOME"/.claude-}; fi
         mark=' ' note=''
         [ "$dir" = "$current" ] && mark='*'
-        [ -f "$dir/.credentials.json" ] || note="  (not logged in: run claude-as $name, then /login)"
+        # The login's account is in .claude.json (~/.claude.json for main) on Linux and macOS alike; the token itself
+        # is in .credentials.json on Linux but in the Keychain on macOS.
+        if [ "$name" = main ]; then cj=$HOME/.claude.json; else cj=$dir/.claude.json; fi
+        grep -qs '"oauthAccount"' "$cj" || note="  (not logged in: run claude-as $name, then /login)"
         printf '%s %s%s\n' "$mark" "$name" "$note"
     done
     echo "(* = default here; claude-as --default <profile|main> changes it)"

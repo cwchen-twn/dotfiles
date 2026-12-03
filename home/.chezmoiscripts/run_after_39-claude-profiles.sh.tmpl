@@ -7,7 +7,7 @@
 # profiles: {{ .claudeProfiles | toJson }}
 set -euo pipefail
 
-shared_dirs=(agents hooks skills plugins plans projects)
+shared_dirs=(agents hooks skills plugins plans projects file-history todos)
 shared_files=(settings.json CLAUDE.md RTK.md)
 profiles=({{ range .claudeProfiles }}{{ . | quote }} {{ end }})
 
