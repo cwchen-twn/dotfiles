@@ -163,7 +163,9 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
    - In a worktree session, compound shell commands (a heredoc with `$(…)`, functions, a chained `cd`) can be refused
      as too complex to verify. Write payloads to files with Write, and run `git`, `tea` and loops as plain single
      commands or a small script. Keep Bash calls plain, and send scratch output to the worktree's gitignored `build/`,
-     not to an outside path (the session scratchpad) through a redirect, pipe, `cd` or `$PWD`.
+     not to an outside path (the session scratchpad) through a redirect, pipe, `cd` or `$PWD`. Paths under `.gitea/`
+     and `.github/` (`.gitea/workflows/ci.yaml`) count as git paths too: a command that touches one must be plain and
+     single, or use Read and Edit instead.
 
    **Status comment.** When work on the issue starts, post **one** comment on it and edit that comment in place at
    each milestone, instead of adding new ones (forges.md, "Status comment"): worktree created, implementer done
