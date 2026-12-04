@@ -104,6 +104,11 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   - the checker reports every reference it cannot parse (an excerpt wrapped onto the next line, one followed by a
     period) as an error, rather than skipping it. Its tests feed one malformed input per form the checker accepts
     and expect a failure from each.
+- **A check that measures a layout from its output** (a text block's right edge, a line pitch, a margin, read from
+  a rendered PDF or page): take the reference value as the most common one, refined within the tolerance, never the
+  maximum or minimum. One outlier (an overfull line, a header) moves an extreme, and every real match then falls
+  outside the tolerance, so the check never fires. Example: `cwchen-twn/career#29`, where one zh-CN line 6.7 pt past
+  the margin set the "right edge" and hid every full last line.
 
 ## Wiring
 
