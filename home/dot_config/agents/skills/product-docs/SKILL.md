@@ -42,7 +42,8 @@ any label that contains punctuation: `A["Sign in (SSO)"]`.
 
 ## Stage 3: UI mockups (`docs/product/mockups/<screen>.html`)
 
-Follow the **frontend-design** skill for the visual direction, and agree on that direction with the user on the first screen.
+Follow the **frontend-design** skill for the visual direction, and agree on that direction with the user on the first
+screen.
 
 1. **One self-contained HTML file per screen**, or per important state (empty, error, loading).
    - Inline CSS and JS; no build step.

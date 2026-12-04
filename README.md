@@ -156,14 +156,14 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   (`~/.config/fcitx5/profile`, chezmoi; stop fcitx5 before editing it by hand, it saves its profile on exit).
   Ctrl+Space toggles between US and the last one used, Shift_L switches temporarily; the tray menu picks Chewing or
   Spanish. CJK font: `fonts-noto-cjk`.
-- Brave: fixed defaults are managed policies (`/etc/brave/policies/managed/dotfiles.json`: no Rewards/Wallet/VPN/News/Leo,
-  no password manager, Bitwarden extension forced). Bookmarks, extensions and settings travel with Brave Sync;
-  the profile directory is deliberately not in this repo.
-- Three-finger drag (MacBooks): [linux-3-finger-drag](https://github.com/lmr97/linux-3-finger-drag), built by the macbook
-  role into `~/.cargo/bin` (needs the rust runtime), run by the `three-finger-drag` systemd user unit. libinput can't
-  do it natively; the program grabs the touchpad and mirrors everything else to a clone.
-- `libinput-gestures` (desktop app, autostarted; `~/.config/libinput-gestures.conf`): 4 fingers left/right switch workspace,
-  up shows the desktop, down opens the menu; pinch zooms (3 fingers are taken by the drag, as on macOS).
+- Brave: fixed defaults are managed policies (`/etc/brave/policies/managed/dotfiles.json`: no
+  Rewards/Wallet/VPN/News/Leo, no password manager, Bitwarden extension forced). Bookmarks, extensions and settings
+  travel with Brave Sync; the profile directory is deliberately not in this repo.
+- Three-finger drag (MacBooks): [linux-3-finger-drag](https://github.com/lmr97/linux-3-finger-drag), built by the
+  macbook role into `~/.cargo/bin` (needs the rust runtime), run by the `three-finger-drag` systemd user unit. libinput
+  can't do it natively; the program grabs the touchpad and mirrors everything else to a clone.
+- `libinput-gestures` (desktop app, autostarted; `~/.config/libinput-gestures.conf`): 4 fingers left/right switch
+  workspace, up shows the desktop, down opens the menu; pinch zooms (3 fingers are taken by the drag, as on macOS).
 - Leave the Wi-Fi SSID empty to pick the network and type the passphrase on the target instead (the installer may then
   also ask to retry mounting the stick: answer Yes).
 
@@ -318,9 +318,9 @@ The repo is public. Secrets are never committed in plain text:
   to `~/.config/chezmoi/key.txt`; use `bwp` (fish function) for the personal vault.
 - The SOPS age key for the infra repo (hcloud: k3s Secrets, Terraform/CLI secrets, `RESTIC_PASSWORD`) is a chezmoi
   encrypted file, `~/.config/sops/age/keys.txt`, on machines with the `terraform` or `kubernetes` devops group. mise
-  uses it for project `[env]` SOPS files (`sops.age_key_file`), so inside hcloud the CLIs and Terraform are authenticated.
-  **This makes the chezmoi key a master key for the infra too. Keep an offline copy of it, outside Vaultwarden:
-  Vaultwarden runs in the cluster that these secrets restore.**
+  uses it for project `[env]` SOPS files (`sops.age_key_file`), so inside hcloud the CLIs and Terraform are
+  authenticated. **This makes the chezmoi key a master key for the infra too. Keep an offline copy of it, outside
+  Vaultwarden: Vaultwarden runs in the cluster that these secrets restore.**
 - Project tool versions belong in the project's `mise.toml` (hcloud pins terraform/helm to its CI versions); the
   global config here is `latest`.
 - SSH private keys are per machine and never synced. Each new key is registered with GitHub, GitLab and Gitea.
@@ -411,7 +411,8 @@ the panel volume menu / `pavucontrol` (profile A2DP for music, HSP/HFP when you 
 
 Each cluster has a `cwchen-admin` ServiceAccount (kube-system) bound to `cluster-admin`, with a manually created
 token Secret: it never expires and is revoked by deleting the Secret or the binding. No copied
-`admin.conf`/`k3s.yaml` certs (one-year expiry, shared identity, can't be revoked); those stay on the control nodes as break-glass.
+`admin.conf`/`k3s.yaml` certs (one-year expiry, shared identity, can't be revoked); those stay on the control nodes as
+break-glass.
 
 - `KUBECONFIG=~/.kube/config:~/.kube/clusters.yaml`. `clusters.yaml` is age-encrypted in chezmoi (clusters, CA, tokens);
   `~/.kube/config` is unmanaged and only holds current-context (kubectx writes there), so `chezmoi diff` stays clean.
@@ -432,7 +433,8 @@ All on demand (nothing connects at boot); profiles are age-encrypted in chezmoi 
 | NordVPN | nordvpn (`nordvpn`) | `nordvpnstart` / `nordvpnstop`, then `nordvpn connect` | `nordvpnd` |
 
 `vpns` shows the state of each (plus Tailscale). OpenVPN 2.x rather than OpenVPN 3: it reads the saved login file,
-handles the HIS server's CBC + comp-lzo, and runs as a plain systemd unit. On macOS, import the profile into Tunnelblick.
+handles the HIS server's CBC + comp-lzo, and runs as a plain systemd unit. On macOS, import the profile into
+Tunnelblick.
 
 DNS on HIS: the profile ignores the DNS the server pushes and sends every lookup to our own DNS server (set in
 the encrypted profile; it forwards the rest upstream) via systemd-resolved, so private names are added there. The vpn
@@ -449,7 +451,8 @@ then DBeaver owns them). SQL scripts stay local.
 - SSH tunnels log in with a password, or with **Agent** auth (the machine's ssh-agent key), never a key path, so the
   files stay identical across machines. A new machine's public key must be added to those bastions once.
 - DBeaver rewrites these files itself. After changing connections: `chezmoi re-add`, commit, push; elsewhere
-  `chezmoi update` (with DBeaver closed). If both sides changed, re-add first, or `chezmoi apply` asks before overwriting.
+  `chezmoi update` (with DBeaver closed). If both sides changed, re-add first, or `chezmoi apply` asks before
+  overwriting.
 
 ## Daily use
 

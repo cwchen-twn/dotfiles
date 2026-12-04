@@ -24,8 +24,8 @@ idea through its four stages (PRD, flows and sitemap, mockups, OpenSpec handoff)
 **Already heard in this session?** Don't ask again. Write back a short summary of what was agreed (the idea, users,
 success, constraints) and ask only for what's missing.
 
-Otherwise, ask the user to explain the idea in their own words, as long or as short as they like. Don't send a questionnaire.
-Then ask, in one message, only what product-docs stage 1 needs and the explanation didn't cover:
+Otherwise, ask the user to explain the idea in their own words, as long or as short as they like. Don't send a
+questionnaire. Then ask, in one message, only what product-docs stage 1 needs and the explanation didn't cover:
 
 - the target users;
 - the one outcome that defines success;
@@ -44,13 +44,14 @@ Follow the **git-flow** skill and the repo's Git profile:
    .claude/worktrees/<issue>-product-docs origin/main`, then `EnterWorktree` with that path and `mise trust` there.
    The main checkout stays on `main`: a hook denies edits in it.
 
-Creating the issue and its worktree is part of kickoff. Commit, push and open the draft PR once the work is ready to push
-(git-flow, "Ready to push").
+Creating the issue and its worktree is part of kickoff. Commit, push and open the draft PR once the work is ready to
+push (git-flow, "Ready to push").
 
 ## 4. Record the idea
 
 In `CLAUDE.md`, replace the `**Status:**` line with a two- or three-sentence summary of the idea and
-`**Status:** product docs (issue #<n>)`. The **handoff** skill updates it at each later stage: proposal, implementing, released.
+`**Status:** product docs (issue #<n>)`. The **handoff** skill updates it at each later stage: proposal, implementing,
+released.
 
 ## 5. Hand off
 

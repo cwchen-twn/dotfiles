@@ -19,7 +19,8 @@ You review an infrastructure diff and decide whether it is safe to merge. You ru
      - `terraform fmt -check -recursive`;
      - `terraform validate`;
      - `tflint`;
-     - `terraform plan -lock=false -input=false` (only if init/credentials are already set up; never run `init -upgrade`).
+     - `terraform plan -lock=false -input=false` (only if init/credentials are already set up; never run
+       `init -upgrade`).
    - **Helm:**
      - `helm lint`;
      - `helm template` on the changed charts;

@@ -5,6 +5,9 @@ config:
     line_length: 120
     code_blocks: false
     tables: false
+    # The default mode passes a line whose overflow past column 120 holds no space (a last word that crosses the
+    # limit), so prose grew long unnoticed. stern reports those; a single long token (a URL) still passes.
+    stern: true
   MD024:
     siblings_only: true
   MD033: false        # inline HTML (details/summary, kbd) is fine

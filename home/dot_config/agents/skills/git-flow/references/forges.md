@@ -45,7 +45,8 @@ never breaks.
     report it.
 - **GitLab** fast-forwards only when the project's `merge_method` is `ff`. If `glab mr merge` refuses, rebase first, as
   above.
-- **GitHub** `--rebase` replays the commits onto `main`. With a branch already rebased, the result is the fast-forward equivalent.
+- **GitHub** `--rebase` replays the commits onto `main`. With a branch already rebased, the result is the fast-forward
+  equivalent.
 - **Gitea boards.** `tea issues create` takes no project, hence the separate call. `projects` *replaces* the issue's
   list, so read `.projects` first if it may already be on one. The 1.27 API can't list projects (IDs are in AGENTS.md)
   or move a card between columns: closing the issue marks the card done, and moving columns is manual in the UI.

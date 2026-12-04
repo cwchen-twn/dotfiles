@@ -64,7 +64,8 @@ Start from [templates/Makefile.base](templates/Makefile.base), then add a snippe
 `python-uv.mk`, `bun.mk`, `rust.mk`, `terraform.mk`, `helm.mk`, `ansible.mk`). Paste the snippets in, rather than using
 `include`, so the file stays self-contained and readable.
 
-- `##<target>: <description>` directly above each target. This is what `help` prints; the description must not contain `:`.
+- `##<target>: <description>` directly above each target. This is what `help` prints; the description must not contain
+  `:`.
 - `.PHONY:` for every target that isn't a file.
 - `-include .env` for local settings. Commit `.env.example`, never `.env`.
 - **Parameters** are `name=value`. Fail clearly when one is missing:
@@ -140,8 +141,10 @@ Start from [templates/Makefile.base](templates/Makefile.base), then add a snippe
 
 ## Retrofitting a repo
 
-1. Inventory how the repo is driven today: README commands, `scripts/`, `package.json` scripts, CI steps, pre-commit hooks.
-2. Map each one to a contract target, or to a `group/action` name. **Keep behaviour identical**, because CI depends on it.
+1. Inventory how the repo is driven today: README commands, `scripts/`, `package.json` scripts, CI steps, pre-commit
+   hooks.
+2. Map each one to a contract target, or to a `group/action` name. **Keep behaviour identical**, because CI depends on
+   it.
 3. Point CI and pre-commit at the targets.
 4. Update the README and CLAUDE.md, and verify that `make help` and `make audit` work.
 5. Ship it through git-flow as a `chore:` PR.

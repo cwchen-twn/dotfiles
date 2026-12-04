@@ -6,7 +6,8 @@
 - `lua/cwchen/core/`: options and keymaps, loaded after LazyVim's defaults via `lua/config/`.
 - `lua/cwchen/plugins/`: only additions/overrides (catppuccin, nvim-tree instead of the snacks explorer/neo-tree,
   auto-session instead of persistence, tmux navigator, flog, maximizer, colorizer, surround, telescope/cmp keys).
-- `lazy-lock.json`: pinned plugin commits. Update with `:Lazy update`, then `chezmoi re-add ~/.config/nvim/lazy-lock.json`.
+- `lazy-lock.json`: pinned plugin commits. Update with `:Lazy update`, then
+  `chezmoi re-add ~/.config/nvim/lazy-lock.json`.
 
 Cheat sheet: `~/.local/share/nvim/cheatsheet.html` (fish: `nvim-keys`) is generated from the live keymaps by
 `lua/cwchen/cheatsheet.lua`: every mapping with a description, grouped like the which-key popup, plus the LSP and

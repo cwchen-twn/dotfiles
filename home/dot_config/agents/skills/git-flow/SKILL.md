@@ -85,7 +85,8 @@ git remote get-url origin
 When in doubt, `glab repo view` / `tea repos ls` / `gh repo view` tells which login works. A GitHub repo that is only a
 **push mirror** of Gitea is never worked on directly: use the Gitea origin.
 
-Commands per forge are in [references/forges.md](references/forges.md). Read it before the first forge command in a session.
+Commands per forge are in [references/forges.md](references/forges.md). Read it before the first forge command in a
+session.
 
 **Git profile.** Look for a `## Git profile` block in the repo's `CLAUDE.md` or `AGENTS.md`. Every key is optional, and
 missing keys take the default shown:
@@ -199,7 +200,8 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
 
 ## 2. Commits
 
-Pick the style from the profile. Both styles are described in [references/commit-styles.md](references/commit-styles.md).
+Pick the style from the profile. Both styles are described in
+[references/commit-styles.md](references/commit-styles.md).
 
 - **`reasoned-list` (default):**
   - a past-tense, sentence-case subject that names the intention;
