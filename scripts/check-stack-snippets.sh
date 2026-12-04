@@ -1,13 +1,25 @@
 #!/bin/bash
-# Every stack snippet in the makefile skill's templates/ defines the seven contract targets that Makefile.base fans
-# out to $(addsuffix /<target>,$(STACKS)): a snippet missing one breaks `make init` or `make audit` in the repo that
-# pastes it. The stack is the prefix of the first target on the snippet's first .PHONY line. A snippet that is not a
-# stack is named in NOT_STACKS; any other snippet whose stack can't be read is an error, not a skip.
+# Every stack snippet in the makefile skill's templates/ has a rule for each contract target that Makefile.base fans
+# out as $(addsuffix /<target>,$(STACKS)): a snippet missing one breaks `make init` or `make audit` in the repo that
+# pastes it. The targets are read from Makefile.base, so the two can't drift apart. A snippet's stack is the prefix of
+# the first .PHONY entry named <stack>/<contract target> (helper entries like test/e2e or run/live don't count).
+# A snippet that is not a stack is named in NOT_STACKS; any other snippet whose stack can't be read is an error.
 set -euo pipefail
 
 dir=${1:-home/dot_config/agents/skills/makefile/templates}
 NOT_STACKS=(release.mk)
-TARGETS=(init tidy lint test audit build updatedep)
+
+if [ ! -f "$dir/Makefile.base" ]; then
+    echo "check-stack-snippets: no Makefile.base in $dir" >&2
+    exit 1
+fi
+# shellcheck disable=SC2016 # the $( ) in the pattern is literal Makefile text
+mapfile -t TARGETS < <(sed -n 's/.*\$(addsuffix \/\([a-z]*\),\$(STACKS)).*/\1/p' "$dir/Makefile.base")
+if [ ${#TARGETS[@]} -eq 0 ]; then
+    echo "check-stack-snippets: no \$(addsuffix /<target>,\$(STACKS)) fan-out read from $dir/Makefile.base" >&2
+    exit 1
+fi
+verbs="${TARGETS[*]}"
 
 shopt -s nullglob
 snippets=("$dir"/*.mk)
@@ -22,17 +34,23 @@ for f in "${snippets[@]}"; do
     for skip in "${NOT_STACKS[@]}"; do
         [ "$name" = "$skip" ] && continue 2
     done
-    first=$(sed -n 's/^\.PHONY:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$f" | head -n 1)
-    stack=${first%%/*}
-    if [ -z "$first" ] || [ "$stack" = "$first" ]; then
-        echo "$f: no .PHONY line starting with <stack>/<target>, so its stack can't be read" >&2
+    stack=
+    # shellcheck disable=SC2013 # .PHONY entries are words, not lines
+    for entry in $(sed -n 's/^\.PHONY:\(.*\)/\1/p' "$f"); do
+        case " $verbs " in *" ${entry#*/} "*)
+            [ "$entry" != "${entry#*/}" ] && stack=${entry%%/*} && break
+            ;;
+        esac
+    done
+    if [ -z "$stack" ]; then
+        echo "$f: no .PHONY entry named <stack>/<contract target>, so its stack can't be read" >&2
         fail=1
         continue
     fi
     for t in "${TARGETS[@]}"; do
-        # -n prints the recipe instead of running it; a missing rule fails with "No rule to make target".
-        if ! out=$(make --no-print-directory -n -f "$f" "$stack/$t" 2>&1 >/dev/null); then
-            echo "$f: $stack/$t: ${out:-make failed}" >&2
+        # A rule line names the target before its colon; a .PHONY entry alone is no rule (make -n would pass it).
+        if ! grep -qE "^([^.#[:space:]][^:=]*[[:space:]])?$stack/$t([[:space:]][^:=]*)?:" "$f"; then
+            echo "$f: no rule for $stack/$t" >&2
             fail=1
         fi
     done

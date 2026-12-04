@@ -473,7 +473,7 @@ install/    unattended OS installers (Debian preseed ISO)
 claude-plugins/  local Claude Code marketplace (mason-lsp), added by the claude script
 Makefile    the task interface (`make help`); `make audit` is the gate run by pre-commit and CI
 mise.toml   pinned versions of the gate's linters (not deployed: the machines' tools are in home/dot_config/mise)
-scripts/    helpers the Makefile calls (template rendering, shell file discovery, public-repo check)
+scripts/    helpers the Makefile calls (template rendering, shell file discovery, public-repo and skill-snippet checks)
 ci/         chezmoi fixture config for CI: every option selected, placeholder identity
 .gitea/     Gitea Actions: make audit on every PR and on main
 ```

@@ -43,7 +43,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/hygiene
 .PHONY: test
 test: $(addsuffix /test,$(STACKS)) test/snippets
 
-##test/snippets: Every stack snippet in the makefile skill defines the seven contract targets
+##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
 .PHONY: test/snippets
 test/snippets:
 	scripts/check-stack-snippets.sh
