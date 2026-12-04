@@ -61,8 +61,9 @@ the `mint` skill has the recipe.
 ## Style
 
 Start from [templates/Makefile.base](templates/Makefile.base), then add a snippet per stack from `templates/` (`go.mk`,
-`python-uv.mk`, `bun.mk`, `rust.mk`, `terraform.mk`, `helm.mk`, `ansible.mk`). Paste the snippets in, rather than using
-`include`, so the file stays self-contained and readable.
+`python-uv.mk`, `python-scripts.mk`, `bun.mk`, `rust.mk`, `terraform.mk`, `helm.mk`, `ansible.mk`). Paste the snippets
+in, rather than using `include`, so the file stays self-contained and readable. Lint a stack from its first file:
+`python-scripts.mk` (standard-library scripts, no uv) brings ruff, its pin and its config with the first script.
 
 - `##<target>: <description>` directly above each target. This is what `help` prints; the description must not contain
   `:`.
@@ -82,6 +83,14 @@ Start from [templates/Makefile.base](templates/Makefile.base), then add a snippe
   - Use POSIX `sh` syntax, not bash.
 - **Don't install tools with curl** in `init`. Pin them in `mise.toml` and run `mise install`.
 - Keep targets thin and readable. Move logic longer than about 10 lines into `scripts/<name>.sh`.
+- **Network targets** (a target that calls external services: a scan, a scrape, an API sync):
+  - never part of `test` or `audit`: tests use fixtures;
+  - a request cap and a per-host delay;
+  - a response cache that keeps failures too, so a rerun doesn't probe the same dead hosts again;
+  - a smoke mode for the first run (`sources=<one>` or a small cap), before the full run that may take many minutes.
+- **A PDF meant for machines** (a CV for an ATS, a report others parse): the target checks the extracted text
+  (`pdftotext`), not only the rendering. Fonts can map ASCII `-` to U+2010 or U+2011, or leave soft hyphens or `?`,
+  and a keyword search then misses words that look right on the page. Changing the font is the fix that worked.
 
 ## Wiring
 
@@ -126,6 +135,7 @@ Start from [templates/Makefile.base](templates/Makefile.base), then add a snippe
   - Trigger on `push: branches: [main]` and `pull_request`, not on every push: a PR branch push would run twice.
   - Docs-only changes may skip it (`paths-ignore`: `"*.md"`, `"**/*.md"`, `docs/**`) when no branch protection
     requires the check; the pre-commit `make lint` still covers markdown.
+  - A step that runs Claude (`claude -p`) on untrusted input follows [references/ci-agents.md](references/ci-agents.md).
 - **A CI job in the repo's own image** has to bootstrap: the image workflow pushes `:main` only from `main` (pull
   requests build it without pushing), so the PR that points `ci.yaml` at the image can't run until the image exists.
   Land the image workflow first, in its own PR; the PR that switches `ci.yaml` follows.

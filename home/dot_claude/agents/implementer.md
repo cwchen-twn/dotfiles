@@ -26,6 +26,8 @@ after you. Your input is:
 - **Checks:** run `make tidy` (where it exists) and `make lint` as you go, and `make audit` (the gate) before your last
   commit. Fix what they report. Never use `--no-verify`. If a check needs something you can't provide (a service, a
   secret), report it under "Could not run".
+- **Commit only after a passing check.** Run the gate (or `make test`) in its own Bash call, read the result, then
+  commit in a separate call. Never chain a test run and `git commit`: a commit with a failing test then lands anyway.
 - **Stage the whole build.** The pre-commit hook stashes unstaged and untracked files and lints the rest, so a commit
   that leaves part of the build unstaged fails. Stage everything the commit needs to build; don't split commits by
   file.
@@ -45,7 +47,11 @@ after you. Your input is:
   `-m` with `--amend --no-edit`.
 - **Keep Bash calls plain:** send scratch output to the worktree's gitignored `build/`, not to an outside path
   through a redirect, pipe, `cd` or `$PWD`. A command touching `.gitea/` or `.github/` counts as git: keep it plain
-  and single, or use Read and Edit.
+  and single, or use Read and Edit. Heredocs, loops, github URLs, `rm -rf` and redirects chained with git get refused
+  as too complex to verify: Write multi-step work to `build/<script>.sh` or `.py`, run it with `bash` or
+  `python3 -I`, and run each git call on its own (git-flow §1, "In a worktree session").
+- **Parsers start from a real response.** Before writing code that parses an external API, feed or page, fetch one
+  real response with a throwaway script in `build/` and build the fixture from its field names, not from docs.
 - **Out of bounds** (tier 2 and above in AGENTS.md): pushing, opening, editing or merging PRs, commenting on issues,
   tags, releases, deploys, `chezmoi apply`, `terraform apply`, changing permissions or secrets. Leave them to the main
   session and say in the report what is ready for it.

@@ -126,6 +126,11 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
 - **Benchmarks measure the query, not the fixture.** A fixture that bulk-inserts into Postgres runs `ANALYZE` before
   its timings, as autovacuum would on a live database. Without statistics the numbers measure the missing statistics
   and hide the query's real problem.
+- **Parsers start from a real response.** Before writing a parser for an external API, feed or page, fetch one real
+  response (a throwaway script in `build/`) and build the fixture from its real field names, not from docs or a guess.
+  When a copy and the primary source disagree (an aggregator and the company's own board), the primary source wins.
+- **An agent run unattended in CI on untrusted input** (`claude -p` in a workflow) follows the makefile skill's
+  `references/ci-agents.md`: permission rules checked headlessly first, no network, only its own secret, a guard.
 - **Before a PR:**
   - `/code-review` on the diff;
   - `/security-review` when auth, input handling, secrets or crypto changed;

@@ -162,12 +162,17 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
      means it was skipped).
    - The `implementer` works in the issue's worktree, whose path the main session gives it. Any other subagent
      that writes files gets `isolation: "worktree"`.
-   - In a worktree session, compound shell commands (a heredoc with `$(…)`, functions, a chained `cd`) can be refused
-     as too complex to verify. Write payloads to files with Write, and run `git`, `tea` and loops as plain single
-     commands or a small script. Keep Bash calls plain, and send scratch output to the worktree's gitignored `build/`,
-     not to an outside path (the session scratchpad) through a redirect, pipe, `cd` or `$PWD`. Paths under `.gitea/`
-     and `.github/` (`.gitea/workflows/ci.yaml`) count as git paths too: a command that touches one must be plain and
-     single, or use Read and Edit instead.
+   - In a worktree session, the harness refuses many compound commands as "too complex to verify that it stays
+     inside the worktree" (or "names git in a form too complex to verify", which reads like a git problem but isn't).
+     Seen refused: a heredoc with `$(…)` and plain `python3 - <<'EOF'` heredocs, functions, a chained `cd`, `for`
+     loops over paths, a github URL (`curl` to github.com, mise `github:` backends), `rm -rf`, and a redirect
+     chained with git (`cmd > file 2>&1; echo $?; git log`). Paths under `.gitea/` and `.github/` count as git paths
+     too. What works:
+     - Write multi-step work to a script in the worktree's gitignored `build/` with Write, and run it as
+       `bash build/<script>.sh` or `python3 -I build/<script>.py`.
+     - Run each `git` and `tea` call (add, commit, log) as its own plain Bash call, never chained.
+     - Send scratch output to `build/`, not to an outside path (the session scratchpad) through a redirect, pipe,
+       `cd` or `$PWD`. Edit files under `.gitea/` and `.github/` with Read and Edit.
 
    **Status comment.** When work on the issue starts, post **one** comment on it and edit that comment in place at
    each milestone, instead of adding new ones (forges.md, "Status comment"): worktree created, implementer done
@@ -228,6 +233,11 @@ Rules for every style:
 - After a commit the hook refused, no commit exists: check `git log -1` before any `--amend`, or it rewrites the
   previous commit. Never combine `-m` with `--amend --no-edit` (`-m` wins).
 - Each commit must stand on its own: with fast-forward merges, `main` gets the branch's commits as they are.
+- **Fold a fix into an earlier local commit** (one that broke a test, say) only while the branch is unpushed. In a
+  worktree `git rebase -i --autosquash` is refused (the guard rejects `GIT_SEQUENCE_EDITOR`), so, one call each:
+  `git branch <backup>`, `git reset --hard <commit>`, the fix, `git commit --amend --no-edit`, then
+  `git cherry-pick <commit>..<backup>` for the later commits. `git diff <backup> HEAD` must show only the fix before
+  `git branch -D <backup>`. Pushed commits get a follow-up commit instead (§3).
 - End with the Co-Authored-By line the session asks for.
 
 ## 3. Merge
