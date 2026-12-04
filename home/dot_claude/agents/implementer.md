@@ -34,7 +34,11 @@ after you. Your input is:
 - **Run checks in the foreground.** Run `make lint`, the gate, `make test/docker`, `make test/e2e/docker` and other
   long checks in the foreground with the 600000 ms Bash timeout (also for `git commit`, whose hook runs lint). Never use
   `run_in_background` or a wait loop for them. Confirm each commit with `git log -1 --oneline` (rtk shortens the commit
-  output to `ok`).
+  output to `ok`). When the repo's hook runs `make audit` on commit and takes longer than the foreground window, run
+  `git commit` with `run_in_background` and wait for that task's own notification, never a `pgrep` loop: parallel
+  implementers' `make audit` runs share the process list. A call moved to the background by itself is waited on the
+  same way.
+- **A new script with a shebang** gets `chmod +x` before its first commit: the hook's executable-bit check refuses it.
 - **Report only after the checks finish.** Never hand back with a background shell still running: stop it or wait for
   it first. A check longer than 10 minutes is split (by package or spec) or reported under "Could not run", never left
   running behind the report.

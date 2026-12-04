@@ -91,6 +91,10 @@ in, rather than using `include`, so the file stays self-contained and readable. 
 - **A PDF meant for machines** (a CV for an ATS, a report others parse): the target checks the extracted text
   (`pdftotext`), not only the rendering. Fonts can map ASCII `-` to U+2010 or U+2011, or leave soft hyphens or `?`,
   and a keyword search then misses words that look right on the page. Changing the font is the fix that worked.
+- **A lint that greps for a word** (stale mentions of a retired tool): a file allowlist ends up listing nearly every
+  file, which are exactly the ones the stale sentences are in. Allowlist by path only the topic's own home, add a
+  per-line allowlist keyed on `(path, substring of the line)`, never line numbers, and fail on any entry that
+  matches no line, so the list can't rot. Example: `catopia/hcloud` `scripts/check-cloud-init-mentions.py`.
 
 ## Wiring
 

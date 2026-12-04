@@ -16,7 +16,9 @@ description: Git workflow for every repository, on any forge (Gitea via tea, Git
 1. `make lint` passed on every commit (pre-commit hook), and the gate passes on the push (pre-push hook).
 2. The reviews the change needs found no blockers: `/code-review` on the diff; `infra-reviewer` for infra or CI;
    `/security-review` when auth, input handling, secrets or crypto changed. Every finding is fixed, or listed in the
-   PR body.
+   PR body. Give `/code-review` its target explicitly (the branch, or a commit range; in a stacked worktree, the range
+   from the base branch's tip), and check in its output which diff it reviewed before counting an empty result as
+   "no blockers": a review of the wrong target also comes back empty.
 3. The branch is the issue's branch, never the default one, and the push names it: `git push -u origin <branch>`,
    not `HEAD` or `@` (those prompt). It is a plain push (no `--force*`), and nothing stray or secret is committed.
 4. The push is **its own Bash call**, with nothing chained before or after it. Commit, push and open the PR as
@@ -132,7 +134,8 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
 
    **The issue body is the brief.** Once the user approves a plan, it goes into `## Plan` as written (edit the issue
    if it was filed earlier). The user reads it on the board, and the `implementer` gets the same text, so there is
-   one version of the plan.
+   one version of the plan. A step that adds a check, guard or hook names where it goes and the targets or paths it
+   must stay out of (a key check for `host/bootstrap`, not `host/apply`, which needs no key).
 
    **Check the risky step before the hand-off.** A brief whose first step fails sends the implementer back as
    `blocked`. Before writing it:

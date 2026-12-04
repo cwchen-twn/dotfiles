@@ -123,6 +123,10 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   - `codebase-memory-scout` (or `Explore`) for broad code questions.
 
   Run independent agents in parallel. Don't delegate what a couple of direct tool calls can answer.
+- **Reviewers of a derived text cite its source, not its lines.** A reviewer handed a rendered page, a diff or an
+  extract cites that text's own line numbers, even when asked otherwise. Tag every line with its source
+  (`[path:line]`), tell the reviewer to cite the tag and never the derived text's line number, and check each
+  citation against the source when merging the findings.
 - **Benchmarks measure the query, not the fixture.** A fixture that bulk-inserts into Postgres runs `ANALYZE` before
   its timings, as autovacuum would on a live database. Without statistics the numbers measure the missing statistics
   and hide the query's real problem.
