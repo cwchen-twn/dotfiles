@@ -39,9 +39,14 @@ tidy: $(addsuffix /tidy,$(STACKS))
 .PHONY: lint
 lint: $(addsuffix /lint,$(STACKS)) lint/public lint/hygiene
 
-##test: Build the chezmoi source state for a fresh machine (dry run)
+##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS))
+test: $(addsuffix /test,$(STACKS)) test/snippets
+
+##test/snippets: Every stack snippet in the makefile skill defines the seven contract targets
+.PHONY: test/snippets
+test/snippets:
+	scripts/check-stack-snippets.sh
 
 ##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
 .PHONY: audit

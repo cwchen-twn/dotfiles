@@ -7,7 +7,9 @@
 # ruff finds only *.py by itself, so name the extension-less entry points explicitly.
 PY_SRC := scripts tests $(addprefix scripts/,<script> <script>)
 
-.PHONY: python/tidy python/lint python/test
+.PHONY: python/init python/tidy python/lint python/test python/audit python/build python/updatedep
+python/init python/audit python/build python/updatedep:
+	@:
 python/tidy:
 	ruff check --fix $(PY_SRC)
 	ruff format $(PY_SRC)
