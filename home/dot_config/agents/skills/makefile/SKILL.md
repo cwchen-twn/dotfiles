@@ -95,6 +95,15 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   file, which are exactly the ones the stale sentences are in. Allowlist by path only the topic's own home, add a
   per-line allowlist keyed on `(path, substring of the line)`, never line numbers, and fail on any entry that
   matches no line, so the list can't rot. Example: `catopia/hcloud` `scripts/check-cloud-init-mentions.py`.
+- **Checks of references** (a tailored CV citing the career record, docs citing code, a generated page citing its
+  data):
+  - every committed artifact that cites a source or is derived from one gets a check in `make test`, so a source
+    edit that breaks it fails the gate in the same commit, not at the next code review;
+  - the reference anchors on content (a quoted excerpt the check finds in the source), never on a line number or an
+    index, which still resolves to some other text after an edit;
+  - the checker reports every reference it cannot parse (an excerpt wrapped onto the next line, one followed by a
+    period) as an error, rather than skipping it. Its tests feed one malformed input per form the checker accepts
+    and expect a failure from each.
 
 ## Wiring
 

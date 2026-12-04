@@ -133,6 +133,11 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
 - **Parsers start from a real response.** Before writing a parser for an external API, feed or page, fetch one real
   response (a throwaway script in `build/`) and build the fixture from its real field names, not from docs or a guess.
   When a copy and the primary source disagree (an aggregator and the company's own board), the primary source wins.
+- **Checks of hand-written text fail loud.** A checker or parser of a hand-written format (Markdown citations,
+  tables, front matter) reports each line or item it cannot read as an error: a pattern that doesn't match never
+  means "nothing to check". A reference into an editable file anchors on its content (a quoted excerpt), never on a
+  position (a line number, an index): after an edit a shifted position still resolves to something, and the check
+  passes. The makefile skill's "Checks of references" has the test that goes with both.
 - **An agent run unattended in CI on untrusted input** (`claude -p` in a workflow) follows the makefile skill's
   `references/ci-agents.md`: permission rules checked headlessly first, no network, only its own secret, a guard.
 - **Before a PR:**
