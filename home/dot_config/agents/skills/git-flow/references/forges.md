@@ -24,18 +24,27 @@ never breaks.
 - **Gitea drafts** are PRs whose title starts with `WIP:`. `--draft` adds the prefix, and marking the PR ready means
   editing the title to remove it. The API reads a draft as `mergeable: false`: mark it ready before the merge call.
 - **Waiting for CI** runs in a Bash call of its own with `run_in_background`, so the harness notifies the session when
-  it exits. It prints the final state and never merges: the merge is a separate call afterwards. On Gitea, poll the
-  head commit's combined status (empty or `pending` until the runs report; ~30 min cap):
+  it exits. It never merges: the merge is a separate call afterwards. Its last line is always one word:
+  `success`, `failure`, `error`, `no-ci`, `timeout` or `killed`. On Gitea, poll the head commit's combined status
+  (empty or `pending` until the runs report; ~30 min cap):
 
   ```bash
   sha=$(tea api "repos/{owner}/{repo}/pulls/<n>" | jq -r .head.sha) # the PR's head, not the local checkout
-  for _ in $(seq 90); do
+  trap 'echo killed; exit 143' TERM INT HUP
+  for i in $(seq 90); do
       s=$(tea api "repos/{owner}/{repo}/commits/$sha/status" | jq -r '.state // empty')
       case $s in success | failure | error) echo "$s" && exit 0 ;; esac
+      # Gitea creates the runs when the push lands: none after ~40 s means the workflows' paths filters skipped it
+      if [ "$i" = 3 ] && [ "$(tea api "repos/{owner}/{repo}/actions/runs?head_sha=$sha" | jq .total_count)" = 0 ]; then
+          echo no-ci && exit 0
+      fi
       sleep 20
   done
   echo timeout
   ```
+
+  A SIGKILL can't be trapped, so the reliable signal is the missing word: a notification whose output doesn't end in
+  one of them means the wait didn't finish, even with exit code 0 (git-flow "Watch CI").
 
 - **Gitea merge style.** `tea pulls merge` supports only `merge|rebase|squash|rebase-merge`, and **defaults to `merge`
   (a merge commit) whatever the repo's default is**. Use the API call above for fast-forward-only.

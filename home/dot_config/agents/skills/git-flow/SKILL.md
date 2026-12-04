@@ -62,7 +62,13 @@ loop with `getwd: no such file or directory`. Then:
 
 - **success:** in separate Bash calls, check the PR body has its marker (`planned`), mark it ready (Gitea: drop
   `WIP:`), merge it as in §3, clean up, and report the merged commit.
+- **no-ci:** no workflow ran for the head commit (its paths filters skipped a docs-only change). A `docs` or
+  `planned` PR merges on the pre-push gate alone, as for success; the report says CI didn't run. Any other class
+  waits for the user.
 - **failure or timeout:** report the failing job and stop. Don't retry the merge.
+- **No final word** (killed, or the output ends without one of the recipe's words, whatever the exit code): the
+  wait didn't finish. Check the status once by hand (the "CI status" row) and act on it. If it is still pending,
+  don't restart the same loop: report "not watching", or schedule a re-check (`ScheduleWakeup` in a `/loop`).
 - **Not watching** (the session ends, or the user said to wait): say so in the report ("not watching CI; say
   `merge #N` when it's green"). Never write "I'll merge once CI passes" without a wait running.
 
