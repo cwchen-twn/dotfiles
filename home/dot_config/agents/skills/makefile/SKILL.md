@@ -148,6 +148,16 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   `git rev-parse --show-toplevel`. In a worktree the hook exports `GIT_DIR`, so `git -C <subdir> rev-parse
   --show-toplevel` answers the subdir, and the script fails only under the hook, not when run by hand.
 
+  **Tests that call git** on a fixture repo of their own (`git init` in a temp folder) run it with every inherited
+  `GIT_*` variable dropped, `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` set to `/dev/null`, `GIT_CEILING_DIRECTORIES=/`
+  and `-C <fixture>`, and assert that `git init` made the fixture's own `.git`. Under the pre-push hook git exports
+  `GIT_DIR` and `GIT_INDEX_FILE`, so a bare `git init` and `git add -A` write to the real repository: its index takes
+  the fixture tree and the shared config gets `core.bare=true`, which breaks the main checkout. The test passes when
+  run by hand and fails only inside the hook. A script that runs `git -C <root>` drops the inherited `GIT_*`
+  variables too. Example: `cwchen-twn/career`'s `tests/test_align.py` (`Since.git`) and `scripts/jobscan/align.py`
+  (`GIT_ENV`). To check it, run the tests with `GIT_DIR` and `GIT_INDEX_FILE` pointed at a decoy repo
+  (`git init decoy`) and confirm the decoy's index, config and refs are unchanged.
+
 - **CI** (Gitea, GitHub or GitLab): the job runs `mise install` (or the setup actions), then `make audit`, plus
   `make test/e2e` and `make build` where relevant. CI does nothing that isn't a make target.
   - Trigger on `push: branches: [main]` and `pull_request`, not on every push: a PR branch push would run twice.
