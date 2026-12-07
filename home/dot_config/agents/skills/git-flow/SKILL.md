@@ -150,7 +150,10 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
    - a new tool or package pin installs: `mise install` it in a scratch dir (mise's npm backend refuses a package
      when a transitive dependency lost its provenance, `trustPolicy=no-downgrade`);
    - a command line the brief prescribes is the one you ran, with its exact flags (a fresh `--user-data-dir` hangs
-     headless Brave, for example).
+     headless Brave, for example);
+   - a step that relies on a tool being present in a CI workflow names the file and line that installs it
+     (`install_args:` of the mise action, a setup step), read in the workflow, not assumed from `mise.toml`: an
+     `install_args: python node` installs only those two (cwchen-twn/career#34).
 
 2. **Branch in its own worktree.** One issue = one branch = one worktree = one PR. Name it `<issue>-<short-slug>`,
    create it from the up-to-date remote default branch under `.claude/worktrees/` (gitignored globally), and move the
