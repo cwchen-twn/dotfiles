@@ -145,7 +145,8 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   A fix only brings the derived line back to its source. Example: `cwchen-twn/career`'s `scripts/jobscan/align.py`
   and the cv-redteam skill's "Translations" step.
 - **An agent run unattended in CI on untrusted input** (`claude -p` in a workflow) follows the makefile skill's
-  `references/ci-agents.md`: permission rules checked headlessly first, no network, only its own secret, a guard.
+  `references/ci-agents.md`: permission rules checked headlessly first, no network, only its own secret, a guard
+  that allowlists exact paths, and named files and config for any tool that runs after it.
 - **Before a PR:**
   - `/code-review` on the diff;
   - `/security-review` when auth, input handling, secrets or crypto changed;
