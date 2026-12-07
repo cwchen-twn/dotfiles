@@ -138,6 +138,12 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   means "nothing to check". A reference into an editable file anchors on its content (a quoted excerpt), never on a
   position (a line number, an index): after an edit a shifted position still resolves to something, and the check
   passes. The makefile skill's "Checks of references" has the test that goes with both.
+- **A derived text is checked against its source.** A translation or a shortened variant drifts from what its source
+  says (a dropped hedge, a number on the wrong thing). The gate pairs each derived line with its source line
+  mechanically and fails loud when the pairing breaks, and a number the derived line carries and the source lacks
+  fails it too. Meaning is left to a fresh-context reviewer, who reads the pairs for claims, scope and dropped hedges.
+  A fix only brings the derived line back to its source. Example: `cwchen-twn/career`'s `scripts/jobscan/align.py`
+  and the cv-redteam skill's "Translations" step.
 - **An agent run unattended in CI on untrusted input** (`claude -p` in a workflow) follows the makefile skill's
   `references/ci-agents.md`: permission rules checked headlessly first, no network, only its own secret, a guard.
 - **Before a PR:**
