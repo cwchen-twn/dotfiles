@@ -34,6 +34,10 @@ cheap and idempotent. Example: `run_after_39-claude-profiles`.
 whole of `$PATH`: the dir still lands before `/usr/bin`. A path meant to go after `/usr/bin` uses `-P -a`, which
 appends to `$PATH` itself (`home/dot_config/fish/config.fish.tmpl`).
 
+`fish_add_path` silently skips a dir that doesn't exist, so a check of PATH order that adds a missing dir (`~/go/bin`
+on a machine without Go) prints nothing about it and looks as if it passed. Such a check uses a dir that exists (an
+existing stand-in dir, or `mkdir -p` it first) and fails when that dir is missing from the output.
+
 ## Git profile
 
 Overrides for the shared `git-flow` skill (`home/dot_config/agents/skills/git-flow`):
