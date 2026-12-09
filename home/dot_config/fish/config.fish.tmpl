@@ -22,6 +22,12 @@ fish_add_path -g $BUN_INSTALL/bin
 set -gx PNPM_HOME {{ if eq .chezmoi.os "darwin" }}~/Library/pnpm{{ else }}~/.local/share/pnpm{{ end }}
 fish_add_path -g $PNPM_HOME
 {{- end }}
+{{- if eq .chezmoi.os "linux" }}
+# Debian leaves sbin off a user's PATH, and several network tools live there (iw, ethtool, iftop, arp-scan).
+# Appended to $PATH itself (-P), so /usr/bin keeps priority: with -g it would join fish_user_paths, which fish puts
+# before the whole of $PATH.
+fish_add_path -P -a /usr/sbin
+{{- end }}
 {{- if has "nvidia-cuda" .extras }}
 fish_add_path -g -a /usr/local/cuda/bin
 {{- end }}

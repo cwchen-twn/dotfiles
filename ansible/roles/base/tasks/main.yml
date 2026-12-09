@@ -78,7 +78,8 @@
           - mtr-tiny        # live traceroute + ping
           - traceroute
           - iputils-arping
-          - nmap            # + ncat
+          - nmap
+          - ncat            # Debian ships it apart from nmap
           - arp-scan        # sudo arp-scan -l: who's on this LAN
           - netcat-openbsd
           - socat
@@ -92,6 +93,9 @@
           - iftop           # per-connection bandwidth
           - nload           # per-interface bandwidth
           - wavemon         # Wi-Fi signal/channel
+          - iw              # iw dev, iw phy: wireless interfaces and adapter capabilities
+          - ethtool         # ethtool -i <if>: driver and link settings
+          - net-tools       # ifconfig, netstat, route (legacy; prefer ip, ss)
           - ipcalc
 
     # Realtek wifi/Bluetooth firmware: the kernel drivers load it, and without it the probe fails silently (no wlx…
