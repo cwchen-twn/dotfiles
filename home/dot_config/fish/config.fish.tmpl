@@ -12,7 +12,7 @@ fish_add_path -g ~/bin ~/.local/bin
 fish_add_path -g ~/.cargo/bin
 {{- end }}
 {{- if has "go" .runtimes }}
-fish_add_path -g -a ~/go/bin
+fish_add_path -P -a ~/go/bin
 {{- end }}
 {{- if has "bun" .runtimes }}
 set -gx BUN_INSTALL ~/.bun
@@ -29,7 +29,7 @@ fish_add_path -g $PNPM_HOME
 fish_add_path -P -a /usr/sbin
 {{- end }}
 {{- if has "nvidia-cuda" .extras }}
-fish_add_path -g -a /usr/local/cuda/bin
+fish_add_path -P -a /usr/local/cuda/bin
 {{- end }}
 
 # mise: node, go, java, kubectl, helm, terraform, neovim, ... (see ~/.config/mise/config.toml)

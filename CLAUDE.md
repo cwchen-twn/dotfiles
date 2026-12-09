@@ -28,6 +28,12 @@ text or a hashed input changes. A check for state that can drift outside chezmoi
 real file, a file another program edits) goes in a `run_after_` script instead, which runs on every apply, so keep it
 cheap and idempotent. Example: `run_after_39-claude-profiles`.
 
+## fish PATH
+
+`fish_add_path -g -a <dir>` appends only within `fish_user_paths`, and fish puts all of `fish_user_paths` before the
+whole of `$PATH`: the dir still lands before `/usr/bin`. A path meant to go after `/usr/bin` uses `-P -a`, which
+appends to `$PATH` itself (`home/dot_config/fish/config.fish.tmpl`).
+
 ## Git profile
 
 Overrides for the shared `git-flow` skill (`home/dot_config/agents/skills/git-flow`):
