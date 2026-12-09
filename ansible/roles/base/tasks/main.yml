@@ -94,6 +94,15 @@
           - wavemon         # Wi-Fi signal/channel
           - ipcalc
 
+    # Realtek wifi/Bluetooth firmware: the kernel drivers load it, and without it the probe fails silently (no wlx…
+    # interface, Driver=[none] in lsusb -t), e.g. RTL8192EU in the TL-WN823N USB adapter. Ubuntu ships the same files
+    # in linux-firmware and has no firmware-realtek package. It is in Debian's non-free-firmware component, which the
+    # installer enables since Debian 12; on a machine whose sources lack it this task fails, on purpose: add the
+    # component rather than skip the firmware.
+    - name: Realtek firmware (Debian only; Ubuntu ships it in linux-firmware)
+      ansible.builtin.apt: { name: firmware-realtek }
+      when: ansible_facts['distribution'] == 'Debian'
+
 # Memory: compressed swap in RAM (zram, ~3x on typical pages) used before the disk swap, and earlyoom so a runaway
 # browser tab gets killed instead of the whole machine freezing. Disk swap (hibernation) stays as the fallback.
 - name: Memory (zram + earlyoom)
