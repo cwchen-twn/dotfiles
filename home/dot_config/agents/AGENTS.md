@@ -141,11 +141,14 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   The same holds for a check over a command's output: it also fails when the command fails or is missing, and empty
   output alone never means "nothing found" (cwchen-twn/catopia-disk#7: a loop-device leak sweep reading `losetup`
   would have passed when `losetup` itself failed).
-- **Probe a claim about tool behaviour before it lands.** A claim about how a tool, the kernel or a runtime behaves,
-  from a design, a brief or a reviewer, gets a probe (a throwaway command in `build/`) before it goes into docs or
-  code. A disproved claim is corrected in the doc, not followed. In cwchen-twn/catopia-disk#7 two review findings
-  (uevents reach a privileged container only with `--network host`; `OPTIONS="last_rule"` confines udev) were each
-  disproved by a 10-second probe, just before they went into the design as fact.
+- **Probe a claim about tool behaviour or policy before it lands.** A claim about how a tool, the kernel or a runtime
+  behaves, or about a distribution's or package archive's policy, from a design, a brief, a lesson or a reviewer, gets
+  checked before it goes into docs or code: a probe (a throwaway command in `build/`) for behaviour, the primary source
+  for policy (for Debian, UDD's lists and the bug page). A disproved claim is corrected in the doc, not followed. In
+  cwchen-twn/catopia-disk#7 two review findings (uevents reach a privileged container only with `--network host`;
+  `OPTIONS="last_rule"` confines udev) were each disproved by a 10-second probe, just before they went into the design
+  as fact. In cwchen-twn/dotfiles#220, "the RC bug will autoremove net-tools from testing" came from a PR's lessons;
+  UDD's key-packages list disproved it (key packages aren't autoremoved) before it became a rule.
 - **A derived text is checked against its source.** A translation or a shortened variant drifts from what its source
   says (a dropped hedge, a number on the wrong thing). The gate pairs each derived line with its source line
   mechanically and fails loud when the pairing breaks, and a number the derived line carries and the source lacks
