@@ -91,7 +91,7 @@ for f in "$dir"/.claude/skills/*git*/SKILL.md; do
     [ -f "$f" ] && skills+=("$(basename "$(dirname "$f")")")
 done
 if [ ${#skills[@]} -gt 0 ]; then
-    prompt+=" and the repo's own git skill (.claude/skills/${skills[0]}), which takes precedence where it covers"
+    prompt+=" and the repo's own git skill (.claude/skills/${skills[0]}), which takes precedence where it covers,"
 fi
 prompt+=" and stop at the gate it names."
 win="$(basename "$dir")#$issue"

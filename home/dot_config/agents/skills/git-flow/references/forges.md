@@ -62,8 +62,12 @@ never breaks.
   trap 'echo killed; exit 143' TERM INT HUP
   for i in $(seq 90); do
       j=$(glab mr view <n> -F json)
-      case $(echo "$j" | jq -r .state) in merged) echo success && exit 0 ;; closed) echo error && exit 0 ;; esac
-      if [ "$(echo "$j" | jq -r '.head_pipeline.status // empty')" = failed ]; then echo failure && exit 0; fi
+      p=$(echo "$j" | jq -r '.head_pipeline.status // empty')
+      case $(echo "$j" | jq -r .state) in
+          merged) if [ -n "$p" ]; then echo success; else echo no-ci; fi && exit 0 ;; # no pipeline: merged at once
+          closed) echo error && exit 0 ;;
+      esac
+      case $p in failed | canceled) echo failure && exit 0 ;; esac
       if [ "$i" = 3 ] && [ "$(echo "$j" | jq -r '.head_pipeline // empty')" = "" ]; then echo no-ci && exit 0; fi
       sleep 20
   done
