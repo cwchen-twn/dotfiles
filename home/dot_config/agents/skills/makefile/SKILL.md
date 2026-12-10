@@ -22,7 +22,8 @@ description: The Makefile is every project's single task interface, with the sam
 1. Run `make help`.
 2. Use the targets: `make test`, not `go test ./...`. Where `make test/docker` or `make test/e2e/docker` exists, run
    the database, OCR and e2e tests through it, never a hand-built `docker run`: without `TEST_DATABASE_URL` such tests
-   skip silently, so a local `make test` can pass without running them.
+   skip silently, so a local `make test` can pass without running them. E2e suites on loop devices need a privileged
+   container with a live `/dev`: [references/privileged-containers.md](references/privileged-containers.md).
 3. **`make audit` is the gate**, run before every push (pre-push hook) and in CI; `make lint` runs on every commit.
    Fix what they report; never bypass them (`--no-verify`).
 4. A new script or recurring command becomes a target with a `##` help line, not a loose shell file. A long script can
@@ -52,6 +53,10 @@ Every repo provides the targets that apply to it, under exactly these names:
 | infra: `plan`, `diff` | `terraform plan`, `helm diff`: read-only | no |
 | infra: `deploy …` | applies changes. **Requires `confirm=yes`** | yes |
 
+**A test target never writes tracked files unprompted.** A run that re-captures fixtures or golden files into the repo
+leaves the tree dirty on every run. Such a target writes to a scratch dir (under `build/`) by default, and rewrites
+the tracked files only when a variable asks: `make test/e2e/docker update=1`. Golden and fixture updates are opt-in.
+
 Any other target uses a `group/action` name: `db/reset`, `migrations/new`, `upgrade/go`, `frontend/build`.
 
 Apps with generated media add `assets/build` (generate the manifest's missing entries through `mint`) and
@@ -65,6 +70,9 @@ Start from [templates/Makefile.base](templates/Makefile.base), then add a snippe
 in, rather than using `include`, so the file stays self-contained and readable. Lint a stack from its first file:
 `python-scripts.mk` (standard-library scripts, no uv) brings ruff, its pin and its config with the first script.
 
+- **Go:** `go.mk` pins staticcheck and govulncheck as `tool` directives in `go.mod` (`go get -tool <pkg>@latest`, run
+  with `go tool staticcheck`), never `go run …@latest`, and unexports `GOROOT GOBIN` so a mise-activated shell's other
+  go version can't break the pinned one.
 - `##<target>: <description>` directly above each target. This is what `help` prints; the description must not contain
   `:`.
 - `.PHONY:` for every target that isn't a file.

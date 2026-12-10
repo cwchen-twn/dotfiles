@@ -1,4 +1,10 @@
-# ---- go: needs go (mise) ----
+# ---- go: needs go (mise); staticcheck and govulncheck are `tool` directives in go.mod, pinned there ----
+# Add them once: go get -tool honnef.co/go/tools/cmd/staticcheck@latest
+#                go get -tool golang.org/x/vuln/cmd/govulncheck@latest
+# then `make tidy` (go get leaves go.sum untidy). Renovate's gomod manager bumps them like any dependency.
+# A GOROOT/GOBIN exported by a shell's mise activation of another go version would break the pinned go
+# ("compile: version ... does not match"), under make and under the commit hook.
+unexport GOROOT GOBIN
 .PHONY: go/init go/tidy go/lint go/test go/audit go/build go/updatedep
 go/init:
 	go mod download
@@ -7,14 +13,14 @@ go/tidy:
 	go fmt ./...
 go/lint:
 	go vet ./...
-	go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+	go tool staticcheck ./...
 go/test:
 	go test -race ./...
 go/audit:
 	go mod tidy -diff
 	go mod verify
 	test -z "$$(gofmt -l .)" || { gofmt -l .; echo "run: make tidy"; exit 1; }
-	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+	go tool govulncheck ./...
 go/build:
 	CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o ./bin/ ./cmd/...
 go/updatedep:
