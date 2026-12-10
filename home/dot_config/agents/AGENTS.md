@@ -158,7 +158,12 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
 - **Before a PR:**
   - `/code-review` on the diff;
   - `/security-review` when auth, input handling, secrets or crypto changed;
-  - `infra-reviewer` for infra diffs.
+  - `infra-reviewer` for infra diffs;
+  - for code that runs privileged or shares a host namespace or mount (a `--privileged` test container,
+    `--network host`, `--pid host`, a bind-mounted host path), the review asks what it creates, removes or replaces
+    on the host: a devtmpfs `/dev` there is the host's, as are `/sys`, loop devices and uevents. Prefer a mount (it
+    stays in the container's namespace) over a file write. Example: the makefile skill's
+    `references/privileged-containers.md`, where `ln -sf pts/ptmx /dev/ptmx` broke every new pty on the host.
 - **Action tiers: friction only where consent matters.** Every action falls in a tier, and the strictest rule that
   matches wins: a repo profile or project setting can tighten a tier, never loosen it.
 
