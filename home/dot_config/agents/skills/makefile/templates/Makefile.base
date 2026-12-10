@@ -7,6 +7,9 @@
 
 -include .env
 
+# the pinned tools (mise.toml) come first on PATH, so make, pre-commit and CI run the same versions
+export PATH := $(shell mise bin-paths 2>/dev/null | tr '\n' ':')$(PATH)
+
 # Stacks in this repo, e.g. `go bun`, `python`, `rust`, `terraform helm`
 STACKS := go
 
