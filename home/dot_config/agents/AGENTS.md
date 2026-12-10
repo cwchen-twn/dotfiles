@@ -159,6 +159,19 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
 - **An agent run unattended in CI on untrusted input** (`claude -p` in a workflow) follows the makefile skill's
   `references/ci-agents.md`: permission rules checked headlessly first, no network, only its own secret, a guard
   that allowlists exact paths, and named files and config for any tool that runs after it.
+- **Permission rules for a flag match it anywhere.** `*` matches any text, and a space before a trailing `*` is part
+  of the rule (Claude Code's permissions docs, "Wildcard patterns"). An ask rule `cmd * --flag*` needs text between
+  the command and the flag: in cwchen-twn/dotfiles#216 `glab mr merge --squash 5 --yes` slipped past it while the
+  allow `glab mr merge * --yes` matched. Write `cmd*--flag*` for a long flag, so a flag before the positional argument
+  is caught. For short flags, prescribe long flags only and ask on every short flag the command has, `cmd* -x*`
+  (leading space) each: a glued group (`-sy`) then starts with an asked flag. `cmd* -*x*` doesn't work: it also matches
+  long flags (`--yes`). Probe the rules before they land: a throwaway script in `build/` matches the prescribed and
+  the bypass forms (flag first, glued groups in both orders, `--flag=value`) against the allow and ask lists
+  (`fnmatch`). No prescribed form hits an ask rule, and every bypass form does. Example:
+  `home/dot_claude/settings.json.tmpl`'s `glab mr merge` ask rules.
+- **Markdown tables.** A `|` inside a cell, code span included, splits the cell (MD056). Escape it as `\|`
+  (markdownlint accepts it; GFM renders `|`) or reword. Example: cwchen-twn/dotfiles#216, where a README table row
+  held the usage string `<owner/repo | repo>`.
 - **Before a PR:**
   - `/code-review` on the diff;
   - `/security-review` when auth, input handling, secrets or crypto changed;
