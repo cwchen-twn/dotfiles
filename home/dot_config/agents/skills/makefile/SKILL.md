@@ -167,6 +167,13 @@ in, rather than using `include`, so the file stays self-contained and readable. 
 - **A CI job in the repo's own image** has to bootstrap: the image workflow pushes `:main` only from `main` (pull
   requests build it without pushing), so the PR that points `ci.yaml` at the image can't run until the image exists.
   Land the image workflow first, in its own PR; the PR that switches `ci.yaml` follows.
+- **A Gitea Actions job that needs a privileged container** (loop devices, `--device`, extra capabilities) needs a
+  runner of its own. gitea/runner's `container.privileged` is runner-wide; with it off, a workflow's
+  `container.options` `--privileged`, `--device` and `--cap-add` are ignored without an error. Register a separate
+  runner with `container.privileged: true`, a label only those jobs use (not `linux`, which every other job picks),
+  and a token scoped to the repos that may run privileged jobs: repo-level, or org-level for an org that holds only
+  those repos. A user-level token serves every repo the user owns, and any of them can then pick the label. Example:
+  hispydevelopteam/PoliciaAPI's `k8s/helm/gitea-runner/values-privileged.yaml` and its README (PoliciaAPI#174).
 - **A throwaway Postgres for tests** (a container a script or target starts) is ready when `psql -c 'select 1'`
   succeeds 3 times in a row, not when `pg_isready` answers: the image's entrypoint runs an init server, then restarts
   the real one, and `pg_isready` can answer the init run, so tests fail intermittently.
