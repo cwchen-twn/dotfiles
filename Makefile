@@ -41,12 +41,17 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/hygiene
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
 .PHONY: test/snippets
 test/snippets:
 	scripts/check-stack-snippets.sh
+
+##test/claude-next: claude-next finds fixture checkouts by origin URL and names each forge's CLI (outside tmux)
+.PHONY: test/claude-next
+test/claude-next:
+	scripts/check-claude-next.sh
 
 ##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
 .PHONY: audit

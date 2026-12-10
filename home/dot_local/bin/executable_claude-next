@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# claude-next: start the next stage's Claude session on a Gitea issue, in a new tmux window.
+# claude-next: start the next stage's Claude session on a forge issue, in a new tmux window.
 #
-#   claude-next <owner/repo | repo> <issue>
+#   claude-next <owner/repo | repo | checkout-path> <issue>
 #
-# The issue body is the session's brief (AGENTS.md, "Stage handoffs"; the handoff skill files it). The repo is the
-# checkout ~/Documents/Gitea/<owner>/<repo>, the layout new-project uses; a bare repo name is looked up across owners.
-# Inside tmux it opens a detached window "<repo>#<issue>" there (it refuses when that name is taken in the current
-# session). Outside tmux it prints the command to run.
+# The issue body is the session's brief (AGENTS.md, "Stage handoffs"; the handoff skill files it). The checkout is found
+# under the roots in CLAUDE_NEXT_ROOT (colon-separated, default ~/Documents/Gitea:~/Documents/Gitlab) by its origin
+# URL, not by directory name: owner/repo (nested GitLab groups included) is the URL's path, a bare name is its last
+# component or the directory's name. A path to a checkout is used as it is. The issue is read with the CLI of the
+# origin's host (github.com: gh, a host containing "gitlab": glab, any other: tea). Inside tmux it opens a detached
+# window "<directory>#<issue>" there (it refuses when that name is taken in the current session). Outside tmux it
+# prints the command to run.
 set -euo pipefail
 
-ROOT=${CLAUDE_NEXT_ROOT:-$HOME/Documents/Gitea}
+ROOTS=${CLAUDE_NEXT_ROOT:-$HOME/Documents/Gitea:$HOME/Documents/Gitlab}
 
 usage() {
-    sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 die() {
@@ -20,30 +23,78 @@ die() {
     exit 1
 }
 
+# origin_parts <dir>: sets host and path (without .git) from the origin URL of the checkout in <dir>.
+origin_parts() {
+    local url
+    url=$(git -C "$1" remote get-url origin 2>/dev/null) || return 1
+    if [[ $url =~ ^[A-Za-z][A-Za-z0-9+.-]*://([^@/]+@)?([^/:]+)(:[0-9]+)?/(.*)$ ]]; then
+        host=${BASH_REMATCH[2]} path=${BASH_REMATCH[4]}
+    elif [[ $url =~ ^([^@/]+@)?([^/:]+):(.*)$ ]]; then
+        host=${BASH_REMATCH[2]} path=${BASH_REMATCH[3]}
+    else
+        return 1
+    fi
+    path=${path%/}
+    path=${path%.git}
+    [ -n "$host" ] && [ -n "$path" ]
+}
+
 case ${1:-} in -h | --help) usage ;; esac
 [ $# -eq 2 ] || usage 1
 target=$1 issue=$2
 [[ $issue =~ ^[0-9]+$ ]] || die "issue must be a number: $issue"
-part='[A-Za-z0-9][A-Za-z0-9._-]*'
-if [[ $target =~ ^($part)/($part)$ ]]; then
-    owner=${BASH_REMATCH[1]} repo=${BASH_REMATCH[2]}
-elif [[ $target =~ ^$part$ ]]; then
-    repo=$target owner=''
-    found=()
-    for d in "$ROOT"/*/"$repo"; do
-        [ -d "$d" ] && found+=("$d")
-    done
-    [ ${#found[@]} -gt 0 ] || die "no checkout of $repo under $ROOT"
-    [ ${#found[@]} -eq 1 ] || die "$repo is ambiguous (${found[*]}): use owner/repo"
-    owner=$(basename "$(dirname "${found[0]}")")
-else
-    die "repo must be owner/repo or repo: letters, digits, '.', '_' or '-': $target"
-fi
-dir=$ROOT/$owner/$repo
-[ -d "$dir" ] || die "no checkout at $dir"
 
-prompt="Pick up issue #$issue of $owner/$repo. Read it with tea issues $issue: its body is your brief. Follow git-flow and stop at the gate it names."
-win="$repo#$issue"
+host='' path=''
+if [[ $target == [/.]* ]] && [ -d "$target" ]; then
+    dir=$(cd "$target" && pwd)
+    origin_parts "$dir" || die "no readable origin URL in $dir"
+else
+    part='[A-Za-z0-9][A-Za-z0-9._-]*'
+    if [[ $target =~ ^$part(/$part)+$ ]]; then
+        full=1
+    elif [[ $target =~ ^$part$ ]]; then
+        full=0
+    else
+        die "repo must be owner/repo, repo or a checkout path: letters, digits, '.', '_' or '-': $target"
+    fi
+    found=()
+    IFS=: read -r -a roots <<<"$ROOTS"
+    for root in "${roots[@]}"; do
+        [ -d "$root" ] || continue
+        # Checkouts sit 2 to 4 levels under a root; worktrees and dependency trees are not checkouts.
+        while IFS= read -r g; do
+            d=$(dirname "$g")
+            origin_parts "$d" || continue
+            if [ $full -eq 1 ]; then
+                [ "$path" = "$target" ] || continue
+            else
+                [ "${path##*/}" = "$target" ] || [ "$(basename "$d")" = "$target" ] || continue
+            fi
+            found+=("$d")
+        done < <(find "$root" -maxdepth 5 \( -name .claude -o -name node_modules \) -prune -o -name .git -type d -print | sort)
+    done
+    [ ${#found[@]} -gt 0 ] || die "no checkout of $target under ${ROOTS//:/, }"
+    [ ${#found[@]} -eq 1 ] || die "$target is ambiguous (${found[*]}): use owner/repo or the checkout path"
+    dir=${found[0]}
+    origin_parts "$dir"
+fi
+
+case $host in
+    github.com) show="gh issue view $issue" ;;
+    *gitlab*) show="glab issue view $issue" ;;
+    *) show="tea issues $issue" ;;
+esac
+
+prompt="Pick up issue #$issue of $path. Read it with $show: its body is your brief. Follow git-flow"
+skills=()
+for f in "$dir"/.claude/skills/*git*/SKILL.md; do
+    [ -f "$f" ] && skills+=("$(basename "$(dirname "$f")")")
+done
+if [ ${#skills[@]} -gt 0 ]; then
+    prompt+=" and the repo's own git skill (.claude/skills/${skills[0]}), which takes precedence where it covers"
+fi
+prompt+=" and stop at the gate it names."
+win="$(basename "$dir")#$issue"
 
 if [ -z "${TMUX:-}" ]; then
     printf 'cd %q && %sclaude %q\n' "$dir" "${CLAUDE_CONFIG_DIR:+CLAUDE_CONFIG_DIR=$(printf %q "$CLAUDE_CONFIG_DIR") }" "$prompt"
