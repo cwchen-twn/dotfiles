@@ -25,9 +25,9 @@ never breaks.
 - **Gitea drafts** are PRs whose title starts with `WIP:`. `--draft` adds the prefix, and marking the PR ready means
   editing the title to remove it. The API reads a draft as `mergeable: false`: mark it ready before the merge call.
 - **Waiting for CI** runs in a Bash call of its own with `run_in_background`, so the harness notifies the session when
-  it exits. It never merges: the merge is a separate call afterwards. Its last line is always one word:
-  `success`, `failure`, `error`, `no-ci`, `timeout` or `killed`. On Gitea, poll the head commit's combined status
-  (empty or `pending` until the runs report; ~30 min cap):
+  it exits. It never merges: the merge is a separate call afterwards. Its last line is always one word: `success`,
+  `failure`, `error`, `no-ci`, `timeout` or `killed` (and `rebase` on GitLab). On Gitea, poll the head commit's
+  combined status (empty or `pending` until the runs report; ~30 min cap):
 
   ```bash
   sha=$(tea api "repos/{owner}/{repo}/pulls/<n>" | jq -r .head.sha) # the PR's head, not the local checkout
@@ -56,14 +56,17 @@ never breaks.
 - **Waiting for CI on GitLab.** `glab mr merge <n> --yes` has auto-merge on by default (it merges when the pipeline
   succeeds), so the background wait only has to notice the merge or a failure. Same rules as the Gitea loop (a Bash
   call of its own with `run_in_background`, last line one of the usual words); `.state` is `merged`, `closed` or
-  `opened`, and `.head_pipeline.status` is `failed` on a failed pipeline (~30 min cap):
+  `opened`, and `.head_pipeline.status` is `failed` on a failed pipeline (~30 min cap). A failed `glab` call prints
+  `error`, never `no-ci`. On an ff-only project, an MR whose `main` moved can't merge: `.detailed_merge_status` turns
+  `need_rebase`, and the loop prints `rebase`, which sends the agent to the Rebase+FF row:
 
   ```bash
   trap 'echo killed; exit 143' TERM INT HUP
   for i in $(seq 90); do
-      j=$(glab mr view <n> -F json)
+      j=$(glab mr view <n> -F json) && s=$(echo "$j" | jq -er .state) || { echo error && exit 0; }
       p=$(echo "$j" | jq -r '.head_pipeline.status // empty')
-      case $(echo "$j" | jq -r .state) in
+      [ "$(echo "$j" | jq -r '.detailed_merge_status // empty')" = need_rebase ] && echo rebase && exit 0
+      case $s in
           merged) if [ -n "$p" ]; then echo success; else echo no-ci; fi && exit 0 ;; # no pipeline: merged at once
           closed) echo error && exit 0 ;;
       esac

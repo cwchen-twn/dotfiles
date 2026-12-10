@@ -28,6 +28,7 @@ mk() { # mk <relative dir> <origin url>
 mk gitea/cwchen-twn/dotfiles "https://git.example.org/cwchen-twn/dotfiles.git"
 mk gitlab/acme/hisag "git@gitlab.example.com:acme/sub/PoliciaAPI.git"
 mk gitlab/acme/ssh-port "ssh://git@gitlab.example.com:2222/acme/portproject.git"
+mk gitlab/acme/selfhosted "git@git.example.gov:acme/selfhosted.git"
 mk gitlab/acme/gh-clone "git@github.com:someone/ghproject.git"
 mk gitlab/acme/dup-a "https://gitlab.example.com/acme/twin"
 mk gitlab/other/dup-b "https://gitlab.example.com/other/twin.git"
@@ -65,6 +66,7 @@ t gitlab-bare-project 0 "$fx/gitlab/acme/hisag" PoliciaAPI 178
 t gitlab-bare-dir 0 "$fx/gitlab/acme/hisag" hisag 178
 t gitlab-skill 0 ".claude/skills/git-skill" PoliciaAPI 178
 t gitlab-ssh-port 0 "glab issue view 3" acme/portproject 3
+t gitlab-selfhosted-by-tree 0 "glab issue view 4" acme/selfhosted 4
 t github-cli 0 "gh issue view 7" someone/ghproject 7
 t path-arg 0 "glab issue view 9" "$fx/gitlab/acme/hisag" 9
 t ambiguous 1 "ambiguous" twin 1

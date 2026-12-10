@@ -7,9 +7,9 @@
 # under the roots in CLAUDE_NEXT_ROOT (colon-separated, default ~/Documents/Gitea:~/Documents/Gitlab) by its origin
 # URL, not by directory name: owner/repo (nested GitLab groups included) is the URL's path, a bare name is its last
 # component or the directory's name. A path to a checkout is used as it is. The issue is read with the CLI of the
-# origin's host (github.com: gh, a host containing "gitlab": glab, any other: tea). Inside tmux it opens a detached
-# window "<directory>#<issue>" there (it refuses when that name is taken in the current session). Outside tmux it
-# prints the command to run.
+# origin's host (github.com: gh, a host containing "gitlab": glab; any other host by the tree the checkout is in: a
+# Gitlab or GitHub directory, else tea). Inside tmux it opens a detached window "<directory>#<issue>" there (it
+# refuses when that name is taken in the current session). Outside tmux it prints the command to run.
 set -euo pipefail
 
 ROOTS=${CLAUDE_NEXT_ROOT:-$HOME/Documents/Gitea:$HOME/Documents/Gitlab}
@@ -79,10 +79,17 @@ else
     origin_parts "$dir"
 fi
 
+# The host names the forge when it can; a self-hosted host that doesn't, takes it from the tree the checkout is in.
 case $host in
     github.com) show="gh issue view $issue" ;;
     *gitlab*) show="glab issue view $issue" ;;
-    *) show="tea issues $issue" ;;
+    *)
+        case $dir in
+            */[Gg]it[Ll]ab/*) show="glab issue view $issue" ;;
+            */[Gg]it[Hh]ub/*) show="gh issue view $issue" ;;
+            *) show="tea issues $issue" ;;
+        esac
+        ;;
 esac
 
 prompt="Pick up issue #$issue of $path. Read it with $show: its body is your brief. Follow git-flow"
