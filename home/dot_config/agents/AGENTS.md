@@ -17,7 +17,7 @@ Managed by chezmoi: edit with `chezmoi edit ~/.config/agents/AGENTS.md`.
 - Git forges: GitHub (`gh`), GitLab (`glab`), self-hosted Gitea at git.chenantunez.com (`tea`).
 - Gitea boards, one per owner (owner → project ID): `catopia` → Homelab (1), `cwchen-twn` → Workbench (2). Every new
   issue goes on its owner's board (git-flow §1). The Gitea API can't list projects, so the IDs live here; a new
-  owner's board is one more entry.
+  owner's board is one more entry. GitLab repos have no board: their issues carry no board entry.
 
 ## Shared skills
 
@@ -84,7 +84,8 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
     `CLAUDE.md`. Never edit the vendored `openspec-*` skills: `openspec update` regenerates them.
 - **Stage handoffs: a stage ends the session, and the agent launches the next one.** A stage's end is the place to cut
   a context: the repo and the issue hold the state. At a stage end, run the `handoff` skill (it updates CLAUDE.md's
-  status, files the next stage's issue as its brief and runs `claude-next <owner/repo> <issue>`, which opens a tmux
+  status, files the next stage's issue as its brief and runs `claude-next <owner/repo | repo | path> <issue>`, which
+  finds the checkout by its origin URL under `~/Documents/Gitea` and `~/Documents/Gitlab` and opens a tmux
   window) and stop. The next session works until its gate and waits for the user there:
 
   | Stage | Ends when | Next session's stop point (gate) |

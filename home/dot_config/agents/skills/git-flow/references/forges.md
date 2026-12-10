@@ -7,16 +7,17 @@ never breaks.
 |---|---|---|---|
 | Find issue | `tea issues ls --keyword "<words>" --state all` | `glab issue list --search "<words>" --all` | `gh issue list --search "<words>" --state all` |
 | Create issue | `tea issues create -t "<title>" --description-file issue.md -a <me>` | `glab issue create --assignee @me -t "<title>" -d "$(cat issue.md)"` | `gh issue create --assignee @me -t "<title>" -F issue.md` |
-| Add to board | `tea api -X PATCH "repos/{owner}/{repo}/issues/<n>" -d '{"projects":[<id>]}'` | none: boards are label views, the issue's labels place it | `gh issue edit <n> --add-project "<title>"` |
+| Add to board | `tea api -X PATCH "repos/{owner}/{repo}/issues/<n>" -d '{"projects":[<id>]}'` | none: GitLab repos have no board | `gh issue edit <n> --add-project "<title>"` |
 | Status comment (post, then edit in place) | `jq -n --rawfile b status.md '{body:$b}' \| tea api -X POST "repos/{owner}/{repo}/issues/<n>/comments" -d @-` (keep `.id`), then the same into `-X PATCH "repos/{owner}/{repo}/issues/comments/<id>"` | `glab api -X POST "projects/:id/issues/<n>/notes" -f body="$(cat status.md)"` (keep `.id`), then `-X PUT "projects/:id/issues/<n>/notes/<id>"` | `gh api "repos/{owner}/{repo}/issues/<n>/comments" -F body=@status.md` (keep `.id`), then `gh api -X PATCH "repos/{owner}/{repo}/issues/comments/<id>" -F body=@status.md` (not `--edit-last`: that edits your latest comment, whichever it is) |
 | Draft PR/MR | `tea pulls create --draft --head <branch> -b main -t "<type>: <Subject>" --description-file pr.md` | `glab mr create --draft --source-branch <branch> --target-branch main --assignee @me --remove-source-branch -t "<type>: <Subject>" -d "$(cat pr.md)"` | `gh pr create --draft --base main -t "<type>: <Subject>" -F pr.md` |
 | Mark ready | `tea pulls edit <n> -t "<title without WIP:>"` | `glab mr update <n> --ready` | `gh pr ready <n>` |
 | Update body | `tea pulls edit <n> --description-file pr.md` | `glab mr update <n> -d "$(cat pr.md)"` | `gh pr edit <n> -F pr.md` |
 | CI status | `tea actions runs ls` · `tea actions runs logs <id>` | `glab ci list` · `glab ci trace <job-id>` | `gh pr checks <n> --watch` · `gh run view <id> --log-failed` |
-| **Wait for CI** (background) | the loop in Notes, "Waiting for CI" | `glab ci status --live` | `gh pr checks <n> --watch --fail-fast` |
-| **FF merge** | `tea api -X POST "repos/{owner}/{repo}/pulls/<n>/merge" -d '{"Do":"fast-forward-only","delete_branch_after_merge":true}'` | `glab mr merge <n>` (project `merge_method: ff`) | `gh pr merge <n> --rebase --delete-branch` |
-| **Rebase+FF merge** (`main` moved) | `tea api -X POST "repos/{owner}/{repo}/pulls/<n>/merge" -d '{"Do":"rebase","delete_branch_after_merge":true}'` | ask the user (local rebase + `--force-with-lease`) | ask the user (local rebase + `--force-with-lease`) |
+| **Wait for CI** (background) | the loop in Notes, "Waiting for CI" | a bounded loop on `glab mr view <n> -F json` (Notes, "Waiting for CI") | `gh pr checks <n> --watch --fail-fast` |
+| **FF merge** | `tea api -X POST "repos/{owner}/{repo}/pulls/<n>/merge" -d '{"Do":"fast-forward-only","delete_branch_after_merge":true}'` | `glab mr update <n> --ready` (a draft can't merge), then `glab mr merge <n> --yes` (project `merge_method: ff`; auto-merge is on by default: it merges when the pipeline passes) | `gh pr merge <n> --rebase --delete-branch` |
+| **Rebase+FF merge** (`main` moved) | `tea api -X POST "repos/{owner}/{repo}/pulls/<n>/merge" -d '{"Do":"rebase","delete_branch_after_merge":true}'` | `glab mr merge <n> --rebase --yes` (server-side rebase, no force-push) | ask the user (local rebase + `--force-with-lease`) |
 | Clean up | `tea pulls clean <n>` | `--remove-source-branch` above | `--delete-branch` above |
+| Tag pipeline | `tea actions runs ls` | `glab ci list --ref <tag>` | `gh run list --branch <tag>` |
 | Open in browser | `tea open pulls <n>` | `glab mr view <n> --web` | `gh pr view <n> --web` |
 
 ## Notes
@@ -52,8 +53,28 @@ never breaks.
     row, which rebases on the server and fast-forwards (linear history; Gitea rewrites the committer). It needs the
     repo's "Rebase then fast-forward" merge style enabled (Settings → Pull requests). A conflict there stops the merge:
     report it.
-- **GitLab** fast-forwards only when the project's `merge_method` is `ff`. If `glab mr merge` refuses, rebase first, as
-  above.
+- **Waiting for CI on GitLab.** `glab mr merge <n> --yes` has auto-merge on by default (it merges when the pipeline
+  succeeds), so the background wait only has to notice the merge or a failure. Same rules as the Gitea loop (a Bash
+  call of its own with `run_in_background`, last line one of the usual words); `.state` is `merged`, `closed` or
+  `opened`, and `.head_pipeline.status` is `failed` on a failed pipeline (~30 min cap):
+
+  ```bash
+  trap 'echo killed; exit 143' TERM INT HUP
+  for i in $(seq 90); do
+      j=$(glab mr view <n> -F json)
+      case $(echo "$j" | jq -r .state) in merged) echo success && exit 0 ;; closed) echo error && exit 0 ;; esac
+      if [ "$(echo "$j" | jq -r '.head_pipeline.status // empty')" = failed ]; then echo failure && exit 0; fi
+      if [ "$i" = 3 ] && [ "$(echo "$j" | jq -r '.head_pipeline // empty')" = "" ]; then echo no-ci && exit 0; fi
+      sleep 20
+  done
+  echo timeout
+  ```
+
+- **GitLab** fast-forwards only when the project's `merge_method` is `ff`. A draft MR can't merge: run
+  `glab mr update <n> --ready` first. When `main` moved, `glab mr merge <n> --rebase --yes` rebases on the server, as
+  Gitea's `"Do":"rebase"` does: never a local rebase and force-push. `glab issue create` prints
+  `.../-/work_items/<n>` URLs, not `/-/issues/<n>`: take the number from the last path segment. GitLab repos have no
+  board (AGENTS.md).
 - **GitHub** `--rebase` replays the commits onto `main`. With a branch already rebased, the result is the fast-forward
   equivalent.
 - **Gitea boards.** `tea issues create` takes no project, hence the separate call. `projects` *replaces* the issue's

@@ -167,8 +167,12 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
    session into it:
 
    ```bash
-   git fetch origin && git worktree add -b 48-git-flow .claude/worktrees/48-git-flow origin/main
+   git fetch origin && git worktree add --no-track -b 48-git-flow .claude/worktrees/48-git-flow origin/main
    ```
+
+   `--no-track` keeps the branch from tracking `origin/main`: the first push sets its own upstream, and a stray
+   `git push` can't aim at `main`. `.claude/` is gitignored globally, so a file tracked there (a repo skill) is added
+   with `git add -f` after `git ls-files --error-unmatch <file>` shows it is already tracked.
 
    Then `EnterWorktree` with `path: .claude/worktrees/48-git-flow` (not `name`: that picks its own branch name) and
    `mise trust` there, since mise trusts by path. The pre-commit and pre-push hooks live in the shared `.git/hooks`,
@@ -199,7 +203,8 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
    each milestone, instead of adding new ones (forges.md, "Status comment"): worktree created, implementer done
    (criteria met/unmet), review, PR opened, CI, merged. It holds the acceptance-criteria checklist and dated one-line
    log entries, so the issue reads as a timeline on the phone. Keep its id for the session; find it again by listing
-   the issue's comments.
+   the issue's comments. The "worktree created" entry names the worktree's absolute path, so a session resumed under
+   another account, with its cwd back in the main checkout, finds it.
 
 3. **Draft PR/MR.** Push and open it as soon as the work is "ready to push" (top of this skill), and keep it a draft
    until the user marks it ready, or until it is an agent-merged PR whose CI passed.
@@ -271,12 +276,16 @@ Rules for every style:
      only the committer is rewritten.
   3. **The server rebase conflicts:** stop and report. Never resolve it with a force-push.
 
-  GitLab and GitHub have no server-side fallback here: a local `git rebase origin/main` and
-  `git push --force-with-lease` of the branch run only when the user asks.
+  On GitLab the same fallback is `glab mr merge <n> --rebase --yes` (forges.md). GitHub has no server-side
+  fallback here: a local `git rebase origin/main` and `git push --force-with-lease` of the branch run only when
+  the user asks.
 - After the merge: `ExitWorktree` with `action: keep` (back to the main checkout; in a session that started inside
   the worktree it is a no-op, so prefix each command with `git -C <main checkout>`), then
-  `git pull --ff-only && git worktree remove .claude/worktrees/<branch> && git branch -D <branch>` (`-D`: a server
-  rebase rewrote its commits, so `-d` refuses).
+  `git pull --ff-only`, then check the branch is on `main`: `git cherry origin/main <branch>`. A server rebase gives
+  its commits new hashes, so `git merge-base --is-ancestor` says "not on main" although the PR merged; `git cherry`
+  compares patches. When every line starts with `-`, run `git worktree remove .claude/worktrees/<branch>` and
+  `git branch -D <branch>` (`-D`: `-d` refuses after a rebase). A line starting with `+` is a patch that isn't on
+  `main`: stop and report.
 - When the merged PR ends a stage (its OpenSpec change archived), the **handoff** skill files the next proposal's issue
   and launches its session.
 

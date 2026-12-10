@@ -34,11 +34,15 @@ File it with the git-flow §1 issue template, and put it on the owner's board. I
 
 ## 3. Launch
 
-Run `claude-next <owner/repo> <issue>`. In tmux it opens a detached window `<repo>#<issue>` in the checkout and starts
-`claude` on the issue; the user's focus stays where it is. Outside tmux it prints the command: pass that on to the
-user. It refuses when the window already exists: say so, and don't launch a second one.
+Run `claude-next <owner/repo> <issue>` (a bare repo name or a checkout path also works). It finds the checkout by its
+origin URL under the Gitea and GitLab trees (`CLAUDE_NEXT_ROOT`), whatever the directory is called. In tmux it
+opens a detached window `<directory>#<issue>` in the checkout and starts `claude` on the issue; the user's focus stays
+where it is. Outside tmux it prints the command: pass that on to the user. It refuses when the window already exists:
+say so, and don't launch a second one.
 
 ## 4. Report and stop
 
-Tell the user the window name, post the same line on the current issue's status comment, and stop. The launched session
+Tell the user the window name, add the same line to the current issue's status comment, and stop. The line goes in
+the existing comment (forges.md, "Status comment"): on GitLab the kept note id's `glab api -X PUT` form, not a new
+`glab issue note`. The launched session
 runs in the user's normal permission mode and waits for the user at the gate.
