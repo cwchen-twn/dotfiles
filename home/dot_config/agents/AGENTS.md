@@ -138,6 +138,14 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   means "nothing to check". A reference into an editable file anchors on its content (a quoted excerpt), never on a
   position (a line number, an index): after an edit a shifted position still resolves to something, and the check
   passes. The makefile skill's "Checks of references" has the test that goes with both.
+  The same holds for a check over a command's output: it also fails when the command fails or is missing, and empty
+  output alone never means "nothing found" (cwchen-twn/catopia-disk#7: a loop-device leak sweep reading `losetup`
+  would have passed when `losetup` itself failed).
+- **Probe a claim about tool behaviour before it lands.** A claim about how a tool, the kernel or a runtime behaves,
+  from a design, a brief or a reviewer, gets a probe (a throwaway command in `build/`) before it goes into docs or
+  code. A disproved claim is corrected in the doc, not followed. In cwchen-twn/catopia-disk#7 two review findings
+  (uevents reach a privileged container only with `--network host`; `OPTIONS="last_rule"` confines udev) were each
+  disproved by a 10-second probe, just before they went into the design as fact.
 - **A derived text is checked against its source.** A translation or a shortened variant drifts from what its source
   says (a dropped hedge, a number on the wrong thing). The gate pairs each derived line with its source line
   mechanically and fails loud when the pairing breaks, and a number the derived line carries and the source lacks
