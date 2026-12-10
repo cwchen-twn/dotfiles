@@ -38,6 +38,21 @@ appends to `$PATH` itself (`home/dot_config/fish/config.fish.tmpl`).
 on a machine without Go) prints nothing about it and looks as if it passed. Such a check uses a dir that exists (an
 existing stand-in dir, or `mkdir -p` it first) and fails when that dir is missing from the output.
 
+## Packages on Debian testing
+
+The machines track Debian testing, where apt-listbugs blocks installing a package with an open RC bug, FTBFS ones
+included. Under Ansible (no tty) it doesn't ask: it pins the package at -30000 and aborts the whole apt transaction.
+The bug can also take the package out of testing: an RC bug starts its autoremoval, unless it is a key package (UDD's
+autoremovals and key-packages lists say which).
+
+When apt-listbugs blocks a package a role installs, or the package is on the autoremovals list:
+
+1. Check whether it is legacy or replaceable, and drop or replace it in the role first. Example: #217 dropped net-tools,
+   which ip and ss cover.
+2. Never get a run through by turning apt-listbugs off, adding an `IgnoreRegexp` or pinning the old version: each
+   unblocks RC bugs or holds a version back on every machine. A package that's really needed stays held until the bug
+   is fixed, and that decision goes to the user.
+
 ## Git profile
 
 Overrides for the shared `git-flow` skill (`home/dot_config/agents/skills/git-flow`):
