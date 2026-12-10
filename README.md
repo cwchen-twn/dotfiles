@@ -42,7 +42,7 @@ Network toolbox (apt unless noted; `myip` and `ports` are fish functions):
 | Capture | tcpdump, tshark, ngrep (with sudo) |
 | Bandwidth | iperf3, iftop, nload, nethogs, speedtest-cli |
 | Wi-Fi / links | wavemon, iw, ethtool, nmcli |
-| Interfaces / routes | ip, ss (iproute2); ifconfig, netstat, route (net-tools, legacy) |
+| Interfaces / routes | ip, ss (iproute2) |
 | Addressing / sockets | ipcalc, socat, `myip` (public IPv4/IPv6 + local), `ports` (listeners + processes) |
 
 Change the selection later with `chezmoi init --prompt` (or `chezmoi edit-config`), then `chezmoi apply`.

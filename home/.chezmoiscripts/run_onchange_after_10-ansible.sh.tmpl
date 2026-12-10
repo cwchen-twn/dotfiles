@@ -11,5 +11,20 @@ if [ -z "${GITHUB_TOKEN:-}" ] && command -v gh >/dev/null 2>&1 && gh auth status
 fi
 cd {{ joinPath .chezmoi.workingTree "ansible" | quote }}
 ansible-galaxy collection install -r requirements.yml >/dev/null
+status=0
 ansible-playbook setup.yml --ask-become-pass \
-    -e {{ dict "devops" .devops "runtimes" .runtimes "desktop" .desktop "extras" .extras | toJson | quote }}
+    -e {{ dict "devops" .devops "runtimes" .runtimes "desktop" .desktop "extras" .extras | toJson | quote }} || status=$?
+# apt-listbugs pins a package with an RC bug at -30000 and aborts the install; later runs then fail with
+# "no available installation candidate", which doesn't name it. Print the file as it is, so a format change can't hide a pin.
+pins=/etc/apt/preferences.d/apt-listbugs
+if [ "$status" -ne 0 ] && [ -s "$pins" ]; then
+    {
+        echo
+        echo "apt-listbugs pinned these packages (RC bugs), and a pinned package has no install candidate:"
+        echo "--- $pins"
+        cat "$pins"
+        echo "---"
+        echo "To clear a pin: wait for the daily apt-listbugs job once the bug is fixed, or read the bug and delete the stanza."
+    } >&2
+fi
+exit "$status"

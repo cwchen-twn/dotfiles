@@ -95,7 +95,6 @@
           - wavemon         # Wi-Fi signal/channel
           - iw              # iw dev, iw phy: wireless interfaces and adapter capabilities
           - ethtool         # ethtool -i <if>: driver and link settings
-          - net-tools       # ifconfig, netstat, route (legacy; prefer ip, ss)
           - ipcalc
 
     # Realtek wifi/Bluetooth firmware: the kernel drivers load it, and without it the probe fails silently (no wlx…
