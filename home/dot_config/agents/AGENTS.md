@@ -50,9 +50,9 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
     - `Merge: ask (<which case>)` only when the change touches CI or deploys, infra, secrets or encryption setup,
       auth, the agents' own rules, permissions or hooks, or deletes data or state that git can't restore, or when
       the user should see it working before it lands. Name the case; "to be safe" is not a reason.
-  - Merge by yourself, once CI passes, only docs-only PRs, Renovate patch/minor PRs and PRs whose approved plan said
-    `Merge: agent`. Merge any other PR, force-push or tag only when asked. "Once CI passes" means a background wait
-    on CI is running (git-flow "Watch CI"); if none is, say you aren't watching.
+  - Merge by yourself, once CI passes, only docs-only PRs (never to the agents' own rules), Renovate patch/minor PRs
+    and PRs whose approved plan said `Merge: agent`. Merge any other PR, force-push or tag only when asked. "Once CI
+    passes" means a background wait on CI is running (git-flow "Watch CI"); if none is, say you aren't watching.
   - Merges fast-forward. When `main` has moved, Gitea rebases on the server (`"Do":"rebase"`): never a local rebase
     and force-push.
 - **Releases are a tag, and CI publishes them:** `make release version=X.Y.Z` tags `main`, and the tag's CI builds the

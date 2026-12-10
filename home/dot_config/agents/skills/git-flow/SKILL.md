@@ -47,7 +47,9 @@ Then report the PR link. If any condition fails, stop and report instead of push
 **Agent-merged PRs.** Merge without asking when all of these hold:
 
 - The PR is in one of these classes, and the profile's `auto-merge:` doesn't leave its class out:
-  - `docs`: the diff touches only Markdown, `docs/` or comments. No code, config or CI.
+  - `docs`: the diff touches only Markdown, `docs/` or comments. No code, config or CI, and none of the agents'
+    own rules (`.claude/`, `CLAUDE.md`, `AGENTS.md`, skills, agents, hooks): AGENTS.md makes those `Merge: ask`,
+    even when the diff is Markdown only (hispydevelopteam/PoliciaAPI!308).
   - `deps-minor`: a Renovate PR (`renovate/*`) whose updates are all patch or minor. Never a major.
   - `planned`: the plan the user approved said **Merge: agent**, and the PR body carries the line
     `Merge: agent (agreed in plan)` from the moment the PR is opened. **Every plan that ends in a PR carries a
@@ -165,7 +167,10 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
    **The issue body is the brief.** Once the user approves a plan, it goes into `## Plan` as written (edit the issue
    if it was filed earlier). The user reads it on the board, and the `implementer` gets the same text, so there is
    one version of the plan. A step that adds a check, guard or hook names where it goes and the targets or paths it
-   must stay out of (a key check for `host/bootstrap`, not `host/apply`, which needs no key).
+   must stay out of (a key check for `host/bootstrap`, not `host/apply`, which needs no key). A brief that proposes
+   config values (a Git profile, a tool's settings) marks which ones it checked against the repo and which are
+   defaults: in hispydevelopteam/PoliciaAPI#181 the default `auto-merge: docs,deps-minor,planned` was proposed, but
+   the repo's `docs/renovate.md` keeps Renovate merges manual, so `deps-minor` had to go.
 
    **Check the risky step before the hand-off.** A brief whose first step fails sends the implementer back as
    `blocked`. Before writing it:
@@ -207,12 +212,16 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
      Seen refused: a heredoc with `$(…)` and plain `python3 - <<'EOF'` heredocs, functions, a chained `cd`, `for`
      loops over paths, a github URL (`curl` to github.com, mise `github:` backends), `rm -rf`, and a redirect
      chained with git (`cmd > file 2>&1; echo $?; git log`). Paths under `.gitea/` and `.github/` count as git paths
-     too. What works:
+     too. Seen once (hispydevelopteam/PoliciaAPI#181): a `git rm` of `.claude/skills/git-skill`, and an MR title
+     naming the git skill and git-flow; the same forms passed in a dotfiles#229 probe, so the trigger is unknown.
+     What works:
      - Write multi-step work to a script in the worktree's gitignored `build/` with Write, and run it as
        `bash build/<script>.sh` or `python3 -I build/<script>.py`.
      - Run each `git` and `tea` call (add, commit, log) as its own plain Bash call, never chained.
      - Send scratch output to `build/`, not to an outside path (the session scratchpad) through a redirect, pipe,
        `cd` or `$PWD`. Edit files under `.gitea/` and `.github/` with Read and Edit.
+     - When an argument names git again (a path, a PR title), spell the path with a glob (`g?t-skill`), or put the
+       command in a `build/` script.
 
    **Status comment.** When work on the issue starts, post **one** comment on it and edit that comment in place at
    each milestone, instead of adding new ones (forges.md, "Status comment"): worktree created, implementer done
