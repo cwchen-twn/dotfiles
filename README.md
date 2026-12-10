@@ -295,6 +295,13 @@ pins merge themselves on green CI.
   keeps the running kernel as the boot fallback (out-of-tree drivers such as facetimehd). On testing,
   unattended-upgrades installs only security fixes; the rest is `sudo apt update && sudo apt full-upgrade`, reading
   what it removes. Docker has no repo for an unreleased Debian, so its newest stable one (trixie) is used.
+  - **A package with "no available installation candidate" may be pinned by apt-listbugs** (#217). Without a
+    terminal (`chezmoi apply` runs Ansible) it doesn't ask: it pins each package with a release-critical bug at
+    priority -30000 and aborts the whole apt install, so unrelated packages in the same task fail too. An interactive
+    apt run can pin one as well. The sign: `apt-cache policy <pkg>` shows -30000. The pins are in
+    `/etc/apt/preferences.d/apt-listbugs`, one stanza per package with the bug number and title. The daily
+    `apt-listbugs.timer` removes a pin once the bug is fixed; or read the bug and delete the stanza (an FTBFS bug
+    doesn't affect the binary already built).
 - The hcloud server is different: it reboots itself at 04:00 when a patch needs it (see that repo's `host/CLAUDE.md`).
 
 ## What this repo manages, and how to list it
