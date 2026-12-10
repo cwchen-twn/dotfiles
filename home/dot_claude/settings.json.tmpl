@@ -23,6 +23,12 @@
       "Bash(tea api -X POST \"repos/*/pulls/*/merge\" -d '{\"Do\":\"fast-forward-only\",\"delete_branch_after_merge\":true}')",
       "Bash(tea api -X POST \"repos/*/pulls/*/merge\" -d '{\"Do\":\"rebase\",\"delete_branch_after_merge\":true}')",
       "Bash(glab mr create *)",
+      "Bash(glab mr update * --ready)",
+      "Bash(glab issue create *)",
+      "Bash(glab api -X POST \"projects/:id/issues/*/notes\" *)",
+      "Bash(glab api -X PUT \"projects/:id/issues/*/notes/*\" *)",
+      "Bash(glab mr merge * --yes)",
+      "Bash(glab mr merge * --rebase --yes)",
       "Bash(gh pr create *)",
       "Bash(mermaid-check *)",
       "Bash(claude-next *)"
@@ -45,7 +51,13 @@
       "Bash(*git push *--mirror*)",
       "Bash(*git push *--no-verify*)",
       "Bash(tea pulls merge *)",
-      "Bash(glab mr merge *)",
+      "Bash(glab mr merge * --squash*)",
+      "Bash(glab mr merge * -s*)",
+      "Bash(glab mr merge * --message*)",
+      "Bash(glab mr merge * -m *)",
+      "Bash(glab mr merge * --repo*)",
+      "Bash(glab mr merge * -R *)",
+      "Bash(glab mr merge * --auto-merge=false*)",
       "Bash(gh pr merge *)",
       "Bash(git tag *)",
       "Bash(make release *)",
@@ -56,7 +68,7 @@
   "autoMode": {
     "environment": [
       "$defaults",
-      "Source control: the user's own forges (self-hosted Gitea via tea, GitLab via glab, GitHub via gh). Pushing an <issue>-<slug> feature branch and opening a draft PR/MR on it is routine once make audit passes, which the pre-push hook enforces. Marking ready and merging through the Gitea merge API (Do fast-forward-only, or Do rebase when main moved) is routine once CI passed, for docs-only PRs, Renovate patch/minor PRs, and PRs whose body says 'Merge: agent (agreed in plan)' (the plan the user approved carries a 'Merge: agent (...)' line; the PR gets it when opened, not just before merging). Merging any other PR, merge commits, force-pushing, pushing to main, tags and deploys are not routine. Posting one status comment on the issue being worked on, and editing that same comment in place (tea api POST issues/<n>/comments, PATCH issues/comments/<id>), is routine. Creating a repository (new-project) is not routine: it always asks."
+      "Source control: the user's own forges (self-hosted Gitea via tea, GitLab via glab, GitHub via gh). Pushing an <issue>-<slug> feature branch and opening a draft PR/MR on it is routine once make audit passes, which the pre-push hook enforces. Marking ready and merging through the Gitea merge API (Do fast-forward-only, or Do rebase when main moved) is routine once CI passed; on GitLab the equivalents are glab mr update <n> --ready and glab mr merge <n> --yes (or --rebase --yes when main moved; auto-merge on, so it merges when the pipeline passes), for docs-only PRs, Renovate patch/minor PRs, and PRs whose body says 'Merge: agent (agreed in plan)' (the plan the user approved carries a 'Merge: agent (...)' line; the PR gets it when opened, not just before merging). Merging any other PR, merge commits, force-pushing, pushing to main, tags and deploys are not routine. Posting one status comment on the issue being worked on, and editing that same comment in place (tea api POST issues/<n>/comments, PATCH issues/comments/<id>; glab api POST/PUT projects/:id/issues/<n>/notes[/<id>]), is routine. Opening a draft MR with glab mr create --draft and filing issues with glab issue create are routine too; glab mr merge with --squash, --message, --repo or --auto-merge=false is not. Creating a repository (new-project) is not routine: it always asks."
     ]
   },
   "hooks": {
