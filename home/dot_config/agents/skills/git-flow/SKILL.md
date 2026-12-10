@@ -17,12 +17,13 @@ description: Git workflow for every repository, on any forge (Gitea via tea, Git
 2. The reviews the change needs found no blockers: `/code-review` on the diff; `infra-reviewer` for infra or CI;
    `/security-review` when auth, input handling, secrets or crypto changed. Every finding is fixed, or listed in the
    PR body. Give `/code-review` its target explicitly: the branch's own changes, as the three-dot range from the
-   default branch (`origin/main...<branch>`, the changes since the merge base), not the two-dot one
-   (`origin/main..<branch>`), which shows every commit `main` gained since as reverted. In a stacked worktree, give
-   the range from the base branch's tip. Check in its output which diff it reviewed before counting an empty result
-   as "no blockers": a review of the wrong target also comes back empty.
-3. The branch is the issue's branch, never the default one, and the push names it: `git push -u origin <branch>`,
-   not `HEAD` or `@` (those prompt). It is a plain push (no `--force*`), and nothing stray or secret is committed.
+   target branch (`origin/<target>...<branch>`, the changes since the merge base), not the two-dot one
+   (`origin/<target>..<branch>`), which shows every commit the target gained since as reverted. In a stacked
+   worktree, give the range from the base branch's tip. Check in its output which diff it reviewed before counting
+   an empty result as "no blockers": a review of the wrong target also comes back empty.
+3. The branch is the issue's branch, never the default or maintenance one, and the push names it:
+   `git push -u origin <branch>`, not `HEAD` or `@` (those prompt). It is a plain push (no `--force*`), and nothing
+   stray or secret is committed.
 4. The push is **its own Bash call**, with nothing chained before or after it. Commit, push and open the PR as
    separate calls. The permission rules match the whole command string, so a trailing `; git switch main`, or a
    `+`, `HEAD` or `-d` in a commit message or JSON body, makes a branch push prompt as a push to `main`.
@@ -77,8 +78,9 @@ loop with `getwd: no such file or directory`. Then:
   `planned` PR merges on the pre-push gate alone, as for success; the report says CI didn't run. Any other class
   waits for the user.
 - **failure or timeout:** report the failing job and stop. Don't retry the merge.
-- **rebase** (GitLab): `main` moved under an ff-only project. Run the Rebase+FF row (`glab mr merge <n> --rebase
-  --yes`) once, then wait again.
+- **rebase** (GitLab): the target branch moved under an ff-only project. Run the Rebase+FF row (`glab mr merge <n>
+  --rebase --yes`) once, then wait again. A merge-back MR (§5) is the exception: `--rebase` would flatten its merge
+  commit, so build a fresh merge-back branch instead.
 - **No final word** (killed, or the output ends without one of the recipe's words, whatever the exit code): the
   wait didn't finish. Check the status once by hand (the "CI status" row) and act on it. If it is still pending,
   don't restart the same loop: report "not watching", or schedule a re-check (`ScheduleWakeup` in a `/loop`).
@@ -86,10 +88,10 @@ loop with `getwd: no such file or directory`. Then:
   `merge #N` when it's green"). Never write "I'll merge once CI passes" without a wait running.
 
 Gitea reads a `WIP:` draft as `mergeable: false`: mark it ready, re-check `mergeable`, and if it is still false check
-whether `main` moved (§3).
+whether the target branch moved (§3).
 
-**Ask first:** force-push (even `--force-with-lease`), any push to `main`, merging any other PR, tags,
-`make release … confirm=yes` and deploys. A pushed tag may **deploy**.
+**Ask first:** force-push (even `--force-with-lease`), any push to `main` (or to the profile's default or maintenance
+branch), merging any other PR, tags, `make release … confirm=yes` and deploys. A pushed tag may **deploy**.
 
 ## 0. Detect the forge and the profile
 
@@ -119,7 +121,11 @@ branch: <issue>-<slug>           # or <type>/<slug>
 merge: fast-forward-only         # fast-forward-only | merge | squash
 auto-merge: docs,deps-minor,planned  # the agent-merged classes (top of this skill), or none
 commit-style: reasoned-list      # reasoned-list | finding-prose | <path to repo skill>
-tags: none                       # none | vX.Y.Z | <env>.<app>.<X.Y.Z>
+default-branch: main             # the branch PRs target and releases come from
+maintenance-branch: none         # none | a long-lived hotfix branch (§5)
+merge-back: none                 # none | mr: the maintenance branch returns to the default one by MR (§5)
+tags: none                       # none | vX.Y.Z | <env>.<app>.<X.Y.Z> | <path to repo release skill>
+tags-unasked: none               # none | the tag patterns the agent may push once asked to (§5)
 release: none                    # none | page | goreleaser: what CI makes of a vX.Y.Z tag (§4)
 image: none                      # or <registry>/<owner>/<name>, pushed by CI on tags and main
 gate: make audit                 # the check run before push and in CI (make lint runs on commit)
@@ -127,13 +133,18 @@ deploy: <how a change reaches production, e.g. "infra repo chart, via a Renovate
 rust-analyzer: mason             # or rustup, for pinned/nightly toolchains
 ```
 
+Below, **`main`** and **the default branch** mean the profile's `default-branch:`, and **the target branch** is the
+branch a change is based on and merged into: the default branch, or the maintenance branch (§5). Without
+`maintenance-branch:` the target is always the default branch.
+
 ## 1. Before any development: issue → branch → draft PR
 
 Every change goes through an issue and a PR or MR. That includes config, CI, docs and skills.
 
-- Never commit to the default branch.
+- Never commit to the default or maintenance branch.
 - Never start on an unrelated branch.
-- Never edit in the main checkout: it stays on a clean default branch, so several agents can work in one repo at once.
+- Never edit in the main checkout: it stays on a clean default branch (the profile's `default-branch:`), so several
+  agents can work in one repo at once.
   Read-only work (questions, reviews, plans) stays there.
 
 1. **Issue.** Search first; create one only if none exists. Use [templates/issue.md](templates/issue.md) and leave out
@@ -167,16 +178,16 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
      `install_args: python node` installs only those two (cwchen-twn/career#34).
 
 2. **Branch in its own worktree.** One issue = one branch = one worktree = one PR. Name it `<issue>-<short-slug>`,
-   create it from the up-to-date remote default branch under `.claude/worktrees/` (gitignored globally), and move the
+   create it from the up-to-date remote target branch under `.claude/worktrees/` (gitignored globally), and move the
    session into it:
 
    ```bash
-   git fetch origin && git worktree add --no-track -b 48-git-flow .claude/worktrees/48-git-flow origin/main
+   git fetch origin && git worktree add --no-track -b 48-git-flow .claude/worktrees/48-git-flow origin/<target>
    ```
 
-   `--no-track` keeps the branch from tracking `origin/main`: the first push sets its own upstream, and a stray
-   `git push` can't aim at `main`. `.claude/` is gitignored globally, so a file tracked there (a repo skill) is added
-   with `git add -f` after `git ls-files --error-unmatch <file>` shows it is already tracked.
+   `--no-track` keeps the branch from tracking `origin/<target>`: the first push sets its own upstream, and a stray
+   `git push` can't aim at the target. `.claude/` is gitignored globally, so a file tracked there (a repo skill) is
+   added with `git add -f` after `git ls-files --error-unmatch <file>` shows it is already tracked.
 
    Then `EnterWorktree` with `path: .claude/worktrees/48-git-flow` (not `name`: that picks its own branch name) and
    `mise trust` there, since mise trusts by path. The pre-commit and pre-push hooks live in the shared `.git/hooks`,
@@ -275,29 +286,29 @@ Rules for every style:
 - **`fast-forward-only` (default):** no merge commit, no squash. Merge through the forge, never by pushing `main`
   (the forms are in `forges.md`; **`tea pulls merge`'s default style creates a merge commit**, so don't use it bare).
   1. **Fast-forward.** On Gitea, the merge API with `"Do":"fast-forward-only"`.
-  2. **`main` moved** (Gitea answers 405 or 409): **don't rebase locally and don't force-push.** Merge with
-     `"Do":"rebase"`: Gitea rebases the branch onto `main` on the server and fast-forwards. History stays linear;
-     only the committer is rewritten.
+  2. **The target moved** (Gitea answers 405 or 409): **don't rebase locally and don't force-push.** Merge with
+     `"Do":"rebase"`: Gitea rebases the branch onto the target on the server and fast-forwards. History stays linear;
+     only the committer is rewritten. Never on a merge-back PR (§5): build a new merge-back branch instead.
   3. **The server rebase conflicts:** stop and report. Never resolve it with a force-push.
 
-  On GitLab the same fallback is `glab mr merge <n> --rebase --yes` (forges.md). GitHub has no server-side
-  fallback here: a local `git rebase origin/main` and `git push --force-with-lease` of the branch run only when
-  the user asks.
+  On GitLab the same fallback is `glab mr merge <n> --rebase --yes` (forges.md), with the same merge-back exception.
+  GitHub has no server-side fallback here: a local `git rebase origin/<target>` and `git push --force-with-lease` of
+  the branch run only when the user asks.
 - After the merge: `ExitWorktree` with `action: keep` (back to the main checkout; in a session that started inside
   the worktree it is a no-op, so prefix each command with `git -C <main checkout>`), then
-  `git pull --ff-only`, then check the branch is on `main`: `git cherry origin/main <branch>`. A server rebase gives
-  its commits new hashes, so `git merge-base --is-ancestor` says "not on main" although the PR merged; `git cherry`
-  compares patches. When every line starts with `-`, run `git worktree remove .claude/worktrees/<branch>` and
-  `git branch -D <branch>` (`-D`: `-d` refuses after a rebase). A line starting with `+` is a patch that isn't on
-  `main`: stop and report.
+  `git pull --ff-only`, then check the branch is on the target: `git cherry origin/<target> <branch>`. A server
+  rebase gives its commits new hashes, so `git merge-base --is-ancestor` says "not on the target" although the PR
+  merged; `git cherry` compares patches. When every line starts with `-`, run
+  `git worktree remove .claude/worktrees/<branch>` and `git branch -D <branch>` (`-D`: `-d` refuses after a
+  rebase). A line starting with `+` is a patch that isn't on the target: stop and report.
 - When the merged PR ends a stage (its OpenSpec change archived), the **handoff** skill files the next proposal's issue
   and launches its session.
 
 **Stacked PRs** (work that splits into dependent changes):
 
-- Branch each one from the previous branch's tip, not from `main`, in its own worktree
-  (`git worktree add -b <next> .claude/worktrees/<next> <previous-branch>`). Every PR still targets `main`; its body
-  says `Stacked on #<n>, merge after it`.
+- Branch each one from the previous branch's tip, not from the target, in its own worktree
+  (`git worktree add -b <next> .claude/worktrees/<next> <previous-branch>`). Every PR still targets the target
+  branch; its body says `Stacked on #<n>, merge after it`.
 - Merge in order. Each fast-forwards when the previous one did; if the previous one took the server rebase, the next
   one takes it too.
 
@@ -318,7 +329,8 @@ See [references/release-tags.md](references/release-tags.md) for tagging and rel
   `confirm=yes` tags and pushes. It only makes the tag: **CI publishes**, the image (profile `image:`) and the
   release page (profile `release:`).
 - Tags are always annotated (`git tag -a`), and the message lists the changes since the previous tag of the same series.
-- Production or release tags go only on commits that are on `main`, and whose CI run passed.
+- Production or release tags go only on commits that are on the default branch (or, for a hotfix release, the
+  maintenance branch), and whose CI run passed.
 - **Never move, delete or re-push an existing tag.** Fix forward with the next version.
 - After pushing, watch every run the tag started and report the **result**: image tags, release page URL, the bump
   PR in the infra repo. Not just that the tag was pushed.
@@ -328,3 +340,32 @@ What the agent does unasked, and what waits for the user:
 | Unasked | Only when asked |
 |---|---|
 | issue, branch and its worktree (and removing both after the merge), the issue's status comment, commits, push the issue branch and open its draft PR once ready to push, merge an agent-merged PR (docs, Renovate patch/minor, `planned`) once CI passed, `make release` preview, watching CI, reporting | force-push, push to `main`, mark any other PR ready or merge it, `make release … confirm=yes`, merge an infra bump PR, deploy |
+
+## 5. Multi-branch flow (profile `maintenance-branch:` or a `default-branch:` other than `main`)
+
+For a repo with a long-lived hotfix branch next to its default branch, where tags may deploy. The repo's release skill
+(profile `tags: <path>`) names its tag kinds, versioning and conflict policy; this section is the flow around them.
+
+- **Target choice.** A fix the deployed version needs now targets the maintenance branch; everything else targets the
+  default branch. The worktree is based on `origin/<target>` (§1) and its PR/MR targets the same branch.
+- **No pipeline on the maintenance branch.** A repo may run MR pipelines only for MRs into the default branch. An MR
+  into the maintenance branch then takes the `no-ci` path (Watch CI): the profile's gate must have run locally, and
+  `## Testing done` names it.
+- **Merge-back** (`merge-back: mr`). Fixes on the maintenance branch return to the default branch by MR, from a merge
+  branch. An MR straight from the maintenance branch would make an ff-only project rebase it, and that branch carries
+  release tags, so the rebase would rewrite tagged history.
+  1. `<issue>-merge-back` from `origin/<default>` in its own worktree, then `git merge --no-ff origin/<maintenance>`.
+     The tip is the merge commit, so the default branch fast-forwards to it.
+  2. Resolve conflicts by the repo's release skill. The gate runs on the result.
+  3. Push the branch and open the MR into the default branch. It is `Merge: ask` whenever the agent resolved code
+     conflicts.
+  4. **Never `--rebase` it:** that flattens the merge. If the default branch moved, build a new merge-back branch
+     (new name, e.g. `<issue>-merge-back-2`: reusing the name would need a force-push, which asks).
+- **Tags and deploys.** A deploy by pipeline trigger (a variable naming the tag, say) is always the user's (tier 4).
+  The agent pushes only `tags-unasked` tag kinds (a snapshot tag that deploys staging, say), and only once the user
+  asked for that check. Every other tag waits for the user (§4).
+- **Permission rules in the repo.** The global allow rule `git push origin *` matches a single tag or a non-`main`
+  long-lived branch, and the global ask rules name only `main`/`master`. A repo with these keys carries ask rules in
+  its `.claude/settings.json` for pushes of its long-lived branches and its tag patterns. An ask rule can't exclude a
+  sub-pattern (`production.*` also matches `production.1.2.3.snapshot1`), so the `tags-unasked` kinds go through a
+  make target the repo allows, and a raw `git push origin <tag>` still asks.

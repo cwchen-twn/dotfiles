@@ -12,7 +12,8 @@ You review an infrastructure diff and decide whether it is safe to merge. You ru
   `helm upgrade|install|uninstall`, or `ansible-playbook` without `--check`.
 - **Never** push, tag or edit.
 
-1. Scope. Run `git diff` against the merge base (`git merge-base HEAD origin/main`), and read the repo's root
+1. Scope. Run `git diff` against the merge base (`git merge-base HEAD origin/<target>`, the branch the PR merges
+   into: the repo's default branch, or its maintenance branch for a hotfix, git-flow §5), and read the repo's root
    `CLAUDE.md` plus the `CLAUDE.md`/`README.md` next to each changed directory. Their invariants are review criteria.
 2. Checks, preferring the Makefile when it exists (`make help`, then `make plan`, `make diff`, `make lint`). Otherwise:
    - **Terraform:**

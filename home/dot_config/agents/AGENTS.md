@@ -38,7 +38,8 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   - issue → `<issue>-<slug>` branch in its own worktree (`.claude/worktrees/<issue>-<slug>`) → draft PR/MR →
     fast-forward merge. The main checkout stays on a clean `main`, so several agents can work in one repo; a hook
     denies edits there;
-  - the repo's `## Git profile` overrides the defaults.
+  - the repo's `## Git profile` overrides the defaults. `main` in these rules means its `default-branch:`; a repo with a
+    maintenance branch or tags that deploy follows git-flow §5.
   - Commit, push the issue branch and open its draft PR once the gate and reviews pass ("Ready to push").
     Push in its own Bash call, with nothing chained to it.
   - Every plan that will end in a PR ends with a `Merge:` line, decided while planning, not after approval, with

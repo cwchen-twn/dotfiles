@@ -8,6 +8,7 @@ Used only when the repo's Git profile sets `tags:`.
 |---|---|---|
 | `vX.Y.Z` | `v1.4.0` | Libraries, CLIs and apps: CI publishes an image and/or a release page from the tag |
 | `<env>.<app>.<X.Y.Z>` | `production.api.1.0.19` | Monorepos where a tag deploys one app to one environment. The repo lists its apps, envs and paths |
+| `<path>` | `.claude/skills/release` | A repo whose tag kinds, versioning and deploys are its own: its release skill names them, and takes precedence over this table. `tags-unasked:` and branches: git-flow §5 |
 
 - Bump the patch for fixes, the minor for features, and the major for breaking changes or migrations.
 - If CI checks the tag against a version file (`Chart.yaml` `version:`, `package.json`, `Cargo.toml`), bump that file
@@ -31,7 +32,8 @@ make release version=1.4.0 summary="Faster DC lookups and no more worker timeout
 ```
 
 - It refuses unless HEAD is a clean `main` in sync with `origin/main`, the tag is new (locally and on origin), and
-  the Git profile sets `tags: vX.Y.Z`.
+  the Git profile sets `tags: vX.Y.Z`. It serves only `default-branch: main`: a repo with another default branch
+  or a maintenance branch tags through its release skill (`tags: <path>`).
 - **Tag only a commit whose CI passed.** The script doesn't check it: look at the `main` run for HEAD first
   (`forges.md`, "CI status"). A tag on a red commit publishes a broken release and can't be moved.
 - The preview is what to show the user before asking for `confirm=yes`. The push starts CI: it may publish and
