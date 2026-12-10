@@ -1,6 +1,6 @@
 ---
 name: product-docs
-description: Turns an idea into reviewable product docs before any code. Produces a PRD in Markdown, user flows and a sitemap as Mermaid in Markdown, and clickable HTML UI mockups that the user reviews live in their local browser. Claude self-checks them with headless Brave screenshots, and publishes a private Artifact only on request. Ends with a handoff to OpenSpec. Use when starting a new app or a feature with UI, when asked for a PRD, user flow, sitemap, wireframe, mockup or prototype, or before redesigning an existing screen.
+description: Turns an idea into reviewable product docs before any code. Produces a PRD in Markdown, user flows and a sitemap as Mermaid in Markdown, and clickable HTML UI mockups that the user reviews live in their local browser. Claude self-checks them with headless Brave screenshots, and publishes a private Artifact only on request. Ends with a handoff to OpenSpec. Use when starting a new app (web or CLI) or a feature with UI, when asked for a PRD, user flow, sitemap, wireframe, mockup or prototype, or before redesigning an existing screen.
 ---
 
 # Product docs: idea → PRD → flows → mockups → spec
@@ -33,7 +33,7 @@ Keep it short:
 - **`docs/product/flows.md`:** one Mermaid `flowchart` per key flow. Mark decisions, errors and empty states, and give
   every screen node the same name it will have in the sitemap and the mockups.
 - **`docs/product/sitemap.md`:** one Mermaid `flowchart TD` of the screens and their navigation. Add a table of screen
-  → purpose → mockup file.
+  → purpose → mockup file. A CLI has a command map instead (stage 3, "CLI projects").
 
 Mermaid in Markdown renders on Gitea, GitHub and GitLab, and in nvim's markdown preview. **Check the syntax**: a broken
 diagram renders as an error block. Run `mermaid-check docs/product/flows.md docs/product/sitemap.md` (the pinned
@@ -86,6 +86,25 @@ screen.
    - The repo file stays the source of truth, so apply any Artifact comments back to it.
 6. **Existing UI?** Screenshot the current state first. Use the running app via the `e2e-tester` subagent, or a desktop
    screenshot for a non-web UI. Mock up the change next to it so before and after can be compared.
+
+### CLI projects
+
+A command-line tool has no pages or screens, so stages 2 and 3 change shape; everything else above still applies
+(self-check screenshots, review in the user's browser, iterate).
+
+- **Stage 2: the sitemap is a command map.** Commands are the nodes, and arrows are the hand-offs between them (a
+  picker's actions, a `--write` that runs another command, a shared confirm step). The table stays: command → purpose
+  → mockup file.
+- **Stage 3: a mockup is a terminal transcript in an HTML frame**, one page per command with its states: happy path,
+  empty, refusals and failures. Caption each state with the acceptance criteria it covers.
+  - Colours are **ANSI roles** only (red, green, yellow, cyan, magenta, dim, bold, reverse), mapped per light and dark
+    theme, so the output follows the user's terminal theme.
+  - A fixed column budget (100). On a phone the transcript scrolls horizontally inside the frame, as a terminal
+    doesn't reflow.
+  - Each page ends with a **notes list of its output conventions** for the user to review: exit codes, colour roles,
+    wording (refused vs aborted).
+
+Worked example: cwchen-twn/catopia-disk, `docs/product/sitemap.md` and `docs/product/mockups/`.
 
 ## Stage 4: Handoff
 
