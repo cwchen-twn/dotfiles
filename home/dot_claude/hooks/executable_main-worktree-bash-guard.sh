@@ -50,53 +50,86 @@ esac
 hd_delim=''
 hd_dash=0
 heredoc_delim() {
-    local s=$1 i=0 len=${#1} c q='' j word='' prev=' '
+    local s=$1 i=0 len=${#1} c q='' j word='' prev=' ' stk=''
     hd_delim=''
     hd_dash=0
     [[ $s == *'<<'* ]] || return 0
+    # stk holds one letter per open `$(`, `(` or backtick: d when it was opened inside double quotes (the quote
+    # resumes at its end), n otherwise. A `<<` inside `"$(cat <<'EOF'` is a real heredoc.
     while ((i < len)); do
         c=${s:i:1}
         if [[ $q == s ]]; then
             if [[ $c == "'" ]]; then q=''; fi
-        elif [[ $q == d ]]; then
-            if [[ $c == '"' ]]; then
-                q=''
-            elif [[ $c == \\ ]]; then
-                i=$((i + 1))
-            fi
         else
             case $c in
-                "'") q=s ;;
-                '"') q=d ;;
-                \\) i=$((i + 1)) ;;
-                '#')
-                    if [[ $prev == ' ' || $prev == $'\t' ]]; then return 0; fi
+                \\)
+                    i=$((i + 1))
                     ;;
-                '<')
-                    if [[ ${s:i:3} == '<<<' ]]; then
-                        i=$((i + 2))
-                    elif [[ ${s:i:2} == '<<' ]]; then
-                        if [[ ${s:0:i} == *'(('* && ${s:i} == *'))'* ]]; then
-                            i=$((i + 1))
-                        else
-                            j=$((i + 2))
-                            if [[ ${s:j:1} == '-' ]]; then
-                                hd_dash=1
-                                j=$((j + 1))
-                            fi
-                            while [[ ${s:j:1} == ' ' || ${s:j:1} == $'\t' ]]; do j=$((j + 1)); done
-                            while ((j < len)); do
-                                c=${s:j:1}
-                                case $c in
-                                    [[:space:]] | ';' | '&' | '|' | '<' | '>' | '(' | ')') break ;;
-                                    "'" | '"' | \\) ;;
-                                    *) word+=$c ;;
-                                esac
-                                j=$((j + 1))
-                            done
-                            hd_delim=$word
-                            return 0
-                        fi
+                '$')
+                    if [[ ${s:i+1:1} == '(' ]]; then
+                        stk+=${q:-n}
+                        q=''
+                        i=$((i + 1))
+                    fi
+                    ;;
+                '`')
+                    if [[ $stk == *B ]]; then
+                        stk=${stk%B}
+                        q=d
+                    elif [[ $stk == *b ]]; then
+                        stk=${stk%b}
+                    elif [[ $q == d ]]; then
+                        stk+=B
+                        q=''
+                    else
+                        stk+=b
+                    fi
+                    ;;
+                *)
+                    if [[ $q == d ]]; then
+                        if [[ $c == '"' ]]; then q=''; fi
+                    else
+                        case $c in
+                            "'") q=s ;;
+                            '"') q=d ;;
+                            '(') stk+=n ;;
+                            ')')
+                                if [[ -n $stk && $stk != *[bB] ]]; then
+                                    if [[ $stk == *d ]]; then q=d; fi
+                                    stk=${stk%?}
+                                fi
+                                ;;
+                            '#')
+                                if [[ $prev == ' ' || $prev == $'\t' ]]; then return 0; fi
+                                ;;
+                            '<')
+                                if [[ ${s:i:3} == '<<<' ]]; then
+                                    i=$((i + 2))
+                                elif [[ ${s:i:2} == '<<' ]]; then
+                                    if [[ ${s:0:i} == *'(('* && ${s:i} == *'))'* ]]; then
+                                        i=$((i + 1))
+                                    else
+                                        j=$((i + 2))
+                                        if [[ ${s:j:1} == '-' ]]; then
+                                            hd_dash=1
+                                            j=$((j + 1))
+                                        fi
+                                        while [[ ${s:j:1} == ' ' || ${s:j:1} == $'\t' ]]; do j=$((j + 1)); done
+                                        while ((j < len)); do
+                                            c=${s:j:1}
+                                            case $c in
+                                                [[:space:]] | ';' | '&' | '|' | '<' | '>' | '(' | ')') break ;;
+                                                "'" | '"' | \\) ;;
+                                                *) word+=$c ;;
+                                            esac
+                                            j=$((j + 1))
+                                        done
+                                        hd_delim=$word
+                                        return 0
+                                    fi
+                                fi
+                                ;;
+                        esac
                     fi
                     ;;
             esac
@@ -293,11 +326,67 @@ end_segment() {
     redirect_pending=0
 }
 
-# Split into segments and words, quotes removed. Text inside quotes is data: no separator, redirect or comment there.
+# The contexts a `(`, `$(` or backtick opens, as a stack: the cwd (a `cd` inside does not leak out), the quote state to
+# return to and, for a substitution (kind s or b), the outer command's words and the word being built, since the
+# substitution is part of that word. Kind p is a plain subshell.
+sd=0
+q=''
+sq_kind=()
+sq_cwd=()
+sq_q=()
+sq_w=()
+sq_redir=()
+sq_n=()
+sq_words=()
+
+push_ctx() { # push_ctx <p|s|b>
+    local IFS=$'\x1f'
+    sq_kind[sd]=$1
+    sq_cwd[sd]=$cwd
+    sq_q[sd]=$q
+    if [[ $1 != p ]]; then
+        sq_w[sd]=$w
+        sq_redir[sd]=$redirect_pending
+        sq_n[sd]=${#words[@]}
+        sq_words[sd]="${words[*]-}"
+        words=()
+        w=''
+        inword=0
+        redirect_pending=0
+    fi
+    q=''
+    sd=$((sd + 1))
+}
+
+# pop_ctx: the matching `)` or backtick closed the top context (the caller has ended the inner segment). A substitution
+# puts back the outer words and word; a `$` in the word marks that its value is unknown.
+pop_ctx() {
+    local k rest
+    sd=$((sd - 1))
+    cwd=${sq_cwd[sd]}
+    q=${sq_q[sd]}
+    if [[ ${sq_kind[sd]} != p ]]; then
+        words=()
+        rest=${sq_words[sd]}
+        k=${sq_n[sd]}
+        while ((k > 1)); do
+            words+=("${rest%%$'\x1f'*}")
+            rest=${rest#*$'\x1f'}
+            k=$((k - 1))
+        done
+        if ((k == 1)); then words+=("$rest"); fi
+        w=${sq_w[sd]}'$'
+        inword=1
+        redirect_pending=${sq_redir[sd]}
+    fi
+}
+
+# Split into segments and words, quotes removed. Text inside quotes is data: no separator, redirect or comment there,
+# except a `$(` or backtick inside double quotes, which runs commands.
 parse() {
-    local c c2 q='' i=0 len=${#1} tok sd=0 sq_cwd=() sq_q=() sq_kind=()
-    # A stack of the contexts a `(`, `$(` or backtick opens: the cwd (a `cd` inside does not leak out) and the quote state
-    # to return to (a `$(` inside double quotes).
+    local c c2 i=0 len=${#1} tok
+    sd=0
+    q=''
     while ((i < len)); do
         c=${1:i:1}
         i=$((i + 1))
@@ -314,24 +403,12 @@ parse() {
                 '$')
                     if [[ ${1:i:1} == '(' ]]; then
                         i=$((i + 1))
-                        end_segment
-                        sq_cwd[sd]=$cwd
-                        sq_q[sd]=d
-                        sq_kind[sd]=p
-                        sd=$((sd + 1))
-                        q=''
+                        push_ctx s
                     else
                         w+=$c
                     fi
                     ;;
-                '`')
-                    end_segment
-                    sq_cwd[sd]=$cwd
-                    sq_q[sd]=d
-                    sq_kind[sd]=b
-                    sd=$((sd + 1))
-                    q=''
-                    ;;
+                '`') push_ctx b ;;
                 *) w+=$c ;;
             esac
             continue
@@ -356,24 +433,24 @@ parse() {
             ' ' | $'\t') flush_word ;;
             $'\n' | ';' | '|') end_segment ;;
             '(')
-                end_segment
-                sq_cwd[sd]=$cwd
-                sq_q[sd]=''
-                sq_kind[sd]=p
-                sd=$((sd + 1))
+                if ((inword)) && [[ $w == *'$' ]]; then
+                    w=${w%?}
+                    push_ctx s
+                else
+                    end_segment
+                    push_ctx p
+                fi
                 ;;
-            ')' | '`')
+            ')')
                 end_segment
-                if ((sd > 0)) && [[ ${sq_kind[sd - 1]} == "$([[ $c == ')' ]] && echo p || echo b)" ]]; then
-                    sd=$((sd - 1))
-                    cwd=${sq_cwd[sd]}
-                    q=${sq_q[sd]}
-                    if [[ $q == d ]]; then inword=1; fi
-                elif [[ $c == '`' ]]; then
-                    sq_cwd[sd]=$cwd
-                    sq_q[sd]=''
-                    sq_kind[sd]=b
-                    sd=$((sd + 1))
+                if ((sd > 0)) && [[ ${sq_kind[sd - 1]} != b ]]; then pop_ctx; fi
+                ;;
+            '`')
+                if ((sd > 0)) && [[ ${sq_kind[sd - 1]} == b ]]; then
+                    end_segment
+                    pop_ctx
+                else
+                    push_ctx b
                 fi
                 ;;
             '&')
@@ -444,10 +521,17 @@ for ((k = 0; k < ${#f_kind[@]}; k++)); do
     t=${f_target[k]}
     if [[ -n $t ]]; then
         case $t in
-            /dev/* | *'$'* | *'`'*) continue ;;
+            /dev/*) continue ;;
+            *'$'* | *'`'*)
+                # A redirect to a path that can't be resolved passes; a sed operand falls back to the cwd.
+                if [[ $kind == "a redirect" ]]; then continue; fi
+                t=''
+                ;;
             '~') t=${HOME:-} ;;
             '~/'*) t=${HOME:-}/${t:2} ;;
         esac
+    fi
+    if [[ -n $t ]]; then
         [[ $t == /* ]] || t=$dir/$t
         # The target's own directory decides, so a linked worktree under the main checkout's tree is not the main
         # worktree.

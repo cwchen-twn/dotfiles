@@ -254,6 +254,20 @@ t sed-abs-and-rel ask "$main" "sed -i s/a/b/ $wt/CLAUDE.md CLAUDE.md"
 t sed-tilde ask "$plain" "sed -i s/a/b/ ~/x.txt" HOME="$main"
 t redirect-amp-space ask "$main" "make lint >& lint.log"
 t redirect-amp-space-tmp none "$main" "make lint >& /tmp/lint.log"
+# Second review: a heredoc inside "$(...)", a substitution inside a word, a sed operand that can't be resolved.
+t dq-heredoc-apostrophe ask "$main" $'gh issue create --body "$(cat <<\'EOF\'\nDon\'t do it\nEOF\n)" && make tidy'
+t dq-heredoc-backticks none "$main" $'gh issue create --body "$(cat <<\'EOF\'\nRun \\`make tidy\\` first\nEOF\n)"'
+t dq-heredoc-commit ask "$main" $'git commit -m "$(cat <<\'EOF\'\nfix(x): y\n\nRun `make tidy`\nEOF\n)"'
+t subst-in-assignment ask "$main" 'VERSION="$(git describe)" pnpm install'
+t subst-git-C ask "$main" 'git -C "$(pwd)" add x'
+t subst-git-C-bare ask "$main" 'git -C $(pwd) add x'
+t subst-git-C-backtick ask "$main" 'git -C `pwd` add x'
+t subst-in-assignment-wt none "$wt" 'VERSION="$(git describe)" pnpm install'
+t subst-inner-writer ask "$main" 'echo "x" "$(git add x)" y'
+t subst-outer-words-kept ask "$main" 'make "$(echo a)" tidy'
+t sed-operand-var ask "$main" 'sed -i s/a/b/ ~/x/$r/CLAUDE.md'
+t sed-operand-var-wt none "$wt" 'sed -i s/a/b/ ~/x/$r/CLAUDE.md'
+t redirect-var-still-passes none "$main" 'echo hi > ~/x/$r/f.txt'
 # The escape hatch.
 t escape-hatch none "$main" "git commit -m x" GIT_FLOW_MAIN_WORKTREE=1
 t escape-hatch-pnpm none "$main" "corepack use pnpm@12.21.0" GIT_FLOW_MAIN_WORKTREE=1
