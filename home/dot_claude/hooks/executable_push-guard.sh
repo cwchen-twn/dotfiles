@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# PreToolUse hook for Bash: asks before a `git push` of a tag, or of the repo's default or maintenance branch, in every
-# repo, so a repo needs no push ask rules of its own (git-flow skill, §5 "Permission rules in the repo"). A hook "ask"
-# prompts even when the global allow rule `git push origin *` matches. It reads the profile (`## Git profile` in
-# CLAUDE.md or AGENTS.md) when the push runs, and asks git whether a name is a tag.
-# Reads the hook JSON on stdin. No output and exit 0 lets the call through; it fails toward ask, never toward silence:
-# whatever it cannot read confidently (`$`, a backtick, an unpaired quote, a glob, a `cd`, a flag with a value) asks.
+# PreToolUse hook for Bash: a `git push` runs unasked only in the form git-flow prescribes ("Ready to push"), alone in
+# its Bash call and on one line:
+#     [rtk |mise exec -- ]git push [-u ]origin <branch>
+# and only when <branch> is not a tag, main, master, or the repo's default or maintenance branch (`default-branch:` and
+# `maintenance-branch:` in the `## Git profile` of CLAUDE.md or AGENTS.md, else origin/HEAD's branch). Any other
+# git push asks: a hook "ask" prompts even when the global allow rule `git push origin *` matches.
+# An allowlist, not a denylist: shell text has too many spellings for a pattern list to close (glued short flags,
+# abbreviated long options, `tag v1`, `*:*`, `@`, a backslash-newline, `pushd`, push.default, push options).
+# Reads the hook JSON on stdin. It fails toward ask: an unexpected error asks, never lets the push through silently.
 set -euo pipefail
 
 emit() { # emit <reason>: ask with the reason, through jq when it works
     if command -v jq >/dev/null 2>&1; then
-        jq -n --arg r "$1" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $r}}'
+        jq -n --arg r "$1" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask",
+            permissionDecisionReason: $r}}'
     else
         printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"push-guard: jq is missing, cannot read the command"}}'
     fi
@@ -18,150 +22,73 @@ emit() { # emit <reason>: ask with the reason, through jq when it works
 trap 'emit "push-guard failed (line $LINENO: $BASH_COMMAND): asking instead of letting the push through"' ERR
 
 input=$(cat)
-# Cheap early exit for every Bash call that has no git ... push in it (before jq or git run).
-[[ $input == *git*push* ]] || exit 0
+# Cheap early exit for every Bash call without "push" in it (before jq or git run).
+[[ $input == *push* ]] || exit 0
 
 cmd=$(jq -r '.tool_input.command // empty' <<<"$input")
 cwd=$(jq -r '.cwd // empty' <<<"$input")
-[[ $cmd == *git*push* ]] || exit 0
-[[ -n $cwd ]] || cwd=$PWD
-[[ $cmd == *'$'* || $cmd == *'`'* ]] && emit "push-guard: a \$ or backtick in a command with git push: cannot tell what is pushed"
+[[ $cmd == *push* ]] || exit 0
 
-nl=$'\n'
-# Segments: split on ; & | and newline. Only a segment with git ... push in it is read.
-segments=${cmd//[;&|]/$nl}
-found=0
-dir=$cwd
-args=()
-while IFS= read -r seg; do
-    [[ $seg == *git*push* ]] || continue
-    # Words with quotes and backslashes dropped, so 'git' push and bash -c "git push ..." read as git push.
-    read -r -a tok <<<"${seg//[\"\'\\]/}" || true
-    n=${#tok[@]}
-    i=0
-    while ((i < n)); do
-        t=${tok[i]}
-        [[ $t == git || $t == */git ]] && break
-        i=$((i + 1))
-    done
-    ((i < n)) || continue
-    i=$((i + 1))
-    segdir=$cwd
-    while ((i < n)); do
-        t=${tok[i]}
-        case $t in
-            push) break ;;
-            -C)
-                ((i + 1 < n)) || emit "push-guard: git -C without a directory"
-                d=${tok[i + 1]}
-                [[ $d =~ ^[A-Za-z0-9._/-]+$ ]] || emit "push-guard: cannot read the directory of git -C: $d"
-                [[ $d == /* ]] && segdir=$d || segdir=$segdir/$d
-                i=$((i + 2))
-                ;;
-            -c)
-                i=$((i + 2))
-                ;;
-            --git-dir* | --work-tree* | --exec-path*)
-                emit "push-guard: git option $t changes the repository: cannot tell what is pushed"
-                ;;
-            -*) i=$((i + 1)) ;;
-            *) break ;;
-        esac
-    done
-    ((i < n)) && [[ ${tok[i]} == push ]] || continue
-    ((found == 0)) || emit "push-guard: more than one git push in one command: push in a Bash call of its own"
-    found=1
-    dir=$segdir
-    # Quotes must pair; paired quotes are dropped from the words.
-    q=${seg//[^\"]/}
-    s=${seg//[^\']/}
-    if ((${#q} % 2 || ${#s} % 2)); then
-        emit "push-guard: an unpaired quote in the git push command: cannot tell what is pushed"
-    fi
-    args=("${tok[@]:i+1}")
-done <<<"$segments"
-((found)) || exit 0
+# The prescribed form: the whole command, nothing before or after it.
+re='^(rtk |mise exec -- )?git push (-u )?origin ([A-Za-z0-9._/-]+)$'
+if [[ ! $cmd =~ $re ]]; then
+    # Is there a git push in it at all? Segments split on ; & | ( ) and newlines, words with quotes and backslashes
+    # dropped: a git word, then only option words, then push. A quoted or escaped git counts only as a segment's
+    # first word or after -c ('git' push, bash -c "git push"), so grep -n 'git push' file stays a plain grep.
+    # Anything else is left to the permission rules.
+    nl=$'\n'
+    while IFS= read -r seg; do
+        read -r -a raw <<<"$seg" || true
+        w=("${raw[@]//[\"\'\\]/}")
+        for ((i = 0; i < ${#w[@]}; i++)); do
+            [[ ${w[i]} == git || ${w[i]} == */git ]] || continue
+            [[ ${raw[i]} == "${w[i]}" ]] || ((i == 0)) || [[ ${w[i - 1]} == -c ]] || continue
+            for ((j = i + 1; j < ${#w[@]}; j++)); do
+                case ${w[j]} in
+                    push) emit "push-guard: only \`git push [-u] origin <issue-branch>\`, alone in its Bash call, runs unasked (git-flow \"Ready to push\")" ;;
+                    -C | -c) j=$((j + 1)) ;;
+                    -*) ;;
+                    *) break ;;
+                esac
+            done
+        done
+    done <<<"${cmd//[;&|()]/$nl}"
+    exit 0
+fi
+branch=${BASH_REMATCH[3]}
 
-[[ $cmd =~ (^|[[:space:];\&|])cd([[:space:]]|$) ]] && emit "push-guard: a cd in the same command as git push: cannot tell which repo is pushed"
+case $branch in
+    main | master | HEAD | refs/* | heads/* | tags/* | remotes/* | -* | */ | *..* | *.lock)
+        emit "push-guard: $branch is not an issue branch"
+        ;;
+esac
 
-[[ -d $dir ]] || emit "push-guard: the repo directory $dir does not exist: cannot tell what is pushed"
-top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || emit "push-guard: $dir is not in a git repo: cannot tell what is pushed"
+[[ -n $cwd && -d $cwd ]] || emit "push-guard: no working directory in the hook input: cannot tell which repo is pushed"
+top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) \
+    || emit "push-guard: $cwd is not in a git repo: cannot tell what is pushed"
 
-# Words after push: flags, then the remote, then refspecs.
-refs=()
-remote_seen=0
-j=0
-while ((j < ${#args[@]})); do
-    a=${args[j]//[\"\']/}
-    case $a in
-        -o | --push-option | --repo | --receive-pack | --exec | -o* | --push-option=* | --repo=* | --receive-pack=* | --exec=*)
-            emit "push-guard: git push $a takes a value or changes the remote: cannot tell what is pushed"
-            ;;
-        --tags | --follow-tags | --all | --mirror | --branches | --prune)
-            emit "push-guard: git push $a pushes every tag or branch it matches"
-            ;;
-        -*) ;;
-        *)
-            if ((remote_seen)); then refs+=("$a"); else remote_seen=1; fi
-            ;;
-    esac
-    j=$((j + 1))
-done
+# A configured push refspec maps the branch to another destination: ask rather than work out where it goes.
+if git -C "$top" config --get-regexp '^remote\.origin\.push$' >/dev/null 2>&1; then
+    emit "push-guard: remote.origin.push is set, so the push may not go to $branch"
+fi
 
-# Protected branch names from the profile; the origin/HEAD branch when the profile gives none.
+rc=0
+git -C "$top" show-ref --verify --quiet "refs/tags/$branch" || rc=$?
+((rc == 0)) && emit "push-guard: $branch is a tag: pushing a tag may deploy"
+((rc == 1)) || emit "push-guard: git show-ref failed (status $rc) for $branch"
+
+# Protected branch names from the profile, then origin/HEAD's branch.
 default=
 maint=
 if grep -qs '^## Git profile' "$top/CLAUDE.md" "$top/AGENTS.md"; then
     # (sed exits 2 when one of the two files is missing, after printing the other's match: don't let that clear it.)
-    default=$({ sed -n 's/^default-branch:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$top/CLAUDE.md" "$top/AGENTS.md" 2>/dev/null || true; } | head -n1)
-    maint=$({ sed -n 's/^maintenance-branch:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$top/CLAUDE.md" "$top/AGENTS.md" 2>/dev/null || true; } | head -n1)
+    default=$({ sed -n 's/^default-branch:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$top/CLAUDE.md" "$top/AGENTS.md" \
+        2>/dev/null || true; } | head -n1)
+    maint=$({ sed -n 's/^maintenance-branch:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$top/CLAUDE.md" "$top/AGENTS.md" \
+        2>/dev/null || true; } | head -n1)
 fi
-if [[ -z $default ]]; then
-    default=$(git -C "$top" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
-    default=${default#origin/}
-fi
-[[ $default == none ]] && default=
-[[ $maint == none ]] && maint=
-current=$(git -C "$top" symbolic-ref --short -q HEAD 2>/dev/null || true)
-
-is_tag() { # is_tag <name>: 0 tag, 1 not; any other git status is an error
-    local rc=0
-    git -C "$top" show-ref --verify --quiet "refs/tags/$1" || rc=$?
-    ((rc == 0)) && return 0
-    ((rc == 1)) && return 1
-    emit "push-guard: git show-ref failed (status $rc) for $1"
-}
-
-check() { # check <name>: ask when it is protected
-    local name=$1
-    name=${name#+}
-    # A tag destination asks even when the tag doesn't exist locally yet (sha:refs/tags/v2 creates it).
-    [[ $name == refs/tags/* ]] && emit "push-guard: $name is a tag ref: pushing a tag may deploy"
-    name=${name#refs/heads/}
-    case $name in
-        refs/* | heads/* | tags/* | remotes/*) emit "push-guard: cannot tell which ref $name names" ;;
-    esac
-    [[ -n $name ]] || return 0
-    if [[ $name == *[\*\?\[]* ]]; then emit "push-guard: a glob in the refspec ($name): cannot tell what is pushed"; fi
-    [[ $name =~ ^[A-Za-z0-9._/@^~-]+$ ]] || emit "push-guard: cannot read the ref name $name"
-    [[ $name == HEAD ]] && name=$current
-    [[ -n $name ]] || return 0
-    if is_tag "$name"; then emit "push-guard: $name is a tag: pushing a tag may deploy"; fi
-    if [[ -n $default && $name == "$default" ]]; then emit "push-guard: $name is the default branch"; fi
-    if [[ -n $maint && $name == "$maint" ]]; then emit "push-guard: $name is the maintenance branch"; fi
-    return 0
-}
-
-if ((${#refs[@]} == 0)); then
-    # No refspec: pushes the current branch (to its upstream).
-    check "${current:-HEAD}"
-    exit 0
-fi
-for r in "${refs[@]}"; do
-    src=${r%%:*}
-    dst=
-    [[ $r == *:* ]] && dst=${r#*:}
-    check "$src"
-    [[ -z $dst ]] || check "$dst"
+head=$(git -C "$top" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
+for p in "$default" "$maint" "${head#origin/}"; do
+    [[ -n $p && $p != none && $branch == "$p" ]] && emit "push-guard: $branch is a long-lived branch of this repo"
 done
 exit 0

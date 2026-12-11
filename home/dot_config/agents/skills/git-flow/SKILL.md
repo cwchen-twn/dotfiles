@@ -375,8 +375,9 @@ For a repo with a long-lived hotfix branch next to its default branch, where tag
   asked for that check. Every other tag waits for the user (§4).
 - **Permission rules in the repo.** The global allow rule `git push origin *` matches a single tag or a non-`main`
   long-lived branch, and the global ask rules name only `main`/`master`. The `push-guard` PreToolUse hook
-  (`~/.claude/hooks/push-guard.sh`) covers the rest in every repo: it asks before a `git push` of a local tag, of the
-  profile's `default-branch:` or `maintenance-branch:` (or origin/HEAD's branch with no profile), and whenever it can't
-  read the command (`$`, a backtick, a glob, a `cd`, `--tags`, `-o`). So a repo needs no push ask rules of its own.
-  The `tags-unasked` kinds go through a make target the repo allows: its script pushes the tag inside `make`, where the
-  hook doesn't look, and a raw `git push origin <tag>` still asks.
+  (`~/.claude/hooks/push-guard.sh`) closes that in every repo with an allowlist: only the "Ready to push" form,
+  `git push [-u] origin <branch>` alone in its Bash call, runs unasked, and only when `<branch>` is not a tag, `main`,
+  `master`, or the profile's `default-branch:` or `maintenance-branch:` (origin/HEAD's branch with no profile). Every
+  other `git push` asks. So a repo needs no push ask rules of its own. The `tags-unasked` kinds go through a make
+  target the repo allows: its script pushes the tag inside `make`, where the hook doesn't look, and a raw
+  `git push origin <tag>` still asks.

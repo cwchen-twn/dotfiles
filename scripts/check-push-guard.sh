@@ -1,6 +1,7 @@
 #!/bin/bash
-# The push-guard hook asks before a git push of a tag, the default or the maintenance branch, and when it cannot read
-# the command. A fixture repo (profile with default-branch: develop and maintenance-branch: hotfix, a tag v1.0.0, an
+# The push-guard hook lets only `git push [-u] origin <issue-branch>` through and asks on every other git push: a
+# tag, main, master, the default or maintenance branch, or any other form.
+# A fixture repo (profile with default-branch: develop and maintenance-branch: hotfix, a tag v1.0.0, an
 # issue branch) is built under build/push-guard-fixture and each command form is fed to the hook as JSON. A case that
 # cannot run (no jq, no hook) fails: an empty result never counts as "nothing to check" unless the case expects it.
 #   scripts/check-push-guard.sh [path to push-guard hook]
@@ -64,50 +65,66 @@ t() {
     fi
 }
 
-t tag-name ask "git push origin v1.0.0"
-t tag-ref ask "git push origin refs/tags/v1.0.0"
-t tag-plus ask "git push origin +v1.0.0"
-t tag-dst ask "git push origin x:v1.0.0"
-t new-tag-dst ask "git push origin HEAD:refs/tags/v9.9.9"
-t two-pushes ask "git push origin 234-push-guard; git push origin v1.0.0"
-t quoted-git ask "'git' push origin v1.0.0"
-t bash-c ask "bash -c 'git push origin v1.0.0'"
-t heads-dst ask "git push origin HEAD:heads/develop"
-t refs-other ask "git push origin HEAD:refs/remotes/origin/x"
-t grep-mention none "grep -n 'git push' README.md"
-t default ask "git push origin develop"
-t default-ref ask "git push -u origin refs/heads/develop"
-t maintenance ask "git push origin hotfix"
-t head-dst ask "git push origin HEAD:develop"
-t dash-c ask "git -C $fx/repo push origin develop"
-t cmd-subst ask 'git push origin $(echo x)'
-t backtick ask 'git push origin `echo x`'
-t glob ask "git push origin 'refs/heads/*'"
-t glob-bare ask "git push origin dev*"
-t cd ask "cd /tmp && git push origin 234-push-guard"
-t unpaired-quote ask "git push origin 'x"
-t tags-flag ask "git push --tags origin"
-t all-flag ask "git push --all origin"
-t push-option ask "git push -o ci.skip origin 234-push-guard"
-t rtk-tag ask "rtk git push origin v1.0.0"
-t after-semicolon ask "echo hi; git push origin develop"
+# The prescribed form, with each prefix: no output.
 t issue-branch none "git push -u origin 234-push-guard"
-t issue-branch-heads none "git push origin refs/heads/234-push-guard"
-t issue-branch-plus none "git push --force-with-lease origin +234-push-guard"
-t issue-branch-src-dst none "git push origin 234-push-guard:234-push-guard"
-t issue-branch-head none "git push origin HEAD"
+t issue-branch-plain none "git push origin 234-push-guard"
 t issue-branch-rtk none "rtk git push -u origin 234-push-guard"
 t issue-branch-mise none "mise exec -- git push -u origin 234-push-guard"
-t issue-branch-dash-c none "git -C $fx/repo push origin 234-push-guard"
-t no-refspec-issue-branch none "git push"
+# Not a push: no output.
 t no-push none "git status && git log --oneline"
 t push-word-only none "git log --grep push"
+t grep-mention none "grep -n 'git push' README.md"
 t no-git none "echo push v1.0.0"
+# The prescribed form with a protected name: ask.
+t tag-name ask "git push origin v1.0.0"
+t default ask "git push origin develop"
+t maintenance ask "git push origin hotfix"
+t main ask "git push -u origin main"
+t master ask "rtk git push origin master"
+t head ask "git push origin HEAD"
+t refs-heads ask "git push origin refs/heads/234-push-guard"
+t heads-short ask "git push origin heads/develop"
+# Any other form of git push: ask.
+t bare ask "git push"
+t bare-origin ask "git push origin"
+t at ask "git push origin @"
+t tag-ref ask "git push origin refs/tags/v1.0.0"
+t tag-word ask "git push origin tag v9"
+t new-tag-dst ask "git push origin HEAD:refs/tags/v9.9.9"
+t plus ask "git push origin +234-push-guard"
+t src-dst ask "git push origin 234-push-guard:develop"
+t delete-colon ask "git push origin :v1.0.0"
+t delete-flag ask "git push origin --delete v1.0.0"
+t glued-force ask "git push origin 234-push-guard -qf"
+t glued-delete ask "git push -u origin 234-push-guard -qd"
+t abbrev-delete ask "git push origin 234-push-guard --del"
+t abbrev-no-verify ask "git push origin 234-push-guard --no-verif"
+t flag-after-u ask "git push -u origin -q"
+t push-option ask "git push origin 234-push-guard -o merge_request.merge_when_pipeline_succeeds"
+t wildcard ask "git push origin '*:*'"
+t main-trailing ask "git push origin main -q"
+t two-branches ask "git push origin 234-push-guard develop"
+t quoted-main ask "git push origin 'main'"
+t tags-flag ask "git push --tags origin"
+t trailing-space ask "git push origin 234-push-guard "
+t backslash-newline ask $'git push origin \\\nmain'
+t two-pushes ask "git push origin 234-push-guard; git push origin v1.0.0"
+t chained ask "git push -u origin 234-push-guard && git switch main"
+t cd ask "cd /tmp && git push -u origin 234-push-guard"
+t pushd ask "pushd /tmp && git push -u origin 234-push-guard"
+t dash-c ask "git -C $fx/repo push origin 234-push-guard"
+t dash-c-config ask "git -c k=v push origin 234-push-guard"
+t namespace ask "git --namespace=x push origin 234-push-guard"
+t quoted-git ask "'git' push origin v1.0.0"
+t bash-c ask "bash -c 'git push origin v1.0.0'"
+t cmd-subst ask 'git push origin $(echo x)'
+t backtick ask 'git push origin `echo x`'
+t other-remote ask "git push upstream 234-push-guard"
 
-# The current branch is protected: a bare push and HEAD ask.
-g checkout -q develop
-t bare-on-default ask "git push"
-t head-on-default ask "git push origin HEAD"
+# A configured push refspec may send the branch elsewhere: ask.
+g config remote.origin.push 'refs/heads/*:refs/heads/develop'
+t push-refspec ask "git push -u origin 234-push-guard"
+g config --unset remote.origin.push
 
 # Failing git (not a repo) must ask, never pass silently.
 rc=0
