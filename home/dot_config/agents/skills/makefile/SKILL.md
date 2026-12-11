@@ -91,6 +91,12 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   - Use POSIX `sh` syntax, not bash.
 - **Don't install tools with curl** in `init`. Pin them in `mise.toml` and run `mise install`.
 - Keep targets thin and readable. Move logic longer than about 10 lines into `scripts/<name>.sh`.
+- **`pipefail` and partial output** (scripts with `set -o pipefail`, recipes with `.SHELLFLAGS := -eo pipefail -c`):
+  a producer that prints and then exits non-zero fails the whole pipeline. `sed … a b | head -n1` exits 2 when `b`
+  is missing, though it printed `a`'s match, and `yes | head -n1` fails on SIGPIPE. A `|| x=default` after it then
+  replaces output that was there. When partial output is the point, wrap the producer and say why in a comment:
+  `{ sed … a b 2>/dev/null || true; } | head -n1`. Example: the profile lookup in
+  `home/dot_claude/hooks/executable_main-worktree-guard.sh` (cwchen-twn/dotfiles#231).
 - **Network targets** (a target that calls external services: a scan, a scrape, an API sync):
   - never part of `test` or `audit`: tests use fixtures;
   - a request cap and a per-host delay;
