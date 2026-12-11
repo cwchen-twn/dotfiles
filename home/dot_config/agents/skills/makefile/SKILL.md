@@ -157,9 +157,8 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   - Docs-only changes may skip it (`paths-ignore`: `"*.md"`, `"**/*.md"`, `docs/**`) when no branch protection
     requires the check; the pre-commit `make lint` still covers markdown.
   - A step that runs Claude (`claude -p`) on untrusted input follows [references/ci-agents.md](references/ci-agents.md).
-- **A CI job in the repo's own image** has to bootstrap: the image workflow pushes `:main` only from `main` (pull
-  requests build it without pushing), so the PR that points `ci.yaml` at the image can't run until the image exists.
-  Land the image workflow first, in its own PR; the PR that switches `ci.yaml` follows.
+- **A CI job tied to an image** (it runs in the repo's own image, or mirrors a Dockerfile stage and must pin all the
+  stage pins): [references/ci-jobs.md](references/ci-jobs.md).
 - **A Gitea Actions job that needs a privileged container** (loop devices, `--device`, extra capabilities) needs a
   runner of its own. gitea/runner's `container.privileged` is runner-wide; with it off, a workflow's
   `container.options` `--privileged`, `--device` and `--cap-add` are ignored without an error. Register a separate
