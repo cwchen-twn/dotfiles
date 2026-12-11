@@ -508,6 +508,11 @@ A lesson goes in the first layer that fits (git-flow's "Pick the lessons" step h
 5. It is a new principle for every session: one line in `AGENTS.md`. A new instance of an existing principle only
    adds an example to that principle's reference.
 
+A lesson that lands in a skill's reference also updates that skill's routing: the `SKILL.md` row or line that points
+to the reference, and the skill's `description`, name the lesson's case. They decide whether an agent ever opens the
+reference. Example: in #286 the doc-rewriting rule went into the checks skill's `references/fail-loud.md`, but its
+`SKILL.md` table row and description didn't cover it until `/code-review` caught it (a5a2db0).
+
 Only Claude Code reads `~/.claude/rules`. `home/dot_config/agents/RULES.md` (deployed beside `AGENTS.md`) names each
 rule file with its `paths:` patterns, so another agent can tell which rule to read before it edits a file. `make lint`
 checks it against the rules' frontmatter (`scripts/check-rules-index.sh`: a missing or stale section, a pattern in one

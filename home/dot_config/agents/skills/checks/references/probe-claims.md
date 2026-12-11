@@ -32,3 +32,9 @@ code point in a UTF-8 locale, and its "literal escape" pattern was itself typed 
 
 A probe run in a Claude Code Bash call checks bytes with `LC_ALL=C command grep`, not `grep`: the session's `grep` is a
 shell function whose `-P` path ignores `LC_ALL=C` (`rules/shell.md`, #276).
+
+A probe method a brief prescribes is itself a claim about the tool, and is checked like one. Issue #286 said to
+probe #283's Renovate regex manager "with Renovate's JS regex engine (`node -e`)", but the regex manager runs RE2
+(node-re2, per Renovate's regex manager docs), not native JS `RegExp`. Native JS rejected PoliciaAPI's
+`(?m)^pnpm = …` matchString with "Invalid group", and the probe had to turn the inline flag into the `m` flag to run
+at all (PR #289, "Testing done").
