@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/rules-index lin
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/push-guard test/budgets test/rules-index
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/push-guard test/main-worktree-bash-guard test/budgets test/rules-index
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
 .PHONY: test/snippets
@@ -62,6 +62,11 @@ test/agents-doctor:
 .PHONY: test/push-guard
 test/push-guard:
 	scripts/check-push-guard.sh
+
+##test/main-worktree-bash-guard: The Bash guard asks on known writers in a main checkout and passes read-only commands and linked worktrees
+.PHONY: test/main-worktree-bash-guard
+test/main-worktree-bash-guard:
+	scripts/check-main-worktree-bash-guard.sh
 
 ##test/budgets: The budget check fails on an oversized file, a rule without paths, a missing AGENTS.md or an empty layer
 .PHONY: test/budgets
