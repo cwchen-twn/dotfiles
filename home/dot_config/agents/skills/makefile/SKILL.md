@@ -38,9 +38,9 @@ Every repo provides the targets that apply to it, under exactly these names:
 | `help` | default goal; lists `##` lines | no |
 | `init` | `mise install`, dependency install, `pre-commit install --hook-type pre-commit --hook-type pre-push`. Idempotent | yes |
 | `tidy` | format code, tidy modules and lockfiles | yes |
-| `lint` | static checks only, quick enough for every commit (seconds): formatters' check mode, linters, file hygiene | no |
+| `lint` | static checks only, quick enough for every commit (seconds): formatters' check mode (`gofmt -l`, `cargo fmt --check`), linters, file hygiene | no |
 | `test` | unit and integration tests | no |
-| `audit` | **the gate**: `lint` + `test` + vulnerability and secret scans + "is it tidy" checks (`go mod tidy -diff`, `gofmt -l`, `cargo fmt --check`) | no |
+| `audit` | **the gate**: `lint` + `test` + vulnerability and secret scans + "is it tidy" check (`go mod tidy -diff`) | no |
 | `build` | build artifacts (`build/dev`, `build/prod` when they differ) | yes |
 | `run` | run locally (`run/live` = hot reload) | – |
 | `updatedep` | update dependencies to latest, by hand (Renovate does it on its schedule, see AGENTS.md) | yes |
