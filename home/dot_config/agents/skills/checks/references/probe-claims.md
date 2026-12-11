@@ -25,3 +25,6 @@ never match reports "not found" for everything, and the probe then "proves" the 
 the probe wrote Go files with Write and Edit and reported "the escape survived", but the files held the raw NBSP and
 ZWJ bytes (`od -c`: `302 240`, `342 200 215`). Its checks could never match: `grep -P '\xc2\xa0'` reads `\xc2` as a
 code point in a UTF-8 locale, and its "literal escape" pattern was itself typed as an escape and expanded.
+
+A probe run in a Claude Code Bash call checks bytes with `LC_ALL=C command grep`, not `grep`: the session's `grep` is a
+shell function whose `-P` path ignores `LC_ALL=C` (`rules/shell.md`, #276).

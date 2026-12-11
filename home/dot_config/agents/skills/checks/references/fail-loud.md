@@ -1,4 +1,4 @@
-# Checks of hand-written text fail loud
+# Checks and setup scripts fail loud
 
 A checker or parser of a hand-written format (Markdown citations, tables, front matter) reports each line or item it
 cannot read as an error: a pattern that doesn't match never means "nothing to check". A reference into an editable
