@@ -32,6 +32,12 @@ hispydevelopteam/PoliciaAPI!312 (#186). Two more, on what the hooks run, are at 
   and read the gate's output for Passed or Failed on every hook. Example: hispydevelopteam/PoliciaAPI!316 (#190). The
   checks skill's `references/fail-loud.md` has the principle.
 - **The pre-push hook runs `make audit/push`, not `make audit`.** The gate checks the working tree (lint, build), not
-  the commits being pushed, and the pre-commit fixers rewrite uncommitted files during the push. The
-  `templates/Makefile.base` target `audit/push` refuses a dirty or untracked tree (`git status --porcelain
-  --untracked-files=all`; ignored files don't count), then runs `make audit`. Example: PoliciaAPI!316.
+  the commits being pushed. The `templates/Makefile.base` target `audit/push` refuses an untracked file or a dirty
+  tree (`git status --porcelain --untracked-files=all`; ignored files don't count), and a push whose commit is not
+  HEAD (`git push origin other`), then runs `make audit`. Probed with pre-commit 4.7 (#280):
+  - it stashes unstaged changes to tracked files before pre-push hooks too, so the gate sees the committed version
+    of those; the dirty-tree refusal fires on a direct `make audit/push`, the untracked one under the hook as well;
+  - it exports the pushed sha as `PRE_COMMIT_TO_REF`, unset only on the first push to an empty remote, where the
+    HEAD check can't run.
+
+  Example: PoliciaAPI!316.

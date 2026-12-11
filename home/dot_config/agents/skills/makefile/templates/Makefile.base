@@ -51,6 +51,10 @@ audit/push:
 	if [ -n "$$s" ]; then \
 		echo 'audit/push: refusing: uncommitted or untracked files, and audit checks the tree, not the pushed commits:' >&2; \
 		echo "$$s" >&2; exit 1; \
+	fi; \
+	if [ -n "$${PRE_COMMIT_TO_REF:-}" ] && [ "$$PRE_COMMIT_TO_REF" != "$$(git rev-parse HEAD)" ]; then \
+		echo 'audit/push: refusing: the pushed commit is not the checked-out HEAD; push from its own checkout' >&2; \
+		exit 1; \
 	fi
 	@$(MAKE) audit
 

@@ -42,5 +42,8 @@ Moved from the "Style" section of SKILL.md.
   the app's own config file (`hisag.toml`) is present: that file names whatever database the developer uses, and a
   push would create and drop schemas there. Without the opt-in the target prints a loud
   `SKIPPED: database tests (run them with test_db=1, or in CI / make test/docker)` line that names where they do
-  run. The opt-in points at a throwaway database (see above), and a setup script checks its config names that
-  database (checks skill, `references/fail-loud.md`). Example: hispydevelopteam/PoliciaAPI!316 (`test/py/maybe`).
+  run. The opt-in counts only from the command line (`ifeq ($(origin test_db),command line)`): a `test_db=1` left
+  in `.env` would turn it on for every push. CI passes it (`make audit test_db=1`) against its own throwaway
+  database, or the SKIPPED line holds there too. The opt-in points at a throwaway database (see above), and a
+  setup script checks its config names that database (checks skill, `references/fail-loud.md`). Example:
+  hispydevelopteam/PoliciaAPI!316 (`test/py/maybe`).
