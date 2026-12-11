@@ -5,6 +5,17 @@ paths:
   - "**/*.sh.tmpl"
   - "**/Makefile"
   - "**/*.mk"
+  - "**/*.py"
+  - "**/*.fish"
+  - "**/executable_*"
+  - "**/run_*"
+  - "**/hooks/**"
+  - "**/bin/**"
+  - "**/Dockerfile*"
+  - "**/*compose*.y*ml"
+  - "**/.gitea/workflows/**"
+  - "**/.github/workflows/**"
+  - "**/.gitlab-ci.yml"
 ---
 
 # Shell scripts and makefiles
