@@ -37,11 +37,11 @@ tidy: $(addsuffix /tidy,$(STACKS))
 
 ##lint: Static checks (read-only)
 .PHONY: lint
-lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/hygiene
+lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/rules-index lint/hygiene
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/push-guard test/budgets
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/push-guard test/budgets test/rules-index
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
 .PHONY: test/snippets
@@ -62,6 +62,11 @@ test/push-guard:
 .PHONY: test/budgets
 test/budgets:
 	scripts/check-budgets-test.sh
+
+##test/rules-index: The index check fails on a missing or stale section, a pattern in one place only, or a line it can't read
+.PHONY: test/rules-index
+test/rules-index:
+	scripts/check-rules-index-test.sh
 
 ##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
 .PHONY: audit
@@ -107,6 +112,11 @@ lint/public:
 .PHONY: lint/budgets
 lint/budgets:
 	scripts/check-budgets.sh
+
+##lint/rules-index: The rules index (RULES.md) and each rule's paths: frontmatter name the same patterns
+.PHONY: lint/rules-index
+lint/rules-index:
+	scripts/check-rules-index.sh
 
 ##lint/hygiene: pre-commit-hooks file checks on every file (whitespace, EOF, YAML/JSON/TOML, keys)
 .PHONY: lint/hygiene

@@ -21,7 +21,7 @@ Managed by chezmoi: edit with `chezmoi edit ~/.config/agents/AGENTS.md`.
 
 Skills live in ~/.config/agents/skills/<name>/SKILL.md and are symlinked into each agent's skills directory. File-type
 rules live in ~/.config/agents/rules/<topic>.md, and Claude Code loads one (via ~/.claude/rules) only when it reads or
-edits a file matching the rule's `paths:`. Other agents read the file when they touch such a file.
+edits a file matching the rule's `paths:`. RULES.md beside this file names each rule's patterns, for other agents.
 
 ## Working model
 
@@ -95,11 +95,10 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   - a hint is tied to the check it advises by a test in both directions;
   - a derived text is checked against its source, and its reviewers cite the source's lines;
   - a claim about tool behaviour or policy is probed before it lands;
+  - an expected set comes from the source of truth, not a hand-kept list or a shape;
+  - a value shown and looked up keeps a raw and a printable field;
   - benchmarks measure the query, not the fixture (`ANALYZE` first);
   - a name read from git or a remote is allowlisted before it lands in a command, in any language (`rules/shell.md`).
-- **File-type rules** (`~/.config/agents/rules/`, loaded on a matching file): `shell.md` (untrusted names from git,
-  privileged containers), `claude-config.md` (permission rules, guards, hooks fail toward ask), `markdown.md`
-  (table pipes, line length), `ci.md` (unattended agents in CI).
 - **Before a PR:**
   - `/code-review` on the diff;
   - `/security-review` when auth, input handling, secrets or crypto changed;

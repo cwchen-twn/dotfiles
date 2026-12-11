@@ -508,7 +508,15 @@ A lesson goes in the first layer that fits (git-flow's "Pick the lessons" step h
 5. It is a new principle for every session: one line in `AGENTS.md`. A new instance of an existing principle only
    adds an example to that principle's reference.
 
-Only Claude Code reads `~/.claude/rules`. `AGENTS.md` names each rule file, so other agents can read it.
+Only Claude Code reads `~/.claude/rules`. `home/dot_config/agents/RULES.md` (deployed beside `AGENTS.md`) names each
+rule file with its `paths:` patterns, so another agent can tell which rule to read before it edits a file. `make lint`
+checks it against the rules' frontmatter (`scripts/check-rules-index.sh`: a missing or stale section, a pattern in one
+place only, or a line it can't read fails; the mutation tests are in `make test`). An index never goes inside
+`rules/`: Claude Code loads every `.md` there.
+
+Later: when a second agent is adopted, first probe what it loads (instruction file, skills, size limits). Then generate
+its instruction file from the same sources with a chezmoi template: `AGENTS.md` plus `RULES.md`, or plus all the rule
+files for an agent with a large context. The generator isn't built yet.
 
 ### Checks
 
