@@ -188,7 +188,7 @@ missing language server.
 
 Several accounts: `chezmoi init` asks for extra profile names (kept in the machine's chezmoi data, not in this
 repo); each gets `~/.claude-<name>`, which `run_after_39-claude-profiles` fills with symlinks to the shared
-settings, `CLAUDE.md`, agents, hooks, skills, plugins, plans, projects, file-history and todos (a session resumed
+settings, `CLAUDE.md`, agents, hooks, skills, rules, plugins, plans, projects, file-history and todos (a session resumed
 under another account keeps its checkpoints). Credentials and `.claude.json` stay per account, and the claude script
 registers the MCP servers in each. Run `claude-as <name>` and `/login` once;
 `claude-as` lists the accounts and `claude-as --default <name|main>` sets the one fish shells use (a universal
@@ -481,10 +481,34 @@ install/    unattended OS installers (Debian preseed ISO)
 claude-plugins/  local Claude Code marketplace (mason-lsp), added by the claude script
 Makefile    the task interface (`make help`); `make audit` is the gate run by pre-commit and CI
 mise.toml   pinned versions of the gate's linters (not deployed: the machines' tools are in home/dot_config/mise)
-scripts/    helpers the Makefile calls (template rendering, shell file discovery, public-repo and skill-snippet checks)
+scripts/    helpers the Makefile calls (template rendering, shell file discovery, public-repo, skill-snippet and budget checks)
 ci/         chezmoi fixture config for CI: every option selected, placeholder identity
 .gitea/     Gitea Actions: make audit on every PR and on main
 ```
+
+### Agent config layers
+
+What the agents read, from always loaded to loaded on demand. Each layer has a size budget that `make lint` checks
+(`scripts/check-budgets.sh`; the mutation tests are in `make test`):
+
+| Layer | Where | Loaded | Budget |
+|---|---|---|---|
+| `AGENTS.md` | `home/dot_config/agents/AGENTS.md` | every session | 10 KB |
+| Path-scoped rules | `home/dot_config/agents/rules/*.md`, linked to `~/.claude/rules` | when a file matching the rule's `paths:` is read or edited | 4 KB each |
+| Skills | `home/dot_config/agents/skills/<name>/SKILL.md` and its `references/` | when the skill triggers | 12 KB per SKILL.md |
+| Agent definitions | `home/dot_claude/agents/` | when the subagent runs | 8 KB each |
+| Repo `CLAUDE.md` | each repo | sessions in that repo | none |
+
+A lesson goes in the first layer that fits (git-flow's "Pick the lessons" step has the same ladder):
+
+1. A check can enforce it (lint, hook, test, template): do that.
+2. It concerns one repo or stack: the repo's `CLAUDE.md` or `.claude/rules`.
+3. It concerns one file type: a path-scoped rule.
+4. It concerns one workflow step or subagent: that skill or agent file.
+5. It is a new principle for every session: one line in `AGENTS.md`. A new instance of an existing principle only
+   adds an example to that principle's reference.
+
+Only Claude Code reads `~/.claude/rules`. `AGENTS.md` names each rule file, so other agents can read it.
 
 ### Checks
 

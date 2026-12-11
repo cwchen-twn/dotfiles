@@ -1,0 +1,83 @@
+#!/bin/bash
+# check-budgets.sh fails on each kind of violation and passes again once it is reverted: a scratch copy of the layers
+# gets one mutation at a time (an oversized file per layer, a rule without `paths:`, a missing AGENTS.md, an empty
+# rules dir), and the message has to name the file.
+set -euo pipefail
+
+src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/home/dot_config/agents" "$tmp/home/dot_claude"
+cp -R "$src/home/dot_config/agents/AGENTS.md" "$src/home/dot_config/agents/rules" "$src/home/dot_config/agents/skills" \
+    "$tmp/home/dot_config/agents/"
+cp -R "$src/home/dot_claude/agents" "$tmp/home/dot_claude/"
+
+agents=$tmp/home/dot_config/agents
+failures=0
+
+# expect <name> <pattern>: the check fails with a message that matches <pattern>
+expect_fail() {
+    local name=$1 pattern=$2 out
+    if out=$("$src/scripts/check-budgets.sh" "$tmp" 2>&1); then
+        echo "not ok  $name: check passed on the mutation" >&2
+        failures=$((failures + 1))
+    elif ! grep -q -- "$pattern" <<<"$out"; then
+        echo "not ok  $name: message lacks '$pattern': $out" >&2
+        failures=$((failures + 1))
+    else
+        echo "ok      $name"
+    fi
+}
+expect_pass() {
+    if "$src/scripts/check-budgets.sh" "$tmp" >/dev/null 2>&1; then
+        echo "ok      $1"
+    else
+        echo "not ok  $1: check fails on the unmutated copy" >&2
+        failures=$((failures + 1))
+    fi
+}
+
+pad() { head -c "$2" /dev/zero | tr '\0' 'x' >>"$1"; } # pad <file> <bytes>
+
+expect_pass "baseline"
+
+pad "$agents/AGENTS.md" 10240
+expect_fail "oversized AGENTS.md" "AGENTS.md: [0-9]* bytes, over"
+cp "$src/home/dot_config/agents/AGENTS.md" "$agents/AGENTS.md"
+expect_pass "AGENTS.md reverted"
+
+pad "$agents/rules/ci.md" 4096
+expect_fail "oversized rule" "rules/ci.md: [0-9]* bytes, over"
+cp "$src/home/dot_config/agents/rules/ci.md" "$agents/rules/ci.md"
+expect_pass "rule reverted"
+
+printf '# no frontmatter\n' >"$agents/rules/new.md"
+expect_fail "rule without frontmatter" "rules/new.md: no .paths:"
+printf -- '---\ndescription: x\n---\nbody\n' >"$agents/rules/new.md"
+expect_fail "rule with frontmatter but no paths" "rules/new.md: no .paths:"
+printf -- '---\npaths:\n  - "**/*.x"\n---\nbody\n' >"$agents/rules/new.md"
+expect_pass "rule with paths"
+rm "$agents/rules/new.md"
+
+pad "$agents/skills/checks/SKILL.md" 12288
+expect_fail "oversized SKILL.md" "checks/SKILL.md: [0-9]* bytes, over"
+cp "$src/home/dot_config/agents/skills/checks/SKILL.md" "$agents/skills/checks/SKILL.md"
+expect_pass "SKILL.md reverted"
+
+pad "$tmp/home/dot_claude/agents/implementer.md" 8192
+expect_fail "oversized agent definition" "implementer.md: [0-9]* bytes, over"
+cp "$src/home/dot_claude/agents/implementer.md" "$tmp/home/dot_claude/agents/implementer.md"
+expect_pass "agent definition reverted"
+
+mv "$agents/AGENTS.md" "$agents/AGENTS.md.bak"
+expect_fail "missing AGENTS.md" "AGENTS.md: missing"
+mv "$agents/AGENTS.md.bak" "$agents/AGENTS.md"
+
+mv "$agents/rules" "$agents/rules.bak"
+mkdir "$agents/rules"
+expect_fail "empty rules dir" "no \*.md rule files"
+rmdir "$agents/rules"
+mv "$agents/rules.bak" "$agents/rules"
+expect_pass "rules dir restored"
+
+[ "$failures" -eq 0 ]

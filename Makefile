@@ -37,11 +37,11 @@ tidy: $(addsuffix /tidy,$(STACKS))
 
 ##lint: Static checks (read-only)
 .PHONY: lint
-lint: $(addsuffix /lint,$(STACKS)) lint/public lint/hygiene
+lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/hygiene
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/push-guard
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/push-guard test/budgets
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
 .PHONY: test/snippets
@@ -57,6 +57,11 @@ test/claude-next:
 .PHONY: test/push-guard
 test/push-guard:
 	scripts/check-push-guard.sh
+
+##test/budgets: The budget check fails on an oversized file, a rule without paths, a missing AGENTS.md or an empty layer
+.PHONY: test/budgets
+test/budgets:
+	scripts/check-budgets-test.sh
 
 ##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
 .PHONY: audit
@@ -97,6 +102,11 @@ apply/dry:
 .PHONY: lint/public
 lint/public:
 	scripts/check-public.sh
+
+##lint/budgets: AGENTS.md, rules, skills and agent definitions stay within their size budgets, and rules carry paths
+.PHONY: lint/budgets
+lint/budgets:
+	scripts/check-budgets.sh
 
 ##lint/hygiene: pre-commit-hooks file checks on every file (whitespace, EOF, YAML/JSON/TOML, keys)
 .PHONY: lint/hygiene
