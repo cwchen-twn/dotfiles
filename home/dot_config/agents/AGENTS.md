@@ -149,6 +149,12 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   The same holds for a check over a command's output: it also fails when the command fails or is missing, and empty
   output alone never means "nothing found" (cwchen-twn/catopia-disk#7: a loop-device leak sweep reading `losetup`
   would have passed when `losetup` itself failed).
+- **A hint and the check it depends on are tied both ways.** A message that advises a command another component
+  checks ("To use it: `cdisk format X`") follows that check, not a copy of it. Where the message's code can't import
+  the check, it takes the check as a callback whose zero value shows no hint. A test ties the two over every fixture
+  in both directions: a hint wherever the check accepts, and none wherever it refuses. A one-way test passes when
+  every hint is gone. In cwchen-twn/catopia-disk#21 the first test checked only "no hint where format refuses";
+  removing all hints (a mutation) passed it, while the two-way test fails on 6 disks.
 - **A name read from git is untrusted once it lands in a command.** Git allows `;`, `$`, a backtick, `&`, `|` and
   quotes in ref names, and origin/HEAD and remote branch names come from the remote. A hook, skill or script that
   puts a ref name (branch, tag, origin/HEAD) or another value read from git or a remote into a command, one a shell
