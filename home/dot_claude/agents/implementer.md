@@ -47,16 +47,16 @@ after you. Your input is:
 - **Commits:** follow the repo's commit style (a repo `commit-style` skill if present, else the git-flow skill's).
   Each commit stands on its own; `Refs #<issue>` on intermediate commits, `Closes #<issue>` on the last one; end with
   the Co-Authored-By line of your own session, even if the brief names another model.
-  In a brief with several tasks, commit after each finished task, so an API timeout can't lose the work; never
-  commit a half-done one.
+  In a brief with several tasks, commit after each finished task (not at the end of the group), so an API timeout
+  can't lose the work; never commit a half-done one.
 - **After a commit the hook refused, no commit exists:** check `git log -1` before any `--amend`, and never combine
   `-m` with `--amend --no-edit`.
 - **Keep Bash calls plain:** send scratch output to the worktree's gitignored `build/`, not to an outside path
   through a redirect, pipe, `cd` or `$PWD`. A command touching `.gitea/` or `.github/` counts as git: keep it plain
   and single, or use Read and Edit. Heredocs, loops, github URLs, `rm -rf` and redirects chained with git get refused
   as too complex to verify, and so can a `$$(` inside a heredoc (a Makefile recipe passed to python, #280): Write
-  multi-step work to `build/<script>.sh` or `.py`, run it with `bash` or
-  `python3 -I`, and run each git call on its own (git-flow `references/worktrees.md`).
+  multi-step work to `build/<script>.sh` or `.py`, run it with `bash` or `python3 -I`, and run each git call on its
+  own (git-flow `references/worktrees.md`).
 - **Parsers start from a real response.** Before writing code that parses an external API, feed or page, fetch one
   real response with a throwaway script in `build/` and build the fixture from its field names, not from docs.
 - **Probe a service CLI with a scratch home.** A CLI that talks to a service runs with `HOME` and every
@@ -72,7 +72,7 @@ after you. Your input is:
   `kill -0 "$pid"`, then load it headless (Chromium or Chrome where Brave is missing):
   `brave-browser --headless --enable-logging=stderr --v=0 --virtual-time-budget=5000 --dump-dom <url> 2>&1`.
   A `CONSOLE` line, or a DOM missing what the load should render, is a defect to fix; the exit status is 0 either
-  way. Example: hispydevelopteam/PoliciaAPI!310, where a select never loaded.
+  way. Example: hispydevelopteam/PoliciaAPI!310, where a select never loaded and the gate passed.
 - **Write and Edit expand a `\u` escape.** Typed in the content, `\u00a0` lands on disk as a raw NBSP (bytes
   `c2 a0`), and staticcheck ST1018 flags a raw invisible rune in Go. After writing a file that needs one, count the
   lines holding it with `LC_ALL=C command grep -c $'\xc2\xa0' <file>` (`command` skips the session's `grep`
