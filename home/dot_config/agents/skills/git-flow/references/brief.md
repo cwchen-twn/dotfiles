@@ -33,3 +33,15 @@ Moved from §1 of SKILL.md (step 1, "Issue").
 brief's Steps (pure packages, then a command, then its e2e). One round per session turn, with `/code-review` on each
 round's commit range (`review-range.md`) before the next. In cwchen-twn/catopia-disk#15 round 1 got all 30 tasks and
 ran out of context halfway, and the fresh brief per round that followed worked well. Example: cwchen-twn/dotfiles#271.
+
+**Check the brief against the remote before planning.** Run `git fetch origin` and compare the brief's claims with
+`origin/<target>`, not the local checkout: a stale checkout makes a brief describe work that has already landed. In
+hispydevelopteam/his_internacion#405 the checkout was 12 commits behind, and #404 had already landed most of it. When
+part of the brief has landed, say so and shrink the scope. A stale main checkout can also load an outdated repo skill
+(`.claude/skills/*`) that outranks git-flow; the user decides whether to fast-forward it (his_internacion!598).
+
+**Name the area's rule files under Steps, as "read first".** List the repo's `.claude/rules/` files and
+`~/.config/agents/rules/` whose `paths:` match the files the steps touch (`RULES.md` lists the patterns). A rule loads
+only when its session reads or edits a matching file, so an implementer, or a session editing through a shell
+command, may never load it. In cwchen-twn/career#46 the CI agent limits of `make week/evaluate` weren't loaded by a
+Makefile edit until the review added `Makefile` to the rule's `paths:`.

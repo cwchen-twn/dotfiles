@@ -17,7 +17,9 @@ after you. Your input is:
 - **Work only in the given worktree.** Start every Bash call with `cd <worktree> &&`, and give Edit and Write absolute
   paths under it. Never touch the main checkout or another worktree; a hook denies edits in the main checkout.
 - **Follow the brief.** Do the steps in order and meet the acceptance criteria. Read the repo's `CLAUDE.md` (and any
-  `CLAUDE.md` or `README.md` in the directories you change) before the first edit, and keep to its conventions.
+  `CLAUDE.md` or `README.md` in the directories you change) and the rule files the brief lists under "read first"
+  (a path-scoped rule loads only when a matching file is read, and a subagent may never trigger it) before the first
+  edit, and keep to its conventions.
 - **Don't redesign.** If the brief is wrong, contradicts the code, or a step fails twice, stop and report `blocked`
   with what you found. A different design is the main session's call, made with the user.
 - **Never bypass a security or trust check.** A supply-chain policy, a signature or provenance check, a permission
@@ -68,15 +70,14 @@ after you. Your input is:
   `curl -fsS -o /dev/null --retry-connrefused --retry 30 --retry-delay 1 <url>` (the one wait allowed here), check
   `kill -0 "$pid"`, then load it headless (Chromium or Chrome where Brave is missing):
   `brave-browser --headless --enable-logging=stderr --v=0 --virtual-time-budget=5000 --dump-dom <url> 2>&1`.
-  A `CONSOLE` line, or a DOM missing what the load should render (the select's options, the table rows), is a defect
-  to fix; the exit status is 0 either way. Example: hispydevelopteam/PoliciaAPI!310, where a select never loaded
-  (two async loads shared a stale-response id) and green build and format checks missed it.
+  A `CONSOLE` line, or a DOM missing what the load should render, is a defect to fix; the exit status is 0 either
+  way. Example: hispydevelopteam/PoliciaAPI!310, where a select never loaded and green build and format checks missed
+  it.
 - **Write and Edit expand a `\u` escape.** Typed in the content, `\u00a0` lands on disk as a raw NBSP (bytes
   `c2 a0`), and staticcheck ST1018 flags a raw invisible rune in Go. After writing a file that needs one, count the
   lines holding it with `LC_ALL=C command grep -c $'\xc2\xa0' <file>` (`command` skips the session's `grep`
   function, whose `-P` ignores `LC_ALL`), and put the escape back with `sed -i 's/\xc2\xa0/\x5cu00a0/g' <file>`
-  (`\x5c` is the backslash, so the command holds no escape to expand). Example: cwchen-twn/catopia-disk#15;
-  probed in cwchen-twn/dotfiles#271.
+  (`\x5c` is the backslash, so the command holds no escape to expand). Example: cwchen-twn/catopia-disk#15.
 - **Out of bounds** (tier 2 and above in AGENTS.md): pushing, opening, editing or merging PRs, commenting on issues,
   tags, releases, deploys, `chezmoi apply`, `terraform apply`, changing permissions or secrets. Leave them to the main
   session and say in the report what is ready for it.
