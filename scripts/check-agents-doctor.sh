@@ -39,7 +39,7 @@ r() { echo "$fx/repos/$1"; }
 
 mk clean
 mk no-profile
-sed -i '/^## Git profile/,$d' "$(r no-profile)/CLAUDE.md"
+awk '/^## Git profile/ { exit } { print }' "$src/CLAUDE.md" >"$(r no-profile)/CLAUDE.md" # not sed -i: BSD sed
 mk agents-md-profile
 mv "$(r agents-md-profile)/CLAUDE.md" "$(r agents-md-profile)/AGENTS.md"
 mk no-renovate
@@ -60,6 +60,14 @@ mk var-optional
     cat "$src/Makefile"
     printf -- '-include $(OPTIONAL) nothing.mk\nsinclude other.mk\n'
 } >"$(r var-optional)/Makefile"
+mk abs-include # an absolute include path
+cp "$src/Makefile" "$fx/abs.mk"
+printf 'include %s\n' "$fx/abs.mk" >"$(r abs-include)/Makefile"
+mk guarded-include # make skips an include inside a false conditional
+{
+    cat "$src/Makefile"
+    printf 'ifneq ($(wildcard local.mk),)\ninclude local.mk\nendif\n'
+} >"$(r guarded-include)/Makefile"
 mk phony-only # names only in .PHONY and prerequisites are not targets
 printf '.PHONY: help init tidy lint test audit\nall: help init tidy lint test audit\nx := y\nx ::= y\nx ?= y\n' >"$(r phony-only)/Makefile"
 mk double-colon
@@ -85,7 +93,8 @@ printf -- '---\nname: openspec-propose\ndescription: Propose a change.\n---\n' >
 printf -- '---\nname: db-change\ndescription: Write a migration.\n---\n' >"$(r dup-skill)/.claude/skills/db-change/SKILL.md"
 printf -- '---\nname: my-flow\ndescription: The team git workflow: issue to branch to MR.\n---\n' >"$(r dup-skill)/.claude/skills/my-flow/SKILL.md"
 mk good-skills
-mkdir -p "$(r good-skills)/.claude/skills"/{commit-style,db-change}
+mkdir -p "$(r good-skills)/.claude/skills"/{commit-style,db-change,deploy}
+printf -- '---\nname: deploy\ndescription: Deploy via the Makefile deploy target, then hand off to QA.\n---\n' >"$(r good-skills)/.claude/skills/deploy/SKILL.md"
 printf -- '---\nname: commit-style\ndescription: Git workflow and commit messages of this repo.\n---\n' >"$(r good-skills)/.claude/skills/commit-style/SKILL.md"
 printf -- '---\nname: db-change\ndescription: Write a migration.\n---\n' >"$(r good-skills)/.claude/skills/db-change/SKILL.md"
 mk rules
@@ -93,7 +102,9 @@ mkdir -p "$(r rules)/.claude/rules"
 printf -- '---\npaths:\n  - "**/*.go"\n---\n# Go\n' >"$(r rules)/.claude/rules/go.md"
 printf -- '# Always loaded\n' >"$(r rules)/.claude/rules/always.md"
 printf -- '---\ndescription: x\n---\n# No paths\n' >"$(r rules)/.claude/rules/nopaths.md"
-# A worktree is not a repo; a nested group is found.
+# A worktree or a submodule (a .git file) is not a repo; a nested group is found.
+mkdir -p "$fx/repos/clean/vendor/sublib"
+printf 'gitdir: ../../.git/modules/sublib\n' >"$fx/repos/clean/vendor/sublib/.git"
 mkdir -p "$fx/repos/clean/.claude/worktrees/1-x"
 printf 'gitdir: elsewhere\n' >"$fx/repos/clean/.claude/worktrees/1-x/.git"
 mkdir -p "$fx/group/sub/nested"
@@ -147,6 +158,8 @@ t broken-makefile 2 "ERROR broken-makefile makefile: include missing.mk in Makef
 n broken-makefile "ok    broken-makefile makefile"
 t var-include 2 "ERROR var-include makefile: cannot resolve include \$(SNIPPET)" "$(r var-include)"
 t var-optional 0 "ok    var-optional makefile" "$(r var-optional)"
+t abs-include 0 "ok    abs-include makefile" "$(r abs-include)"
+t guarded-include 0 "ok    guarded-include makefile" "$(r guarded-include)"
 t phony-only 1 "DRIFT phony-only makefile: missing target(s): help init tidy lint test audit" "$(r phony-only)"
 t double-colon 0 "ok    double-colon makefile" "$(r double-colon)"
 t no-exec 0 "ok    no-exec makefile" "$(r no-exec)"
@@ -178,6 +191,7 @@ t no-shared-skills 2 "ERROR clean skills: shared skill git-flow not found" AGENT
 n no-shared-skills "ok    clean skills"
 t default-roots 2 "DRIFT nested profile" AGENTS_DOCTOR_ROOT="$fx/repos:$fx/group"
 n default-roots "1-x"
+n default-roots "sublib"
 t empty-root 2 "no git checkout found" AGENTS_DOCTOR_ROOT="$fx/empty"
 mkdir -p "$fx/home/Documents/Gitea/only"
 git -C "$fx/home/Documents/Gitea/only" init -q

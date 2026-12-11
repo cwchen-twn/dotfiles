@@ -11,16 +11,17 @@
 #   makefile  a Makefile with the contract targets help, init, tidy, lint, test, audit. It is parsed, never run (make
 #             would execute `$(shell)`, remake includes and read `.env`): a target is the name left of a rule colon
 #             (`x: y`, `x:: y`; not `x := y`, `x ?= y`, a prerequisite or a `.PHONY` name). The Makefile's `include`,
-#             `-include` and `sinclude` files (paths relative to the repo) are read too. A missing file of an `include`
-#             is an ERROR. A path holding `$`, `*`, `?` or `[` cannot be resolved without make: ERROR for `include`,
+#             `-include` and `sinclude` files (relative to the repo, or absolute) are read too. A missing file of an
+#             `include` is an ERROR, unless the include sits inside an ifeq/ifneq/ifdef/ifndef block (a guarded,
+#             optional include). make's -I and /usr/include search is not done. A path holding `$`, `*`, `?` or `[` cannot be resolved without make: ERROR for `include`,
 #             ignored for `-include` and `sinclude` (optional files such as `.env`, which may be absent anyway).
 #   renovate  a renovate.json
 #   claude-md CLAUDE.md of at most 12 KB (12288 bytes)
 #   skills    no repo skill that duplicates a shared one (git-flow, makefile, handoff; the dirs are read from
 #             AGENTS_DOCTOR_SKILLS, default ~/.config/agents/skills). A skill duplicates one when its directory name
 #             contains the shared skill's name, or is `git`/`make` as a word (`git-skill`), or its description holds
-#             that skill's key phrase (git-flow: "git workflow"; makefile: "makefile"; handoff:
-#             "handoff"). commit-style (the allowed override) and openspec-* are never flagged.
+#             that skill's key phrase (git-flow: "git workflow"; makefile: "task interface", "makefile targets";
+#             handoff: "ends a stage", "new claude session"). commit-style and openspec-* are never flagged.
 #   rules     every .claude/rules/*.md has `paths:` in its frontmatter
 # Lines: `ok    <repo> <check>`, `DRIFT <repo> <check>: <what>`, `SKIP  <repo> <check>: <why not applicable>`,
 # `ERROR <repo> <check>: <why it could not run>`. A check that cannot run is ERROR, never ok.
@@ -75,15 +76,16 @@ check_profile() {
     if [ $found = 1 ]; then ok profile; elif [ $seen = 1 ]; then bad profile "no '## Git profile' in CLAUDE.md or AGENTS.md"; else bad profile "no CLAUDE.md or AGENTS.md"; fi
 }
 
-# mk_scan <file relative to the repo> <depth>: appends the targets of the file and of its includes to $mk_targets,
+# mk_scan <path> <depth>: appends the targets of the file and of its includes to $mk_targets,
 # and sets $mk_err when a file cannot be read or an include cannot be resolved
 mk_scan() {
-    local file=$1 depth=$2 kind inc
+    local path=$1 depth=$2 kind inc next file
+    file=${path#"$dir/"} # as shown in messages
     [ "$depth" -le 8 ] || {
         mk_err="includes nest deeper than 8 levels at $file"
         return
     }
-    readable "$dir/$file" || {
+    readable "$path" || {
         mk_err="cannot read $file"
         return
     }
@@ -95,19 +97,23 @@ mk_scan() {
             sub(/::?$/, "", head)
             n = split(head, w, /[ \t]+/)
             for (i = 1; i <= n; i++) if (w[i] != "") print w[i]
-        }' "$dir/$file")
+        }' "$path")
     while IFS=$'\t' read -r kind inc; do
         [ -n "$kind" ] || continue
         if [[ $inc == *[\$*?\[]* ]]; then
             [ "$kind" = include ] && mk_err="cannot resolve include $inc in $file"
             continue
         fi
-        if [ ! -e "$dir/$inc" ]; then
+        case $inc in /*) next=$inc ;; *) next=$dir/$inc ;; esac
+        if [ ! -e "$next" ]; then
             [ "$kind" = include ] && mk_err="include $inc in $file: no such file"
             continue
         fi
-        mk_scan "$inc" $((depth + 1))
+        mk_scan "$next" $((depth + 1))
     done < <(awk '
+        # an include inside a conditional block is optional: make may skip it
+        /^[ ]*(ifeq|ifneq|ifdef|ifndef)([ \t(]|$)/ { cond++ }
+        /^[ ]*endif([ \t#]|$)/ { if (cond > 0) cond-- }
         /^[ ]*(-include|sinclude|include)[ \t]/ {
             line = $0
             sub(/#.*/, "", line)
@@ -115,10 +121,10 @@ mk_scan() {
             kind = ""
             for (i = 1; i <= n; i++) {
                 if (w[i] == "") continue
-                if (kind == "") { kind = (w[i] == "include") ? "include" : "optional"; continue }
+                if (kind == "") { kind = (w[i] == "include" && cond == 0) ? "include" : "optional"; continue }
                 print kind "\t" w[i]
             }
-        }' "$dir/$file")
+        }' "$path")
 }
 
 check_makefile() {
@@ -134,7 +140,7 @@ check_makefile() {
         return
     fi
     mk_targets="" mk_err=""
-    mk_scan "$mf" 0
+    mk_scan "$dir/$mf" 0
     if [ -n "$mk_err" ]; then
         err makefile "$mk_err"
         return
@@ -180,7 +186,8 @@ skill_description() {
 
 # skill_dup <skill dir name> <description> <shared skill>: prints why, returns 0 when it duplicates
 skill_dup() {
-    local name=$1 desc=${2,,} shared=$3 phrase
+    local name=$1 desc shared=$3 phrase
+    desc=$(tr "[:upper:]" "[:lower:]" <<<"$2") # not ${2,,}: macOS bash 3.2
     case $name in commit-style | openspec-*) return 1 ;; esac
     if [[ $name == *"$shared"* ]]; then
         echo "its name contains '$shared'"
@@ -188,8 +195,8 @@ skill_dup() {
     fi
     case $shared in
         git-flow) phrase='git workflow|issue → branch' ;;
-        makefile) phrase='makefile' ;;
-        handoff) phrase='handoff|hand-off' ;;
+        makefile) phrase='task interface|makefile targets|contract targets' ;;
+        handoff) phrase='ends a stage|next stage in a fresh|new claude session' ;;
     esac
     if [[ $shared == git-flow && $name =~ (^|[-_])git([-_]|$) ]] || [[ $shared == makefile && $name =~ (^|[-_])make([-_]|$) ]]; then
         echo "its name is a '${name}' skill"
@@ -292,7 +299,8 @@ else
         fi
         # A dir find can't read may hide a checkout: report it rather than skip it silently.
         findout=$(mktemp) finderr=$(mktemp)
-        if ! find "$r" -maxdepth 6 -name .git -not -path '*/node_modules/*' >"$findout" 2>"$finderr"; then
+        # .git dirs only: a .git file is a submodule or a worktree, not a repo of its own.
+        if ! find "$r" -maxdepth 6 -name node_modules -prune -o -name .git -type d -print >"$findout" 2>"$finderr"; then
             repo=$r
             err root "find could not read all of $r: $(head -n 1 "$finderr")"
         fi
