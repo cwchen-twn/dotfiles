@@ -1,0 +1,51 @@
+# Agent-merged PRs and watching CI
+
+Moved from the top of SKILL.md. "Ready to push" and "Ask first" stay there.
+
+**Agent-merged PRs.** Merge without asking when all of these hold:
+
+- The PR is in one of these classes, and the profile's `auto-merge:` doesn't leave its class out:
+  - `docs`: the diff touches only Markdown, `docs/` or comments. No code, config or CI, and none of the agents'
+    own rules (`.claude/`, `CLAUDE.md`, `AGENTS.md`, skills, agents, hooks): AGENTS.md makes those `Merge: ask`,
+    even when the diff is Markdown only (hispydevelopteam/PoliciaAPI!308).
+  - `deps-minor`: a Renovate PR (`renovate/*`) whose updates are all patch or minor. Never a major.
+  - `planned`: the plan the user approved said **Merge: agent**, and the PR body carries the line
+    `Merge: agent (agreed in plan)` from the moment the PR is opened. **Every plan that ends in a PR carries a
+    `Merge:` line**, whatever the task, with its reason in parentheses. `agent` is the default, and `ask` is only
+    for the cases AGENTS.md lists (CI or deploys, infra, secrets, auth, the agents' own rules, permissions or hooks,
+    unrecoverable deletes, or the user should see it working first). Decide it while planning: approving the plan
+    is the user's confirmation, and a missing line means ask. A PreToolUse hook on ExitPlanMode
+    (`~/.claude/hooks/plan-merge-line.sh`) denies a plan without the line or without a reason. Merge in a Bash
+    call of its own, separate from marking the PR ready.
+    **Say the decision in chat as well:** the message that presents the plan (and a revised plan after a rejection)
+    names it, e.g. "Merge: agent, I merge after CI" or "Merge: ask, you merge". The user approves the chat as much
+    as the plan file. The PR report repeats it.
+- CI passed on the PR's head commit, and the "Ready to push" reviews left nothing open.
+
+After an auto-mode block, don't retry the same call: add what's missing (the marker line, the ready state) or ask.
+
+**Watch CI.** Right after opening an agent-merged PR, start a background wait on its head commit's CI
+(`run_in_background`, the "Wait for CI" row in forges.md). It is a bounded loop that prints the final state and
+never chains the merge, and the harness notifies the session when it exits. Start it from the main checkout (or
+`cd` to it in the command), never from an issue worktree: removing that worktree after another PR's merge kills the
+loop with `getwd: no such file or directory`. Then:
+
+- **success:** in separate Bash calls, check the PR body has its marker (`planned`), mark it ready (Gitea: drop
+  `WIP:`), merge it as in §3, clean up, and report the merged commit. On GitLab those steps come first: check the
+  marker, `glab mr update <n> --ready`, then `glab mr merge <n> --yes` (auto-merge), and only then start the wait,
+  whose `success` means merged: clean up and report.
+- **no-ci:** no workflow ran for the head commit (its paths filters skipped a docs-only change). A `docs` or
+  `planned` PR merges on the pre-push gate alone, as for success; the report says CI didn't run. Any other class
+  waits for the user.
+- **failure or timeout:** report the failing job and stop. Don't retry the merge.
+- **rebase** (GitLab): the target branch moved under an ff-only project. Run the Rebase+FF row (`glab mr merge <n>
+  --rebase --yes`) once, then wait again. A merge-back MR (§5) is the exception: `--rebase` would flatten its merge
+  commit, so build a fresh merge-back branch instead.
+- **No final word** (killed, or the output ends without one of the recipe's words, whatever the exit code): the
+  wait didn't finish. Check the status once by hand (the "CI status" row) and act on it. If it is still pending,
+  don't restart the same loop: report "not watching", or schedule a re-check (`ScheduleWakeup` in a `/loop`).
+- **Not watching** (the session ends, or the user said to wait): say so in the report ("not watching CI; say
+  `merge #N` when it's green"). Never write "I'll merge once CI passes" without a wait running.
+
+Gitea reads a `WIP:` draft as `mergeable: false`: mark it ready, re-check `mergeable`, and if it is still false check
+whether the target branch moved (§3).

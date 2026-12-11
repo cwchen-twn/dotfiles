@@ -95,38 +95,9 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   - Use POSIX `sh` syntax, not bash.
 - **Don't install tools with curl** in `init`. Pin them in `mise.toml` and run `mise install`.
 - Keep targets thin and readable. Move logic longer than about 10 lines into `scripts/<name>.sh`.
-- **`pipefail` and partial output** (scripts with `set -o pipefail`, recipes with `.SHELLFLAGS := -eo pipefail -c`):
-  a producer that prints and then exits non-zero fails the whole pipeline. `sed … a b | head -n1` exits 2 when `b`
-  is missing, though it printed `a`'s match, and `yes | head -n1` fails on SIGPIPE. A `|| x=default` after it then
-  replaces output that was there. When partial output is the point, wrap the producer and say why in a comment:
-  `{ sed … a b 2>/dev/null || true; } | head -n1`. Example: the profile lookup in
-  `home/dot_claude/hooks/executable_main-worktree-guard.sh` (cwchen-twn/dotfiles#231).
-- **Network targets** (a target that calls external services: a scan, a scrape, an API sync):
-  - never part of `test` or `audit`: tests use fixtures;
-  - a request cap and a per-host delay;
-  - a response cache that keeps failures too, so a rerun doesn't probe the same dead hosts again;
-  - a smoke mode for the first run (`sources=<one>` or a small cap), before the full run that may take many minutes.
-- **A PDF meant for machines** (a CV for an ATS, a report others parse): the target checks the extracted text
-  (`pdftotext`), not only the rendering. Fonts can map ASCII `-` to U+2010 or U+2011, or leave soft hyphens or `?`,
-  and a keyword search then misses words that look right on the page. Changing the font is the fix that worked.
-- **A lint that greps for a word** (stale mentions of a retired tool): a file allowlist ends up listing nearly every
-  file, which are exactly the ones the stale sentences are in. Allowlist by path only the topic's own home, add a
-  per-line allowlist keyed on `(path, substring of the line)`, never line numbers, and fail on any entry that
-  matches no line, so the list can't rot. Example: `catopia/hcloud` `scripts/check-cloud-init-mentions.py`.
-- **Checks of references** (a tailored CV citing the career record, docs citing code, a generated page citing its
-  data):
-  - every committed artifact that cites a source or is derived from one gets a check in `make test`, so a source
-    edit that breaks it fails the gate in the same commit, not at the next code review;
-  - the reference anchors on content (a quoted excerpt the check finds in the source), never on a line number or an
-    index, which still resolves to some other text after an edit;
-  - the checker reports every reference it cannot parse (an excerpt wrapped onto the next line, one followed by a
-    period) as an error, rather than skipping it. Its tests feed one malformed input per form the checker accepts
-    and expect a failure from each.
-- **A check that measures a layout from its output** (a text block's right edge, a line pitch, a margin, read from
-  a rendered PDF or page): take the reference value as the most common one, refined within the tolerance, never the
-  maximum or minimum. One outlier (an overfull line, a header) moves an extreme, and every real match then falls
-  outside the tolerance, so the check never fires. Example: `cwchen-twn/career#29`, where one zh-CN line 6.7 pt past
-  the margin set the "right edge" and hid every full last line.
+- **Recipe and check patterns** (`pipefail` and partial output, network targets, PDFs meant for machines, a lint that
+  greps for a word, checks of references, checks that measure a layout, a throwaway Postgres for tests):
+  [references/recipe-patterns.md](references/recipe-patterns.md).
 
 ## Wiring
 
@@ -194,9 +165,6 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   and a token scoped to the repos that may run privileged jobs: repo-level, or org-level for an org that holds only
   those repos. A user-level token serves every repo the user owns, and any of them can then pick the label. Example:
   hispydevelopteam/PoliciaAPI's `k8s/helm/gitea-runner/values-privileged.yaml` and its README (PoliciaAPI#174).
-- **A throwaway Postgres for tests** (a container a script or target starts) is ready when `psql -c 'select 1'`
-  succeeds 3 times in a row, not when `pg_isready` answers: the image's entrypoint runs an init server, then restarts
-  the real one, and `pg_isready` can answer the init run, so tests fail intermittently.
 - **The repo's CLAUDE.md** lists the main targets, with one line each, under a "Commands" heading.
 - **Git profile:** `gate: make audit` (pre-push and CI; `make lint` on commit). See the git-flow skill.
 - **Releases** (profile `tags: vX.Y.Z`): copy [templates/release.sh](templates/release.sh) to `scripts/release.sh`

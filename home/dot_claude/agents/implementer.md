@@ -53,7 +53,7 @@ after you. Your input is:
   through a redirect, pipe, `cd` or `$PWD`. A command touching `.gitea/` or `.github/` counts as git: keep it plain
   and single, or use Read and Edit. Heredocs, loops, github URLs, `rm -rf` and redirects chained with git get refused
   as too complex to verify: Write multi-step work to `build/<script>.sh` or `.py`, run it with `bash` or
-  `python3 -I`, and run each git call on its own (git-flow §1, "In a worktree session").
+  `python3 -I`, and run each git call on its own (git-flow `references/worktrees.md`).
 - **Parsers start from a real response.** Before writing code that parses an external API, feed or page, fetch one
   real response with a throwaway script in `build/` and build the fixture from its field names, not from docs.
 - **Out of bounds** (tier 2 and above in AGENTS.md): pushing, opening, editing or merging PRs, commenting on issues,

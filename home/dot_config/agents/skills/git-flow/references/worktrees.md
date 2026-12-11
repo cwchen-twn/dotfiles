@@ -1,0 +1,43 @@
+# Parallel agents and worktree sessions
+
+Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
+
+   `--no-track` keeps the branch from tracking `origin/<target>`: the first push sets its own upstream, and a stray
+   `git push` can't aim at the target. `.claude/` is gitignored globally, so a file tracked there (a repo skill) is
+   added with `git add -f` after `git ls-files --error-unmatch <file>` shows it is already tracked.
+
+   Then `EnterWorktree` with `path: .claude/worktrees/48-git-flow` (not `name`: that picks its own branch name) and
+   `mise trust` there, since mise trusts by path. The pre-commit and pre-push hooks live in the shared `.git/hooks`,
+   so the gate runs unchanged. A PreToolUse hook (`~/.claude/hooks/main-worktree-guard.sh`) denies Edit/Write in the
+   main checkout of a repo with a Git profile; Bash writes (`sed -i`, `git commit`) are on you.
+
+   **Parallel agents:**
+
+- Deploys and applies (`make deploy`, `terraform apply`, `chezmoi apply`) run from the main checkout after the
+     merge, one at a time. Worktrees are for changes, not for state that lives outside git.
+- Caches (`node_modules`, `.terraform`, `build/`) are per worktree and cost disk; run `make init` in a new
+     worktree when the repo's scripts need a venv, `node_modules` or other `make init` outputs (`No module named …`
+     means it was skipped).
+- The `implementer` works in the issue's worktree, whose path the main session gives it. Any other subagent
+     that writes files gets `isolation: "worktree"`.
+- In a worktree session, the harness refuses many compound commands as "too complex to verify that it stays
+     inside the worktree" (or "names git in a form too complex to verify", which reads like a git problem but isn't).
+     Seen refused: a heredoc with `$(…)` and plain `python3 - <<'EOF'` heredocs, functions, a chained `cd`, `for`
+     loops over paths, a github URL (`curl` to github.com, mise `github:` backends), `rm -rf`, and a redirect
+     chained with git (`cmd > file 2>&1; echo $?; git log`). Paths under `.gitea/` and `.github/` count as git paths
+     too. Seen once (hispydevelopteam/PoliciaAPI#181): a `git rm` of `.claude/skills/git-skill`, and an MR title
+     naming the git skill and git-flow; the same forms passed in a dotfiles#229 probe, so the trigger is unknown.
+     Seen in hispydevelopteam/his_internacion!596: a git command whose pattern or pathspec names git again
+     (`git grep g?t-skill -- ':!…'`), and a forge CLI call whose body is a `$(cat …)` substitution (`mkdir`, a
+     heredoc and `glab api … -f body="$(cat …)"` in one call; which part tripped it is unknown).
+     What works:
+  - Write multi-step work to a script in the worktree's gitignored `build/` with Write, and run it as
+       `bash build/<script>.sh` or `python3 -I build/<script>.py`.
+  - Run each `git` and `tea` call (add, commit, log) as its own plain Bash call, never chained.
+  - Send scratch output to `build/`, not to an outside path (the session scratchpad) through a redirect, pipe,
+       `cd` or `$PWD`. Edit files under `.gitea/` and `.github/` with Read and Edit.
+  - When an argument names git again (a path, a pathspec, a search pattern, a PR title), keep it to one git
+       call per command and spell the name another way: a glob for a path (`g?t-skill`), a regex dot for a
+       `git grep` or `grep` pattern (`g.t-skill`). Otherwise put the command in a `build/` script.
+  - Put a forge call whose body comes from a file (a status comment, a PR body) in a `build/` script, as
+       his_internacion#404 did with `build/status.sh`, rather than a `$(cat …)` in the Bash call.

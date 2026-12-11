@@ -1,5 +1,22 @@
 # Forge commands
 
+## Detect the forge
+
+```bash
+git remote get-url origin
+```
+
+| Remote host | Forge | CLI |
+|---|---|---|
+| your Gitea host (e.g. `git.<domain>`) | Gitea | `tea` |
+| `gitlab.com` or a GitLab host | GitLab | `glab` |
+| `github.com` | GitHub | `gh` |
+
+When in doubt, `glab repo view` / `tea repos ls` / `gh repo view` tells which login works. A GitHub repo that is only a
+**push mirror** of Gitea is never worked on directly: use the Gitea origin.
+
+## Commands
+
 Same flow, three CLIs. `<n>` is the issue or PR number, and `<target>` the branch the change merges into (git-flow
 §0: the default branch, or the maintenance branch). Bodies are files written first (`issue.md`, `pr.md`), so quoting
 never breaks.
@@ -46,7 +63,7 @@ never breaks.
   ```
 
   A SIGKILL can't be trapped, so the reliable signal is the missing word: a notification whose output doesn't end in
-  one of them means the wait didn't finish, even with exit code 0 (git-flow "Watch CI").
+  one of them means the wait didn't finish, even with exit code 0 (git-flow `references/agent-merge.md`, "Watch CI").
 
 - **Gitea merge style.** `tea pulls merge` supports only `merge|rebase|squash|rebase-merge`, and **defaults to `merge`
   (a merge commit) whatever the repo's default is**. Use the API call above for fast-forward-only.
@@ -83,11 +100,12 @@ never breaks.
   `glab mr update <n> --ready` first. When the target moved, `glab mr merge <n> --rebase --yes` rebases on the
   server, as Gitea's `"Do":"rebase"` does: never a local rebase and force-push. `glab issue create` prints
   `.../-/work_items/<n>` URLs, not `/-/issues/<n>`: take the number from the last path segment. GitLab repos have no
-  board (AGENTS.md).
+  board (personal-forge.md).
 - **GitHub** `--rebase` replays the commits onto the target. With a branch already rebased, the result is the
   fast-forward equivalent.
 - **Gitea boards.** `tea issues create` takes no project, hence the separate call. `projects` *replaces* the issue's
-  list, so read `.projects` first if it may already be on one. The 1.27 API can't list projects (IDs are in AGENTS.md)
+  list, so read `.projects` first if it may already be on one. The 1.27 API can't list projects
+  (IDs are in personal-forge.md)
   or move a card between columns: closing the issue marks the card done, and moving columns is manual in the UI.
 - **Push mirrors.** If a repo's GitHub copy is a push mirror of Gitea, all issue, PR and merge work happens on Gitea;
   the mirror follows by itself.

@@ -64,3 +64,11 @@ deploy decision.
 
 A repo's CLAUDE.md may say "tags and releases are fine, no deploys before vN" (rigel-ledger). Then stop after step 4,
 and don't open or merge bump PRs in the infra repo.
+
+## What the agent does unasked
+
+What the agent does unasked, and what waits for the user:
+
+| Unasked | Only when asked |
+|---|---|
+| issue, branch and its worktree (and removing both after the merge), the issue's status comment, commits, push the issue branch and open its draft PR once ready to push, merge an agent-merged PR (docs, Renovate patch/minor, `planned`) once CI passed, `make release` preview, watching CI, reporting | force-push, push to `main`, mark any other PR ready or merge it, `make release … confirm=yes`, merge an infra bump PR, deploy |
