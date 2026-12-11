@@ -189,6 +189,13 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   the bypass forms (flag first, glued groups in both orders, `--flag=value`) against the allow and ask lists
   (`fnmatch`). No prescribed form hits an ask rule, and every bypass form does. Example:
   `home/dot_claude/settings.json.tmpl`'s `glab mr merge` ask rules.
+  A guard over shell text, a hook or fnmatch rules, allowlists the one form the agent is told to use and asks on
+  everything else: a denylist of bad forms can't close every spelling. The push guard
+  (`home/dot_claude/hooks/executable_push-guard.sh`, #249) started as a denylist, and two reviews found 10 bypasses
+  (a second push after `;`, a quoted `git`, `pushd`, a backslash-newline, `@`, `push.default`); #247's fnmatch rules
+  showed the same with a glued `-qf`, an abbreviated `--del` and `'*:*'`. A hook that exits non-zero or times out
+  lets the call through, so a hook meant to fail toward ask sets an `EXIT` trap as well as an `ERR` trap (`set -u`
+  on an empty array under bash 3.2 exits outside the `ERR` trap), and its timeout leaves room for its slowest path.
   An allow rule for a make target (`Bash(make release/snapshot*)`) allows whatever its command line makes make run:
   more goals, `SHELL=`, `x!=cmd`, `-f`. Before allowing one, follow the makefile skill's
   `references/allowed-targets.md` (a parse-time guard, values from the environment, ask rules for what runs first).
