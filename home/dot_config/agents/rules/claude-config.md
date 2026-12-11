@@ -22,10 +22,16 @@ paths:
   everything else:** a denylist of bad forms can't close every spelling. The push guard
   (`home/dot_claude/hooks/executable_push-guard.sh`, #249) started as a denylist, and two reviews found 10 bypasses
   (a second push after `;`, a quoted `git`, `pushd`, a backslash-newline, `@`, `push.default`); #247's fnmatch rules
-  showed the same with a glued `-qf`, an abbreviated `--del` and `'*:*'`.
+  showed the same with a glued `-qf`, an abbreviated `--del` and `'*:*'`. A guard reads every form of a flag
+  (`--flag value`, `--flag=value`, a missing value): see shell.md's flag-form bullet (`--write=/dev/sda`).
 - **A hook that exits non-zero or times out lets the call through,** so a hook meant to fail toward ask sets an `EXIT`
   trap as well as an `ERR` trap (`set -u` on an empty array under bash 3.2 exits outside the `ERR` trap), and its
   timeout leaves room for its slowest path.
 - **An allow rule for a make target** (`Bash(make release/snapshot*)`) allows whatever its command line makes make
   run: more goals, `SHELL=`, `x!=cmd`, `-f`. Before allowing one, follow the makefile skill's
   `references/allowed-targets.md` (a parse-time guard, values from the environment, ask rules for what runs first).
+- **A rule file that is a symlink to a target outside the project never loads from a project's `.claude/rules`,**
+  with or without `paths:`, absolute or relative (probe: `claude -p` 2.1.345, cwchen-twn/dotfiles#268). A link whose
+  target is inside the project loads, and so does a user-level `~/.claude/rules` directory link to
+  `~/.config/agents/rules` (the chezmoi layout). A repo that shares rule files links the whole directory at user
+  level or keeps the target inside the project.

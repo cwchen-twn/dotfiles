@@ -32,3 +32,20 @@ paths:
   on the host. A devtmpfs `/dev` there is the host's, as are `/sys`, loop devices and uevents. Prefer a mount (it
   stays in the container's namespace) over a file write. Example: the makefile skill's
   `references/privileged-containers.md`, where `ln -sf pts/ptmx /dev/ptmx` broke every new pty on the host.
+- **A guard over a command line reads every form of a flag** (`--flag value`, `--flag=value`, a missing value) and
+  refuses what it can't read. This holds for a test harness or a wrapper too, not only for permission rules.
+  Example: cwchen-twn/catopia-disk#15, where a guard matching the exact argument `--write` passed
+  `iso build … --write=/dev/sda` as "no write" in a privileged container.
+- **Publish a file without replacing one that appeared meanwhile.** A check made before a long build and a `mv` after
+  it replaces whatever showed up in between. Create the final name with `link`, `renameat2(RENAME_NOREPLACE)` or an
+  `O_EXCL` open, and refuse on EEXIST. Example: cwchen-twn/catopia-disk#15, where `iso build` checked the output
+  didn't exist, built for minutes, then renamed over a new file.
+- **A long child that a trap must stop runs in the background and is waited on:** `cmd & pid=$!; wait "$pid"`.
+  Bash defers a trapped signal until its foreground child returns, `timeout` puts the child in its own process group
+  so the TTY's SIGINT never reaches it, and `wait` returns on a trapped signal. Record the pid (or a pidfile) and
+  kill it from the `EXIT` trap. Example: cwchen-twn/catopia-disk#24, `scripts/vm-capture/lib.sh` (`ensure_base`,
+  `cleanup`), where Ctrl-C did nothing for a 20-40 minute VM install.
+- **A unix socket path is limited to 108 bytes** (`sun_path`), and a worktree's
+  `.claude/worktrees/<issue>-<slug>/build/...` can pass it. Run the program from the socket's directory and give a
+  relative path. Example: cwchen-twn/catopia-disk#19, `start_qemu` in `scripts/vm-capture/lib.sh`, where qemu
+  couldn't create its serial socket.
