@@ -23,9 +23,12 @@ together. In cwchen-twn/rigel-ledger#171, which split CLAUDE.md into seven `.cla
 five renamed headings. `-e` keeps a line that starts with `-` (a list item) from being read as a flag:
 
 ```bash
+set -euo pipefail
+mkdir -p build
 git show origin/main:CLAUDE.md >build/old.md
 cat .claude/rules/*.md >build/new.md
+[ -s build/old.md ] && [ -s build/new.md ] || { echo "empty input" >&2; exit 1; }
 while IFS= read -r line; do
-  [ -n "$line" ] && ! grep -qxFs -e "$line" build/new.md && printf '%s\n' "$line"
+  if [ -n "$line" ] && ! grep -qxF -e "$line" build/new.md; then printf '%s\n' "$line"; fi
 done <build/old.md
 ```
