@@ -44,6 +44,16 @@ test: $(addsuffix /test,$(STACKS))
 audit: lint test $(addsuffix /audit,$(STACKS))
 	gitleaks git --no-banner --redact .
 
+##audit/push: The pre-push gate - refuse a dirty or untracked tree, then run audit
+.PHONY: audit/push
+audit/push:
+	@s=$$(git status --porcelain --untracked-files=all) || { echo 'audit/push: git status failed' >&2; exit 1; }; \
+	if [ -n "$$s" ]; then \
+		echo 'audit/push: refusing: uncommitted or untracked files, and audit checks the tree, not the pushed commits:' >&2; \
+		echo "$$s" >&2; exit 1; \
+	fi
+	@$(MAKE) audit
+
 ##build: Build artifacts
 .PHONY: build
 build: $(addsuffix /build,$(STACKS))

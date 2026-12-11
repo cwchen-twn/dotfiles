@@ -121,7 +121,7 @@ in, rather than using `include`, so the file stays self-contained and readable. 
           always_run: true
         - id: make-audit
           name: make audit
-          entry: make audit
+          entry: make audit/push
           language: system
           stages: [pre-push]
           pass_filenames: false

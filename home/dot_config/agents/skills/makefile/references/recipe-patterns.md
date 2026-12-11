@@ -38,3 +38,9 @@ Moved from the "Style" section of SKILL.md.
 - **A throwaway Postgres for tests** (a container a script or target starts) is ready when `psql -c 'select 1'`
   succeeds 3 times in a row, not when `pg_isready` answers: the image's entrypoint runs an init server, then restarts
   the real one, and `pg_isready` can answer the init run, so tests fail intermittently.
+- **Tests that write to a database run in `audit` only on an explicit opt-in** (`make audit test_db=1`), never because
+  the app's own config file (`hisag.toml`) is present: that file names whatever database the developer uses, and a
+  push would create and drop schemas there. Without the opt-in the target prints a loud
+  `SKIPPED: database tests (run them with test_db=1, or in CI / make test/docker)` line that names where they do
+  run. The opt-in points at a throwaway database (see above), and a setup script checks its config names that
+  database (checks skill, `references/fail-loud.md`). Example: hispydevelopteam/PoliciaAPI!316 (`test/py/maybe`).
