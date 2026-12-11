@@ -1,6 +1,6 @@
 ---
 name: checks
-description: Rules for writing anything that checks, tests or measures something. Real fixtures and parsers, checks and setup scripts that fail loud, hints tied to the check they advise, derived text checked against its source, probing a claim before it lands, benchmarks that measure the query. Use when writing or changing a test, a fixture, a parser, a validator, a linter, a guard, a hook check, a setup script that seeds a test database or writes its config, a benchmark or a reviewer prompt, and when a brief or a lesson makes a claim about how a tool behaves.
+description: Rules for writing anything that checks, tests or measures something. Real fixtures and parsers, checks and setup scripts that fail loud, hints tied to the check they advise, derived text checked against its source, probing a claim before it lands, benchmarks that measure the query. Use when writing or changing a test, a fixture, a parser, a validator, a linter, a guard, a hook check, a setup script that seeds a test database or writes its config, a benchmark or a reviewer prompt, a script that rewrites a doc, a fix to a proposal or spec, and when a brief or a lesson makes a claim about how a tool behaves.
 ---
 
 # Checks: tests, fixtures, parsers, guards, benchmarks
@@ -11,7 +11,7 @@ the ones that match the work before writing the check:
 | Writing | Read |
 |---|---|
 | a parser, a classifier, a renderer, or the fixtures they are tested against | [real-fixtures.md](references/real-fixtures.md) |
-| a checker of hand-written text, a reference into an editable file, a check over a command's output, a commit-scanning gate hook, a setup script (throwaway database, seed rows, config) | [fail-loud.md](references/fail-loud.md) |
+| a script that rewrites a doc, a checker of hand-written text, a reference into an editable file, a check over a command's output, a commit-scanning gate hook, a setup script (throwaway database, seed rows, config) | [fail-loud.md](references/fail-loud.md) |
 | a check that walks a hand-kept list, or must skip what a generator wrote | [expected-set.md](references/expected-set.md) |
 | a value shown to a person and also used as a lookup key | [raw-and-display.md](references/raw-and-display.md) |
 | a message that advises a command another component checks | [tied-both-ways.md](references/tied-both-ways.md) |
