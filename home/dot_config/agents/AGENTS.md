@@ -177,6 +177,9 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   the bypass forms (flag first, glued groups in both orders, `--flag=value`) against the allow and ask lists
   (`fnmatch`). No prescribed form hits an ask rule, and every bypass form does. Example:
   `home/dot_claude/settings.json.tmpl`'s `glab mr merge` ask rules.
+  An allow rule for a make target (`Bash(make release/snapshot*)`) allows whatever its command line makes make run:
+  more goals, `SHELL=`, `x!=cmd`, `-f`. Before allowing one, follow the makefile skill's
+  `references/allowed-targets.md` (a parse-time guard, values from the environment, ask rules for what runs first).
 - **Markdown tables.** A `|` inside a cell, code span included, splits the cell (MD056). Escape it as `\|`
   (markdownlint accepts it; GFM renders `|`) or reword. Example: cwchen-twn/dotfiles#216, where a README table row
   held the usage string `<owner/repo | repo>`.

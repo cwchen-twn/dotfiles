@@ -85,6 +85,10 @@ in, rather than using `include`, so the file stays self-contained and readable. 
 
 - **Destructive targets** (dropping data, deploying, force-pushing anything) require `confirm=yes` and print what they
   will do first.
+- **A target a permission rule allows** (`Bash(make release/snapshot*)` in `.claude/settings.json`, so it runs
+  unasked): its command line can add goals, variables and flags that run any command. It gets a parse-time guard, a
+  recipe that reads values from the environment, and ask rules for what runs before the guard:
+  [references/allowed-targets.md](references/allowed-targets.md).
 - **Portability:** recipes must work with GNU Make **3.81**, which is what macOS ships.
   - No `.ONESHELL`, `::=`, `!=`, `$(file …)` or other 4.x-only features.
   - Each recipe line is its own `sh` shell, so chain with `&&` or `\`.
