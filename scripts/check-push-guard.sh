@@ -120,11 +120,31 @@ t bash-c ask "bash -c 'git push origin v1.0.0'"
 t cmd-subst ask 'git push origin $(echo x)'
 t backtick ask 'git push origin `echo x`'
 t other-remote ask "git push upstream 234-push-guard"
+t backtick-push ask 'echo `git push origin main`'
+t head-lower ask "git push origin head"
+t main-upper ask "git push origin Main"
+t default-upper ask "git push origin Develop"
+t empty-segment none "git status && echo pushed"
 
 # A configured push refspec may send the branch elsewhere: ask.
 g config remote.origin.push 'refs/heads/*:refs/heads/develop'
 t push-refspec ask "git push -u origin 234-push-guard"
 g config --unset remote.origin.push
+g config push.followTags true
+t follow-tags-config ask "git push -u origin 234-push-guard"
+g config --unset push.followTags
+
+# No profile and no origin/HEAD: the default branch is unknown, so even an issue branch asks.
+mkdir -p "$fx/bare"
+git -C "$fx/bare" -c core.hooksPath=/dev/null init -q -b develop
+rc=0
+out=$(jq -n --arg d "$fx/bare" '{cwd: $d, tool_input: {command: "git push -u origin 234-push-guard"}}' | "$hook" 2>&1) || rc=$?
+if [ "$rc" = 0 ] && [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$out" 2>/dev/null)" = ask ]; then
+    echo "ok   no-default-known"
+else
+    echo "FAIL no-default-known: expected ask: $rc $out" >&2
+    fail=1
+fi
 
 # Failing git (not a repo) must ask, never pass silently.
 rc=0
