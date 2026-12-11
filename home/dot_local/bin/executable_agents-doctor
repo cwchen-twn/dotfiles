@@ -5,10 +5,15 @@
 #
 # Without arguments it checks every git checkout under the roots in AGENTS_DOCTOR_ROOT (colon-separated, default
 # ~/Documents/Gitea:~/Documents/Gitlab), down to 6 levels (GitLab groups nest); a `.claude/worktrees/*` checkout is a
-# worktree, not a repo, and is skipped. Checks per repo, one line each:
+# worktree, not a repo, and is skipped. A default root that does not exist is skipped (SKIP); one named in
+# AGENTS_DOCTOR_ROOT is an ERROR. Checks per repo, one line each:
 #   profile   a `## Git profile` heading in CLAUDE.md or AGENTS.md
-#   makefile  a Makefile with the contract targets help, init, tidy, lint, test, audit. The targets come from make
-#             itself (`make -pRrq :` prints its rule database, `include`d files and stack snippets included).
+#   makefile  a Makefile with the contract targets help, init, tidy, lint, test, audit. It is parsed, never run (make
+#             would execute `$(shell)`, remake includes and read `.env`): a target is the name left of a rule colon
+#             (`x: y`, `x:: y`; not `x := y`, `x ?= y`, a prerequisite or a `.PHONY` name). The Makefile's `include`,
+#             `-include` and `sinclude` files (paths relative to the repo) are read too. A missing file of an `include`
+#             is an ERROR. A path holding `$`, `*`, `?` or `[` cannot be resolved without make: ERROR for `include`,
+#             ignored for `-include` and `sinclude` (optional files such as `.env`, which may be absent anyway).
 #   renovate  a renovate.json
 #   claude-md CLAUDE.md of at most 12 KB (12288 bytes)
 #   skills    no repo skill that duplicates a shared one (git-flow, makefile, handoff; the dirs are read from
@@ -31,7 +36,7 @@ MAX_CLAUDE=12288
 drift=0 errors=0 repos=0
 
 usage() {
-    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+    awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0"
     exit "${1:-0}"
 }
 ok() { printf 'ok    %s %s\n' "$repo" "$1"; }
@@ -70,8 +75,54 @@ check_profile() {
     if [ $found = 1 ]; then ok profile; elif [ $seen = 1 ]; then bad profile "no '## Git profile' in CLAUDE.md or AGENTS.md"; else bad profile "no CLAUDE.md or AGENTS.md"; fi
 }
 
+# mk_scan <file relative to the repo> <depth>: appends the targets of the file and of its includes to $mk_targets,
+# and sets $mk_err when a file cannot be read or an include cannot be resolved
+mk_scan() {
+    local file=$1 depth=$2 kind inc
+    [ "$depth" -le 8 ] || {
+        mk_err="includes nest deeper than 8 levels at $file"
+        return
+    }
+    readable "$dir/$file" || {
+        mk_err="cannot read $file"
+        return
+    }
+    mk_targets+=$'\n'$(awk '
+        /^[^#\t=: ][^=:]*::?/ {
+            match($0, /^[^#\t=: ][^=:]*::?/)
+            if (substr($0, RLENGTH + 1, 1) == "=") next
+            head = substr($0, 1, RLENGTH)
+            sub(/::?$/, "", head)
+            n = split(head, w, /[ \t]+/)
+            for (i = 1; i <= n; i++) if (w[i] != "") print w[i]
+        }' "$dir/$file")
+    while IFS=$'\t' read -r kind inc; do
+        [ -n "$kind" ] || continue
+        if [[ $inc == *[\$*?\[]* ]]; then
+            [ "$kind" = include ] && mk_err="cannot resolve include $inc in $file"
+            continue
+        fi
+        if [ ! -e "$dir/$inc" ]; then
+            [ "$kind" = include ] && mk_err="include $inc in $file: no such file"
+            continue
+        fi
+        mk_scan "$inc" $((depth + 1))
+    done < <(awk '
+        /^[ ]*(-include|sinclude|include)[ \t]/ {
+            line = $0
+            sub(/#.*/, "", line)
+            n = split(line, w, /[ \t]+/)
+            kind = ""
+            for (i = 1; i <= n; i++) {
+                if (w[i] == "") continue
+                if (kind == "") { kind = (w[i] == "include") ? "include" : "optional"; continue }
+                print kind "\t" w[i]
+            }
+        }' "$dir/$file")
+}
+
 check_makefile() {
-    local mf="" f out rc=0 errout t missing=()
+    local mf="" f t missing=()
     for f in GNUmakefile makefile Makefile; do
         if [ -e "$dir/$f" ]; then
             mf=$f
@@ -82,26 +133,14 @@ check_makefile() {
         bad makefile "no Makefile"
         return
     fi
-    readable "$dir/$mf" || {
-        err makefile "cannot read $mf"
-        return
-    }
-    command -v make >/dev/null || {
-        err makefile "make is not installed"
-        return
-    }
-    # The one expected failure is "no rule to make target ':'": the database was printed before it.
-    errout=$(mktemp)
-    out=$(cd "$dir" && env -u MAKEFLAGS -u MAKELEVEL -u MFLAGS timeout 60 make -pRrq : 2>"$errout") || rc=$?
-    if [ "$rc" = 124 ] || ! grep -qE "^make(\[[0-9]+\])?: \*\*\* No rule to make target ':'\.  Stop\.$" "$errout" \
-        || [ "$(grep -cv "No rule to make target ':'" "$errout" || true)" != 0 ]; then
-        err makefile "make cannot read $mf: $(head -n 1 "$errout")"
-        rm -f "$errout"
+    mk_targets="" mk_err=""
+    mk_scan "$mf" 0
+    if [ -n "$mk_err" ]; then
+        err makefile "$mk_err"
         return
     fi
-    rm -f "$errout"
     for t in "${CONTRACT[@]}"; do
-        grep -q "^$t:" <<<"$out" || missing+=("$t")
+        grep -qxF "$t" <<<"$mk_targets" || missing+=("$t")
     done
     if [ ${#missing[@]} -eq 0 ]; then ok makefile; else bad makefile "missing target(s): ${missing[*]}"; fi
 }
@@ -122,6 +161,21 @@ check_claude_md() {
     }
     size=${size// /}
     if [ "$size" -gt "$MAX_CLAUDE" ]; then bad claude-md "$size bytes, over $MAX_CLAUDE (12 KB)"; else ok claude-md; fi
+}
+
+# skill_description <SKILL.md>: the frontmatter's description, folded and literal block scalars (>-, |, >) joined
+skill_description() {
+    awk 'NR == 1 { if ($0 != "---") exit; next }
+         $0 == "---" { exit }
+         grab && /^[ \t]/ { gsub(/^[ \t]+/, ""); out = out " " $0; next }
+         { grab = 0 }
+         /^description:/ {
+             v = $0
+             sub(/^description:[ \t]*/, "", v)
+             if (v !~ /^[>|][+-]?[0-9]*[ \t]*$/) out = v
+             grab = 1
+         }
+         END { print out }' "$1"
 }
 
 # skill_dup <skill dir name> <description> <shared skill>: prints why, returns 0 when it duplicates
@@ -169,7 +223,7 @@ check_skills() {
                 err skills "cannot read $name/SKILL.md"
                 return
             }
-            desc=$(sed -n 's/^description: *//p' "$d/SKILL.md" | head -n 1)
+            desc=$(skill_description "$d/SKILL.md")
         fi
         for s in "${SHARED[@]}"; do
             if why=$(skill_dup "$name" "$desc" "$s"); then
@@ -229,13 +283,24 @@ else
     for r in "${rootlist[@]}"; do
         if [ ! -d "$r" ]; then
             repo=$r
-            err root "root $r is not a directory"
+            if [ -n "${AGENTS_DOCTOR_ROOT:-}" ]; then
+                err root "root $r is not a directory"
+            else
+                skip root "default root $r does not exist"
+            fi
             continue
+        fi
+        # A dir find can't read may hide a checkout: report it rather than skip it silently.
+        findout=$(mktemp) finderr=$(mktemp)
+        if ! find "$r" -maxdepth 6 -name .git -not -path '*/node_modules/*' >"$findout" 2>"$finderr"; then
+            repo=$r
+            err root "find could not read all of $r: $(head -n 1 "$finderr")"
         fi
         while IFS= read -r g; do
             case ${g#"$r"} in */.claude/worktrees/*) continue ;; esac # relative to the root: the root may itself be in a worktree
             targets+=("$(dirname "$g")")
-        done < <(find "$r" -maxdepth 6 -name .git -not -path '*/node_modules/*' | sort)
+        done < <(sort "$findout")
+        rm -f "$findout" "$finderr"
     done
 fi
 

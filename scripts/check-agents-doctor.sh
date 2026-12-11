@@ -6,6 +6,7 @@
 # shape (a Makefile without the contract targets, an oversized CLAUDE.md with no profile, a `git-skill`) is rebuilt with
 # example names, since this repo is public. Every case asserts the exit status and a fragment of the output.
 #   scripts/check-agents-doctor.sh [path to agents-doctor]
+# shellcheck disable=SC2016 # the Makefile fixtures hold literal $(...)
 set -euo pipefail
 
 # A git hook exports GIT_DIR and friends, which would send the fixtures' git calls to the real repository.
@@ -50,8 +51,28 @@ printf 'help:\n\t@echo hi\nlint:\n\t@true\ntest:\n\t@true\n' >"$(r half-makefile
 mk included-makefile # the targets come from an included file
 printf 'include base.mk\n' >"$(r included-makefile)/Makefile"
 cp "$src/Makefile" "$(r included-makefile)/base.mk"
-mk broken-makefile
-printf 'help:\n\t@true\nthis is not make\n' >"$(r broken-makefile)/Makefile"
+mk broken-makefile # an include that is not there
+printf 'help:\n\t@true\ninclude missing.mk\n' >"$(r broken-makefile)/Makefile"
+mk var-include # an include make would resolve, a -include of an optional file, a sinclude
+printf 'include $(SNIPPET)\n' >"$(r var-include)/Makefile"
+mk var-optional
+{
+    cat "$src/Makefile"
+    printf -- '-include $(OPTIONAL) nothing.mk\nsinclude other.mk\n'
+} >"$(r var-optional)/Makefile"
+mk phony-only # names only in .PHONY and prerequisites are not targets
+printf '.PHONY: help init tidy lint test audit\nall: help init tidy lint test audit\nx := y\nx ::= y\nx ?= y\n' >"$(r phony-only)/Makefile"
+mk double-colon
+printf 'help init::\n\t@true\ntidy lint test audit :: x\n\t@true\n' >"$(r double-colon)/Makefile"
+mk no-exec # make would run these; the script must not
+{
+    cat "$src/Makefile"
+    printf 'VERSION := $(shell false)\nMARK := $(shell touch %s/marker)\n' "$fx"
+} >"$(r no-exec)/Makefile"
+mk folded-skill
+mkdir -p "$(r folded-skill)/.claude/skills"/{folded,outside}
+printf -- '---\nname: folded\ndescription: >-\n  Team\n  Git workflow for issues.\n---\n' >"$(r folded-skill)/.claude/skills/folded/SKILL.md"
+printf -- '---\nname: outside\ndescription: A migration helper.\n---\nBody\ndescription: the git workflow\n' >"$(r folded-skill)/.claude/skills/outside/SKILL.md"
 mk big-claude
 awk 'BEGIN { for (i = 0; i < 400; i++) print "Padding line " i " to push CLAUDE.md past the 12 KB budget of the standard." }' >>"$(r big-claude)/CLAUDE.md"
 mk no-claude
@@ -122,8 +143,19 @@ t no-renovate 1 "DRIFT no-renovate renovate: no renovate.json" "$(r no-renovate)
 t no-makefile 1 "DRIFT no-makefile makefile: no Makefile" "$(r no-makefile)"
 t half-makefile 1 "DRIFT half-makefile makefile: missing target(s): init tidy audit" "$(r half-makefile)"
 t included-makefile 0 "ok    included-makefile makefile" "$(r included-makefile)"
-t broken-makefile 2 "ERROR broken-makefile makefile: make cannot read Makefile" "$(r broken-makefile)"
+t broken-makefile 2 "ERROR broken-makefile makefile: include missing.mk in Makefile: no such file" "$(r broken-makefile)"
 n broken-makefile "ok    broken-makefile makefile"
+t var-include 2 "ERROR var-include makefile: cannot resolve include \$(SNIPPET)" "$(r var-include)"
+t var-optional 0 "ok    var-optional makefile" "$(r var-optional)"
+t phony-only 1 "DRIFT phony-only makefile: missing target(s): help init tidy lint test audit" "$(r phony-only)"
+t double-colon 0 "ok    double-colon makefile" "$(r double-colon)"
+t no-exec 0 "ok    no-exec makefile" "$(r no-exec)"
+[ ! -e "$fx/marker" ] || {
+    echo "FAIL no-exec: the Makefile's \$(shell) ran" >&2
+    fail=1
+}
+t folded-skill 1 "DRIFT folded-skill skills: repo skill folded duplicates git-flow" "$(r folded-skill)"
+n folded-skill "skill outside"
 t big-claude 1 "DRIFT big-claude claude-md:" "$(r big-claude)"
 t no-claude 1 "SKIP  no-claude claude-md: no CLAUDE.md" "$(r no-claude)"
 t dup-skill 1 "DRIFT dup-skill skills: repo skill git-skill duplicates git-flow" "$(r dup-skill)"
@@ -147,7 +179,21 @@ n no-shared-skills "ok    clean skills"
 t default-roots 2 "DRIFT nested profile" AGENTS_DOCTOR_ROOT="$fx/repos:$fx/group"
 n default-roots "1-x"
 t empty-root 2 "no git checkout found" AGENTS_DOCTOR_ROOT="$fx/empty"
+mkdir -p "$fx/home/Documents/Gitea/only"
+git -C "$fx/home/Documents/Gitea/only" init -q
+t default-root-skip 1 "SKIP  $fx/home/Documents/Gitlab root: default root" HOME="$fx/home" AGENTS_DOCTOR_ROOT=
+n default-root-skip "ERROR"
 t bad-root 2 "ERROR $fx/nope root: root $fx/nope is not a directory" AGENTS_DOCTOR_ROOT="$fx/nope"
+mkdir -p "$fx/locked/a/locked" "$fx/locked/b"
+git -C "$fx/locked/b" init -q
+if [ "$(id -u)" = 0 ]; then
+    echo "skip unreadable-subdir: root reads a mode-000 dir (CI container)"
+else
+    chmod 000 "$fx/locked/a/locked"
+    t unreadable-subdir 2 "ERROR $fx/locked root: find could not read all of $fx/locked" AGENTS_DOCTOR_ROOT="$fx/locked"
+    n unreadable-subdir "0 error"
+    chmod 755 "$fx/locked/a/locked"
+fi
 t help 0 "agents-doctor [<repo-checkout>...]" --help
 
 exit "$fail"
