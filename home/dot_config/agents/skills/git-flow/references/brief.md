@@ -28,3 +28,8 @@ Moved from §1 of SKILL.md (step 1, "Issue").
 - a step that relies on a tool being present in a CI workflow names the file and line that installs it
      (`install_args:` of the mise action, a setup step), read in the workflow, not assumed from `mise.toml`: an
      `install_args: python node` installs only those two (cwchen-twn/career#34).
+
+**A slice of more than about 10 tasks goes to the implementer in rounds by task group from the start,** named in the
+brief's Steps (pure packages, then a command, then its e2e). One round per session turn, with `/code-review` on each
+round's commit range (`review-range.md`) before the next. In cwchen-twn/catopia-disk#15 round 1 got all 30 tasks and
+ran out of context halfway, and the fresh brief per round that followed worked well. Example: cwchen-twn/dotfiles#271.

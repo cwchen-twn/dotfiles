@@ -44,6 +44,8 @@ File it with the git-flow §1 issue template, and put it on the owner's board. I
   decided while proposing;
 - context pointers: `docs/product/`, `openspec/specs/`, the archived change, related issues and PRs;
 - constraints the user set;
+- for a plan of more than about 10 tasks, the rounds by task group, each reviewed before the next (git-flow
+  `references/brief.md`);
 - **the gate to stop at**, stated explicitly (a proposal for the user to review; "Ready to push" with its `Merge:`
   line; the next proposal).
 - for a proposal stage, the review before that gate: once the proposal validates (`openspec validate --strict`),

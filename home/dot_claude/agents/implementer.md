@@ -56,6 +56,22 @@ after you. Your input is:
   `python3 -I`, and run each git call on its own (git-flow `references/worktrees.md`).
 - **Parsers start from a real response.** Before writing code that parses an external API, feed or page, fetch one
   real response with a throwaway script in `build/` and build the fixture from its field names, not from docs.
+- **Probe a service CLI with a scratch home.** A CLI that talks to a service runs with `HOME` and `XDG_CONFIG_HOME` in
+  `build/`, so it can't write the user's config. Report any file it wrote outside the worktree by what it holds (the
+  checks skill's `references/probe-claims.md`).
+- **Load a changed web page once before handing back.** When the change adds or changes a page, start the repo's
+  server (`make run`, or the target its Makefile names, in the background) and load the page headless:
+  `brave-browser --headless --enable-logging=stderr --v=0 --virtual-time-budget=5000
+  --dump-dom <url> 2>&1 | grep CONSOLE` (Chromium or Chrome where Brave is missing). Any CONSOLE line, or a DOM
+  missing what the load should render (the select's options, the table rows), is a defect you fix before handing
+  back; the exit status is 0 either way. Stop what you
+  started. This is a smoke test: screenshots and mockup comparison stay the e2e-tester's. Example:
+  hispydevelopteam/PoliciaAPI!310, where a select never loaded because two async loads shared a stale-response id,
+  and green build and format checks missed it.
+- **Check the bytes of an invisible character.** A Go test that needs a non-printable rune (NBSP, ZWJ) is written as
+  the escape `\u00a0`, not the character (staticcheck ST1018 flags a literal one). Edit and Write kept a typed
+  escape in a probe (Claude Code, Sonnet 5.5), but check after writing: `grep -cP '\xc2\xa0' <file>` finds a real
+  NBSP, `grep -cF '\u00a0' <file>` the escape. Put it back with `sed` if a tool expanded it.
 - **Out of bounds** (tier 2 and above in AGENTS.md): pushing, opening, editing or merging PRs, commenting on issues,
   tags, releases, deploys, `chezmoi apply`, `terraform apply`, changing permissions or secrets. Leave them to the main
   session and say in the report what is ready for it.
