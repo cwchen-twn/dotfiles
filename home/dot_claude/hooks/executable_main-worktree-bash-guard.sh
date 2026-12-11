@@ -2,7 +2,7 @@
 # PreToolUse hook for Bash: in a repo that follows git-flow (its CLAUDE.md or AGENTS.md has a `## Git profile`),
 # files change only in the issue's own worktree, never in the main checkout. The Edit/Write guard
 # (main-worktree-guard.sh) denies file edits there; this one asks when a Bash command that is known to write runs in
-# the main checkout: a package manager (pnpm, npm, npx, corepack, uv, pip, pip3), `make tidy`, `git add`,
+# the main checkout: a package manager (pnpm, npm, npx, yarn, bun, bunx, corepack, uv, pip, pip3), `make tidy`/`updatedep`, `git add`,
 # `git commit`, `sed` with an in-place flag, or a `>`/`>>` redirect into a file of the main checkout.
 # It asks, never denies: the list of writers is never complete, and the hook sees the command string and the shell's
 # cwd, not the files the command touches. The cwd can reset to the start folder between calls, so a leading
@@ -40,28 +40,97 @@ cwd=$(jq -r '.cwd // empty' <<<"$input")
 [[ -n $cmd ]] || exit 0
 # Cheap early exit for a command with no writer's name or redirect in it (before the parse and git run).
 case $cmd in
-    *'>'* | *npm* | *npx* | *corepack* | *uv* | *pip* | *make* | *commit* | *add* | *sed*) ;;
+    *'>'* | *npm* | *npx* | *bun* | *yarn* | *corepack* | *uv* | *pip* | *make* | *commit* | *add* | *sed*) ;;
     *) exit 0 ;;
 esac
 
-# Heredoc bodies are data: drop the lines after `<<EOF`, `<<'EOF'` or `<<-EOF` up to the delimiter.
+# heredoc_delim <line>: set hd_delim (quotes removed) and hd_dash from the first `<<WORD` of the line that is outside
+# quotes and comments, and is not a here-string (`<<<`) or an arithmetic shift (`$((1<<n))`); hd_delim is empty when
+# there is none. The word ends at whitespace or one of ; & | < > ( ).
+hd_delim=''
+hd_dash=0
+heredoc_delim() {
+    local s=$1 i=0 len=${#1} c q='' j word='' prev=' '
+    hd_delim=''
+    hd_dash=0
+    [[ $s == *'<<'* ]] || return 0
+    while ((i < len)); do
+        c=${s:i:1}
+        if [[ $q == s ]]; then
+            if [[ $c == "'" ]]; then q=''; fi
+        elif [[ $q == d ]]; then
+            if [[ $c == '"' ]]; then
+                q=''
+            elif [[ $c == \\ ]]; then
+                i=$((i + 1))
+            fi
+        else
+            case $c in
+                "'") q=s ;;
+                '"') q=d ;;
+                \\) i=$((i + 1)) ;;
+                '#')
+                    if [[ $prev == ' ' || $prev == $'\t' ]]; then return 0; fi
+                    ;;
+                '<')
+                    if [[ ${s:i:3} == '<<<' ]]; then
+                        i=$((i + 2))
+                    elif [[ ${s:i:2} == '<<' ]]; then
+                        if [[ ${s:0:i} == *'(('* && ${s:i} == *'))'* ]]; then
+                            i=$((i + 1))
+                        else
+                            j=$((i + 2))
+                            if [[ ${s:j:1} == '-' ]]; then
+                                hd_dash=1
+                                j=$((j + 1))
+                            fi
+                            while [[ ${s:j:1} == ' ' || ${s:j:1} == $'\t' ]]; do j=$((j + 1)); done
+                            while ((j < len)); do
+                                c=${s:j:1}
+                                case $c in
+                                    [[:space:]] | ';' | '&' | '|' | '<' | '>' | '(' | ')') break ;;
+                                    "'" | '"' | \\) ;;
+                                    *) word+=$c ;;
+                                esac
+                                j=$((j + 1))
+                            done
+                            hd_delim=$word
+                            return 0
+                        fi
+                    fi
+                    ;;
+            esac
+        fi
+        prev=$c
+        i=$((i + 1))
+    done
+}
+
+# Heredoc bodies are data: drop the lines after a `<<EOF`, `<<'EOF'` or `<<-EOF` up to the delimiter. A heredoc that
+# never closes (the `<<` was not one) keeps its lines, so they are parsed.
 strip_heredocs() { # strip_heredocs <command>: print it without heredoc bodies
-    local line l delim='' dash=0 out='' re='<<(-?)[[:space:]]*["'"'"']?([A-Za-z_][A-Za-z0-9_]*)'
+    local line l delim='' dash=0 out='' held=''
     while IFS= read -r line || [[ -n $line ]]; do
         if [[ -n $delim ]]; then
             l=$line
             if ((dash)); then l=${l#"${l%%[!$'\t']*}"}; fi
-            if [[ $l == "$delim" ]]; then delim=''; fi
+            if [[ $l == "$delim" ]]; then
+                delim=''
+                held=''
+            else
+                held+=$line$'\n'
+            fi
             continue
         fi
         out+=$line$'\n'
-        if [[ $line =~ $re && $line != *'<<<'* ]]; then
-            delim=${BASH_REMATCH[2]}
-            dash=0
-            if [[ -n ${BASH_REMATCH[1]} ]]; then dash=1; fi
+        heredoc_delim "$line"
+        if [[ -n $hd_delim ]]; then
+            delim=$hd_delim
+            dash=$hd_dash
+            held=''
         fi
     done <<<"$1"
-    printf '%s' "$out"
+    printf '%s' "$out$held"
 }
 
 # resolve_dir <base> <arg>: print the directory a `cd <arg>` or `git -C <arg>` reaches from <base>, or return 1 when
@@ -107,7 +176,7 @@ flush_word() {
 }
 
 process_segment() {
-    local n=${#words[@]} s=0 j a base sub d gdir=$cwd arg
+    local n=${#words[@]} s=0 j a base sub d gdir=$cwd arg sed_i=0 need_script=1 rel=0 nabs=0 abs_files=() x
     ((n > 0)) || return 0
     # Leading VAR=value words and wrappers that only run what follows.
     while ((s < n)); do
@@ -141,9 +210,10 @@ process_segment() {
             while ((j < n)) && [[ ${words[j]} == -[LPe@] ]]; do j=$((j + 1)); done
             if ((j < n)) && [[ ${words[j]} == -- ]]; then j=$((j + 1)); fi
             if ((j >= n)); then arg='~'; else arg=${words[j]}; fi
-            if d=$(resolve_dir "$cwd" "$arg"); then cwd=$d; fi
+            # `cd -` and any other option: the directory is unknown, so the cwd stays.
+            if [[ $arg != -* ]] && d=$(resolve_dir "$cwd" "$arg"); then cwd=$d; fi
             ;;
-        pnpm | npm | npx | corepack | uv | pip | pip3)
+        pnpm | npm | npx | yarn | bun | bunx | corepack | uv | pip | pip3)
             add_finding "$cwd" "$base"
             ;;
         make | gmake)
@@ -152,8 +222,11 @@ process_segment() {
                 if [[ $a == -C ]] && ((j + 1 < n)); then
                     if d=$(resolve_dir "$gdir" "${words[j + 1]}"); then gdir=$d; fi
                     j=$((j + 1))
-                elif [[ $a == tidy ]]; then
-                    add_finding "$gdir" "make tidy"
+                else
+                    case $a in
+                        tidy | */tidy) add_finding "$gdir" "make tidy" ;;
+                        updatedep | */updatedep) add_finding "$gdir" "make updatedep" ;;
+                    esac
                 fi
                 j=$((j + 1))
             done
@@ -179,14 +252,36 @@ process_segment() {
             fi
             ;;
         sed)
+            # The script is the first operand unless -e or -f gave it; the other operands are files. A file given by
+            # an absolute path is judged by its own directory, a relative one (or none) by the cwd.
             while ((j < n)); do
                 a=${words[j]}
                 case $a in
-                    --in-place | --in-place=*) add_finding "$cwd" "sed --in-place" ;;
-                    -i* | -[A-Za-z]*i*) add_finding "$cwd" "sed -i" ;;
+                    --in-place | --in-place=*) sed_i=1 ;;
+                    -e | -f)
+                        need_script=0
+                        j=$((j + 1))
+                        ;;
+                    --expression=* | --file=*) need_script=0 ;;
+                    -i* | -[A-Za-z]*i*) sed_i=1 ;;
+                    -*) ;;
+                    *)
+                        if ((need_script)); then
+                            need_script=0
+                        elif [[ $a == /* || $a == '~/'* ]]; then
+                            abs_files[nabs]=$a
+                            nabs=$((nabs + 1))
+                        else
+                            rel=1
+                        fi
+                        ;;
                 esac
                 j=$((j + 1))
             done
+            if ((sed_i)); then
+                for ((x = 0; x < nabs; x++)); do add_finding "$cwd" "sed -i" "${abs_files[x]}"; done
+                if ((rel || nabs == 0)); then add_finding "$cwd" "sed -i"; fi
+            fi
             ;;
     esac
 }
@@ -200,7 +295,9 @@ end_segment() {
 
 # Split into segments and words, quotes removed. Text inside quotes is data: no separator, redirect or comment there.
 parse() {
-    local c c2 q='' i=0 len=${#1} tok
+    local c c2 q='' i=0 len=${#1} tok sd=0 sq_cwd=() sq_q=() sq_kind=()
+    # A stack of the contexts a `(`, `$(` or backtick opens: the cwd (a `cd` inside does not leak out) and the quote state
+    # to return to (a `$(` inside double quotes).
     while ((i < len)); do
         c=${1:i:1}
         i=$((i + 1))
@@ -213,6 +310,27 @@ parse() {
                 \\)
                     w+=${1:i:1}
                     i=$((i + 1))
+                    ;;
+                '$')
+                    if [[ ${1:i:1} == '(' ]]; then
+                        i=$((i + 1))
+                        end_segment
+                        sq_cwd[sd]=$cwd
+                        sq_q[sd]=d
+                        sq_kind[sd]=p
+                        sd=$((sd + 1))
+                        q=''
+                    else
+                        w+=$c
+                    fi
+                    ;;
+                '`')
+                    end_segment
+                    sq_cwd[sd]=$cwd
+                    sq_q[sd]=d
+                    sq_kind[sd]=b
+                    sd=$((sd + 1))
+                    q=''
                     ;;
                 *) w+=$c ;;
             esac
@@ -236,7 +354,28 @@ parse() {
                 fi
                 ;;
             ' ' | $'\t') flush_word ;;
-            $'\n' | ';' | '|' | '(' | ')' | '`') end_segment ;;
+            $'\n' | ';' | '|') end_segment ;;
+            '(')
+                end_segment
+                sq_cwd[sd]=$cwd
+                sq_q[sd]=''
+                sq_kind[sd]=p
+                sd=$((sd + 1))
+                ;;
+            ')' | '`')
+                end_segment
+                if ((sd > 0)) && [[ ${sq_kind[sd - 1]} == "$([[ $c == ')' ]] && echo p || echo b)" ]]; then
+                    sd=$((sd - 1))
+                    cwd=${sq_cwd[sd]}
+                    q=${sq_q[sd]}
+                    if [[ $q == d ]]; then inword=1; fi
+                elif [[ $c == '`' ]]; then
+                    sq_cwd[sd]=$cwd
+                    sq_q[sd]=''
+                    sq_kind[sd]=b
+                    sd=$((sd + 1))
+                fi
+                ;;
             '&')
                 if [[ ${1:i:1} == '>' ]]; then
                     flush_word
@@ -264,7 +403,11 @@ parse() {
                         tok+=${1:i:1}
                         i=$((i + 1))
                     done
-                    if [[ -n $tok && ! $tok =~ ^([0-9]+|-)$ ]]; then add_finding "$cwd" "a redirect" "$tok"; fi
+                    if [[ -z $tok ]]; then
+                        redirect_pending=1
+                    elif [[ ! $tok =~ ^([0-9]+|-)$ ]]; then
+                        add_finding "$cwd" "a redirect" "$tok"
+                    fi
                 elif [[ ${1:i:1} != '(' ]]; then
                     redirect_pending=1
                 fi
@@ -298,21 +441,22 @@ parse "$body"
 for ((k = 0; k < ${#f_kind[@]}; k++)); do
     dir=${f_dir[k]}
     kind=${f_kind[k]}
-    if [[ $kind == "a redirect" ]]; then
-        t=${f_target[k]}
+    t=${f_target[k]}
+    if [[ -n $t ]]; then
         case $t in
-            '' | /dev/* | *'$'* | *'`'*) continue ;;
+            /dev/* | *'$'* | *'`'*) continue ;;
             '~') t=${HOME:-} ;;
             '~/'*) t=${HOME:-}/${t:2} ;;
         esac
         [[ $t == /* ]] || t=$dir/$t
-        # The target's own directory decides: its nearest existing ancestor, so a linked worktree under the main
-        # checkout's tree is not the main worktree.
+        # The target's own directory decides, so a linked worktree under the main checkout's tree is not the main
+        # worktree.
         dir=${t%/*}
-        while [[ -n $dir && ! -d $dir ]]; do dir=${dir%/*}; done
-        [[ -n $dir ]] || dir=/
-        kind="a redirect into $t"
+        if [[ $kind == "a redirect" ]]; then kind="a redirect into $t"; else kind="$kind on $t"; fi
     fi
+    # The nearest existing ancestor: the command may create the directory (mkdir -p pkg && cd pkg && npm init).
+    while [[ -n $dir && ! -d $dir ]]; do dir=${dir%/*}; done
+    [[ -n $dir ]] || dir=/
     rc=0
     top=$(mwl_main_top "$dir") || rc=$?
     if ((rc == 1)); then continue; fi

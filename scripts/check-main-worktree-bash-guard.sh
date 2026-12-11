@@ -15,6 +15,8 @@ set -euo pipefail
 
 # A git hook exports GIT_DIR and friends, which would send the fixture's git calls to the real repository.
 while IFS= read -r v; do unset "$v"; done < <(compgen -e | grep '^GIT_' || true)
+# A session started with the escape hatch would make every case pass silently.
+unset GIT_FLOW_MAIN_WORKTREE
 
 hook=${1:-home/dot_claude/hooks/executable_main-worktree-bash-guard.sh}
 edit_hook=$(dirname "$hook")/executable_main-worktree-guard.sh
@@ -214,6 +216,44 @@ t ro-make-lint none "$main" "make lint"
 t ro-make-audit none "$main" "make audit 2>&1 | tail -20"
 t ro-git-worktree-add none "$main" "git worktree add x"
 t ro-empty none "$main" ""
+# Review findings: substitutions in double quotes, heredoc edge cases, directories that don't exist yet, cd in a
+# subshell, more make goals and package managers, sed -i operands, `>& file`.
+t dq-subst ask "$main" 'res="$(pnpm install 2>&1)"'
+t dq-backtick ask "$main" 'res="`pnpm install`"; echo done'
+t dq-subst-then-text ask "$main" 'echo "a $(make tidy) b"'
+t dq-subst-readonly none "$main" 'echo "now: $(date) and $(git status --short)"'
+t dq-subst-wt none "$main" "echo \"\$(cd $wt && pnpm install)\""
+t heredoc-dash-delim none "$main" $'cat <<\'END-OF\'\nsed -i x y\nEND-OF\nls'
+t heredoc-dot-delim none "$main" $'cat <<EOF.\nsed -i x y\nEOF.\nls'
+t heredoc-in-quotes ask "$main" $'echo "use <<EOF heredocs"\ngit add CLAUDE.md'
+t heredoc-unclosed ask "$main" $'cat <<EOF\ngit add CLAUDE.md'
+t heredoc-in-comment ask "$main" $'ls # <<EOF\ngit add CLAUDE.md'
+t heredoc-arith ask "$main" $'echo $((1<<3))\ngit add CLAUDE.md'
+t heredoc-herestring ask "$main" $'cat <<<EOF\ngit add CLAUDE.md'
+t heredoc-tab-dash none "$main" $'cat <<-EOF\n\tsed -i x y\n\tEOF\nls'
+t mkdir-cd-new-dir ask "$main" "mkdir -p pkg && cd pkg && npm init -y"
+t new-dir-wt none "$wt" "mkdir -p pkg && cd pkg && npm init -y"
+t git-C-new-dir ask "$main" "git -C newdir add x"
+t cd-dash ask "$main" "cd - && make tidy"
+t cd-option ask "$main" "cd -x $wt && make tidy"
+t subshell-cd-leak ask "$main" "(cd $wt && make tidy); git add -A"
+t subshell-cd-inside none "$main" "(cd $wt && make tidy)"
+t subst-cd-leak ask "$main" "echo \$(cd $wt && ls); make tidy"
+t make-sub-tidy ask "$main" "make python/tidy"
+t make-updatedep ask "$main" "make updatedep"
+t make-sub-updatedep ask "$main" "make go/updatedep"
+t make-init none "$main" "make init"
+t yarn ask "$main" "yarn install"
+t bun ask "$main" "bun install"
+t bunx ask "$main" "bunx prettier ."
+t sed-abs-main-from-wt ask "$wt" "sed -i s/a/b/ $main/CLAUDE.md"
+t sed-abs-wt-from-main none "$main" "sed -i s/a/b/ $wt/CLAUDE.md"
+t sed-abs-wt-from-main-e none "$main" "sed -i -e s/a/b/ $wt/CLAUDE.md"
+t sed-abs-tmp-from-main none "$main" "sed -i s/a/b/ /tmp/x.txt"
+t sed-abs-and-rel ask "$main" "sed -i s/a/b/ $wt/CLAUDE.md CLAUDE.md"
+t sed-tilde ask "$plain" "sed -i s/a/b/ ~/x.txt" HOME="$main"
+t redirect-amp-space ask "$main" "make lint >& lint.log"
+t redirect-amp-space-tmp none "$main" "make lint >& /tmp/lint.log"
 # The escape hatch.
 t escape-hatch none "$main" "git commit -m x" GIT_FLOW_MAIN_WORKTREE=1
 t escape-hatch-pnpm none "$main" "corepack use pnpm@12.21.0" GIT_FLOW_MAIN_WORKTREE=1
