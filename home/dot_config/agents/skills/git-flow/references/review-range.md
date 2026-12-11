@@ -12,3 +12,7 @@ Moved from "Ready to push" in SKILL.md (item 2).
    at the same or a higher level, before it counts. Example: PR #275 (#271), where round 1's review came back empty
    after 8 seconds and 2 tool calls, and the rerun (9 calls, 85 seconds) found a real hole (`rules/shell.md`'s
    `paths:` missed `*.go`).
+
+   A review that overlaps the next round gets fixed hashes (`<base-sha>...<tip-sha>`), not the branch name, which
+   would pull the next round's commits in mid-review. Example: #280, where round 3 started while round 2's
+   `/code-review` ran on `08c711d...8d8eaaf`.
