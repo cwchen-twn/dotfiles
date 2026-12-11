@@ -31,6 +31,12 @@ File it with the git-flow §1 issue template, and put it on the owner's board. I
 - constraints the user set;
 - **the gate to stop at**, stated explicitly (a proposal for the user to review; "Ready to push" with its `Merge:`
   line; the next proposal).
+- for a proposal stage, the review before that gate: once the proposal validates (`openspec validate --strict`),
+  commit it and run `/code-review` on the branch's range (`origin/main...<branch>`, git-flow "Ready to push"). Fix
+  each finding in the proposal, or list it in the PR body, then stop for the user's review. Validation checks the
+  format, not the design: in cwchen-twn/catopia-disk#13 a proposal that passed `--strict` still had 10 design bugs
+  that the review found (a loop target that could overwrite an internal partition, a task that couldn't be done as
+  written).
 
 ## 3. Launch
 

@@ -91,7 +91,7 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
 
   | Stage | Ends when | Next session's stop point (gate) |
   |---|---|---|
-  | Kickoff and product docs | Mockups approved | The proposal is written: the user reviews it |
+  | Kickoff and product docs | Mockups approved | The proposal is written and `/code-review`ed (handoff §2): the user reviews it |
   | OpenSpec proposal | The user approves the proposal | Ready to push (`Merge: ask`: the user merges; `Merge: agent`: after CI) |
   | Implementation | PR merged and the change archived | The next proposal (back to row 2) |
 
