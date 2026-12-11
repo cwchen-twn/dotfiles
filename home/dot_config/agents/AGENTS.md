@@ -95,7 +95,8 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   - a hint is tied to the check it advises by a test in both directions;
   - a derived text is checked against its source, and its reviewers cite the source's lines;
   - a claim about tool behaviour or policy is probed before it lands;
-  - benchmarks measure the query, not the fixture (`ANALYZE` first).
+  - benchmarks measure the query, not the fixture (`ANALYZE` first);
+  - a name read from git or a remote is allowlisted before it lands in a command, in any language (`rules/shell.md`).
 - **File-type rules** (`~/.config/agents/rules/`, loaded on a matching file): `shell.md` (untrusted names from git,
   privileged containers), `claude-config.md` (permission rules, guards, hooks fail toward ask), `markdown.md`
   (table pipes, line length), `ci.md` (unattended agents in CI).
