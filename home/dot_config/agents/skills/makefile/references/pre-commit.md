@@ -38,6 +38,8 @@ hispydevelopteam/PoliciaAPI!312 (#186). Two more, on what the hooks run, are at 
   - it stashes unstaged changes to tracked files before pre-push hooks too, so the gate sees the committed version
     of those; the dirty-tree refusal fires on a direct `make audit/push`, the untracked one under the hook as well;
   - it exports the pushed sha as `PRE_COMMIT_TO_REF`, unset only on the first push to an empty remote, where the
-    HEAD check can't run.
+    HEAD check can't run;
+  - it exports only the first ref of a push, so `git push origin main other` checks `main` and sends `other`
+    unchecked. Push one branch per call, as git-flow does.
 
   Example: PoliciaAPI!316.
