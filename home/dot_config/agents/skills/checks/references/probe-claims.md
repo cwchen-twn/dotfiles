@@ -14,6 +14,10 @@ against the real guest before a long run. In cwchen-twn/catopia-disk#19 a finder
 `TRAN`, a guess: `lsblk` reports `TRAN=virtio`. It cost one 15-minute VM run, where a 10-second probe would have
 shown it.
 
+A probe of a target that a hook runs goes through that hook, not a direct call. In cwchen-twn/dotfiles#280 the
+implementer probed `make audit/push` directly and it refused; run through a real pre-commit 4.7 pre-push hook, a
+modified tracked file was stashed first and the push passed, which the direct probe could not show.
+
 A probe of a CLI that talks to a service runs with `HOME` and every `XDG_*_HOME` (`CONFIG`, `DATA`, `CACHE`,
 `STATE`) pointed into `build/`, so it can't read or change the user's real config, data and session: a session that
 exports them keeps them on the real dirs when only `HOME` moves. In cwchen-twn/catopia-disk#15 `bw --version` and

@@ -20,6 +20,12 @@ A gate's hooks show Passed or Failed, never Skipped: a hook that scans commits r
 run, so the branch's secret scan never ran while the gate passed. Such a hook sets `always_run: true` and
 `pass_filenames: false`. Example: hispydevelopteam/PoliciaAPI!316 (#190).
 
+A script that rewrites a doc asserts what it replaces: the search text is non-empty and occurs the expected number
+of times, and the file's line count changed as expected. Python's `str.replace` with an empty search string inserts
+the replacement between every character: in cwchen-twn/catopia-disk#32 a slice computed from two `index()` calls came
+out empty and filled `docs/product/flows.md` with 332,000 lines, and markdownlint then died with a stack overflow
+instead of reporting it.
+
 A setup script (one that brings up a throwaway database, seeds rows, writes a config) fails loud too:
 
 - A write that must hit a row checks that it did: `UPDATE ... WHERE` of a seeded row succeeds with zero rows, so the

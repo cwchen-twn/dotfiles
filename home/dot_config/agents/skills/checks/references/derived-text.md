@@ -10,3 +10,9 @@ Example: `cwchen-twn/career`'s `scripts/jobscan/align.py` and the cv-redteam ski
 extract cites that text's own line numbers, even when asked otherwise. Tag every line with its source
 (`[path:line]`), tell the reviewer to cite the tag and never the derived text's line number, and check each
 citation against the source when merging the findings.
+
+**A fix to a proposal or spec is propagated to every artifact.** A proposal states each rule in several places (design
+decisions, probe facts, risks, tasks, specs), and each one is a derived copy of the rule. After a fix, grep every
+artifact for the rule's old wording and numbers before committing, and fix every hit. Example:
+cwchen-twn/catopia-disk#32, where four of six `/code-review` fix rounds found only leftovers: a bound or exception
+fixed in one design decision and still stated the old way in the probe facts, the risks, a task or a spec.
