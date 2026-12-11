@@ -25,6 +25,7 @@ cmd=$(jq -r '.tool_input.command // empty' <<<"$input")
 cwd=$(jq -r '.cwd // empty' <<<"$input")
 [[ $cmd == *git*push* ]] || exit 0
 [[ -n $cwd ]] || cwd=$PWD
+[[ $cmd == *'$'* || $cmd == *'`'* ]] && emit "push-guard: a \$ or backtick in a command with git push: cannot tell what is pushed"
 
 nl=$'\n'
 # Segments: split on ; & | and newline. Only a segment with git ... push in it is read.
@@ -34,7 +35,8 @@ dir=$cwd
 args=()
 while IFS= read -r seg; do
     [[ $seg == *git*push* ]] || continue
-    read -r -a tok <<<"$seg" || true
+    # Words with quotes and backslashes dropped, so 'git' push and bash -c "git push ..." read as git push.
+    read -r -a tok <<<"${seg//[\"\'\\]/}" || true
     n=${#tok[@]}
     i=0
     while ((i < n)); do
@@ -67,6 +69,7 @@ while IFS= read -r seg; do
         esac
     done
     ((i < n)) && [[ ${tok[i]} == push ]] || continue
+    ((found == 0)) || emit "push-guard: more than one git push in one command: push in a Bash call of its own"
     found=1
     dir=$segdir
     # Quotes must pair; paired quotes are dropped from the words.
@@ -76,12 +79,10 @@ while IFS= read -r seg; do
         emit "push-guard: an unpaired quote in the git push command: cannot tell what is pushed"
     fi
     args=("${tok[@]:i+1}")
-    break
 done <<<"$segments"
 ((found)) || exit 0
 
 [[ $cmd =~ (^|[[:space:];\&|])cd([[:space:]]|$) ]] && emit "push-guard: a cd in the same command as git push: cannot tell which repo is pushed"
-[[ $cmd == *'$'* || $cmd == *'`'* ]] && emit "push-guard: a \$ or backtick in the git push command: cannot tell what is pushed"
 
 [[ -d $dir ]] || emit "push-guard: the repo directory $dir does not exist: cannot tell what is pushed"
 top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || emit "push-guard: $dir is not in a git repo: cannot tell what is pushed"
@@ -134,8 +135,12 @@ is_tag() { # is_tag <name>: 0 tag, 1 not; any other git status is an error
 check() { # check <name>: ask when it is protected
     local name=$1
     name=${name#+}
+    # A tag destination asks even when the tag doesn't exist locally yet (sha:refs/tags/v2 creates it).
+    [[ $name == refs/tags/* ]] && emit "push-guard: $name is a tag ref: pushing a tag may deploy"
     name=${name#refs/heads/}
-    name=${name#refs/tags/}
+    case $name in
+        refs/* | heads/* | tags/* | remotes/*) emit "push-guard: cannot tell which ref $name names" ;;
+    esac
     [[ -n $name ]] || return 0
     if [[ $name == *[\*\?\[]* ]]; then emit "push-guard: a glob in the refspec ($name): cannot tell what is pushed"; fi
     [[ $name =~ ^[A-Za-z0-9._/@^~-]+$ ]] || emit "push-guard: cannot read the ref name $name"
