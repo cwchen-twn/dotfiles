@@ -6,10 +6,10 @@ rust/tidy:
 	cargo fmt --all
 rust/lint:
 	cargo clippy --all-targets --all-features -- -D warnings
+	cargo fmt --all --check
 rust/test:
 	cargo test --all-features
 rust/audit:
-	cargo fmt --all --check
 	cargo audit
 rust/build:
 	cargo build --release
