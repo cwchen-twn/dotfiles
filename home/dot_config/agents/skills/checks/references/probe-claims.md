@@ -19,3 +19,9 @@ A probe of a CLI that talks to a service runs with `HOME` and every `XDG_*_HOME`
 exports them keeps them on the real dirs when only `HOME` moves. In cwchen-twn/catopia-disk#15 `bw --version` and
 `bw get item` wrote `~/.config/Bitwarden CLI/data.json` and fetched config from the service. Report any file a probe
 wrote outside the worktree by what it holds, never as "empty" unseen.
+
+A probe's own check runs first on a known positive (a file that must match) and a known negative: a check that can
+never match reports "not found" for everything, and the probe then "proves" the claim. In cwchen-twn/dotfiles#256
+the probe wrote Go files with Write and Edit and reported "the escape survived", but the files held the raw NBSP and
+ZWJ bytes (`od -c`: `302 240`, `342 200 215`). Its checks could never match: `grep -P '\xc2\xa0'` reads `\xc2` as a
+code point in a UTF-8 locale, and its "literal escape" pattern was itself typed as an escape and expanded.

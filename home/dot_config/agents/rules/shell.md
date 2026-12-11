@@ -50,3 +50,8 @@ paths:
   `.claude/worktrees/<issue>-<slug>/build/...` can pass it. Run the program from the socket's directory and give a
   relative path. Example: cwchen-twn/catopia-disk#19, `start_qemu` in `scripts/vm-capture/lib.sh`, where qemu
   couldn't create its serial socket.
+- **In a Claude Code session `grep` is a shell function,** defined by the session (not by rtk: `type grep` shows
+  it), and its `-P` path goes to a bundled ugrep with `--encoding=UTF-8` that ignores `LC_ALL=C`. In
+  cwchen-twn/dotfiles#271, `LC_ALL=C grep -cP '\xc2\xa0' f` printed 0 on a raw NBSP in the session and 1 in a
+  script. A byte-level check in a Bash call uses `LC_ALL=C command grep -c $'\xc2\xa0' f`, or runs as a `build/`
+  script.
