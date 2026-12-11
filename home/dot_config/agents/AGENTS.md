@@ -92,7 +92,7 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
 - **Principles for anything that checks or measures.** One line each; the full rule and its examples are in the
   `checks` skill's `references/` (`~/.config/agents/skills/checks/`):
   - fixtures and parsers start from a real capture, not from docs or the format as understood;
-  - a checker of hand-written text, or over a command's output, fails loud; references anchor on content;
+  - a checker of hand-written text or a command's output, and a setup script, fail loud; references anchor on content;
   - a hint is tied to the check it advises by a test in both directions;
   - a derived text is checked against its source, and its reviewers cite the source's lines;
   - a claim about tool behaviour or policy is probed before it lands;
