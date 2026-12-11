@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/hygiene
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/push-guard
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
 .PHONY: test/snippets
@@ -52,6 +52,11 @@ test/snippets:
 .PHONY: test/claude-next
 test/claude-next:
 	scripts/check-claude-next.sh
+
+##test/push-guard: The push-guard hook asks on tag, default and maintenance branch pushes and on commands it can't read
+.PHONY: test/push-guard
+test/push-guard:
+	scripts/check-push-guard.sh
 
 ##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
 .PHONY: audit

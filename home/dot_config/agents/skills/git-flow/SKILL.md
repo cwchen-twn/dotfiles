@@ -374,7 +374,9 @@ For a repo with a long-lived hotfix branch next to its default branch, where tag
   The agent pushes only `tags-unasked` tag kinds (a snapshot tag that deploys staging, say), and only once the user
   asked for that check. Every other tag waits for the user (§4).
 - **Permission rules in the repo.** The global allow rule `git push origin *` matches a single tag or a non-`main`
-  long-lived branch, and the global ask rules name only `main`/`master`. A repo with these keys carries ask rules in
-  its `.claude/settings.json` for pushes of its long-lived branches and its tag patterns. An ask rule can't exclude a
-  sub-pattern (`production.*` also matches `production.1.2.3.snapshot1`), so the `tags-unasked` kinds go through a
-  make target the repo allows, and a raw `git push origin <tag>` still asks.
+  long-lived branch, and the global ask rules name only `main`/`master`. The `push-guard` PreToolUse hook
+  (`~/.claude/hooks/push-guard.sh`) covers the rest in every repo: it asks before a `git push` of a local tag, of the
+  profile's `default-branch:` or `maintenance-branch:` (or origin/HEAD's branch with no profile), and whenever it can't
+  read the command (`$`, a backtick, a glob, a `cd`, `--tags`, `-o`). So a repo needs no push ask rules of its own.
+  The `tags-unasked` kinds go through a make target the repo allows: its script pushes the tag inside `make`, where the
+  hook doesn't look, and a raw `git push origin <tag>` still asks.
