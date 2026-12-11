@@ -21,7 +21,8 @@ Managed by chezmoi: edit with `chezmoi edit ~/.config/agents/AGENTS.md`.
 
 Skills live in ~/.config/agents/skills/<name>/SKILL.md and are symlinked into each agent's skills directory. File-type
 rules live in ~/.config/agents/rules/<topic>.md, and Claude Code loads one (via ~/.claude/rules) only when it reads or
-edits a file matching the rule's `paths:`. RULES.md beside this file names each rule's patterns, for other agents.
+edits a file matching the rule's `paths:`. Other agents read RULES.md beside this file: it names each rule's file
+patterns.
 
 ## Working model
 

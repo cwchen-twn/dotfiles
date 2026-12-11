@@ -8,11 +8,13 @@ hispydevelopteam/PoliciaAPI!312 (#186).
   `typing.Optional` from a file only on the second pass, after pyupgrade had rewritten its last use
   (`Optional[X]` to `X | None`); "fix once, then commit" would have committed a file the next run changes.
 - **Vendored and frozen trees are excluded from whitespace and format hooks.** A vendored upstream chart must stay
-  byte-identical for re-vendoring, and an archived record (`openspec/changes/archive/`) is frozen. Set a top-level
-  `exclude:` (or one per hook):
+  byte-identical for re-vendoring, and an archived record (`openspec/changes/archive/`) is frozen. Set `exclude:` on
+  those hooks only, never at the top level: a top-level one also hides the paths from detect-private-key, gitleaks
+  and the syntax checks.
 
   ```yaml
-  exclude: ^(charts/zammad/|openspec/changes/archive/)
+  - id: trailing-whitespace
+    exclude: ^(charts/zammad/|openspec/changes/archive/)
   ```
 
 - **`--all-files` doesn't widen every hook.** Read each hook's `entry` and `pass_filenames` in its repo's
