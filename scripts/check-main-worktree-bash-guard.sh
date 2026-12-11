@@ -151,6 +151,14 @@ t wt-commit none "$wt" "git commit -m x"
 t wt-add none "$wt" "git add CLAUDE.md"
 t wt-pnpm none "$wt" "pnpm install"
 t wt-redirect none "$wt" "echo hi > build/log.txt"
+# A command too long to parse within the hook's timeout asks, even in a worktree; heredoc bodies don't count.
+long=$(printf 'git status --short 2>&1; %.0s' $(seq 500))
+t too-long ask "$wt" "$long"
+t long-heredoc none "$wt" "cat <<'EOF'
+$(printf 'git status --short\n%.0s' $(seq 1000))EOF"
+# Over 100000 characters, heredoc bodies included, it asks before stripping them (strip_heredocs is slow too).
+t too-long-heredoc ask "$wt" "cat <<'EOF' 2>&1
+$(printf 'git status --short\n%.0s' $(seq 6000))EOF"
 t wt-redirect-abs none "$main" "echo hi > $wt/build/log.txt"
 t wt-redirect-in-main-cwd none "$main" "echo hi > .claude/worktrees/1-issue/notes.txt"
 t cd-wt-make none "$main" "cd $wt && make tidy"

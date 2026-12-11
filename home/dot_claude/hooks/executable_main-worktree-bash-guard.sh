@@ -12,6 +12,8 @@
 # The `~/` case patterns match a literal tilde on purpose.
 # shellcheck disable=SC2088
 set -euo pipefail
+# Byte indexing: ${s:i:1} in a UTF-8 locale counts characters from the start, which made the parse 40% slower.
+export LC_ALL=C
 
 [[ ${GIT_FLOW_MAIN_WORKTREE:-} == 1 ]] && exit 0
 
@@ -283,7 +285,12 @@ parse() {
     end_segment
 }
 
+# The parse reads a character per loop turn, about 5 KB a second, and strip_heredocs a line per turn: a longer
+# command would run into the hook's timeout, which lets the call through. Ask instead of reading it. Heredoc bodies
+# count only toward the first, looser limit (real commands reach 18 KB, mostly heredoc bodies).
+((${#cmd} <= 100000)) || emit "main-worktree-bash-guard: the command is too long to read (${#cmd} characters): asking in case it writes into a git-flow repo's main checkout"
 body=$(strip_heredocs "$cmd")
+((${#body} <= 8000)) || emit "main-worktree-bash-guard: the command is too long to read (${#body} characters without heredoc bodies): asking in case it writes into a git-flow repo's main checkout"
 parse "$body"
 ((${#f_kind[@]})) || exit 0
 [[ -n $cwd ]] || emit "main-worktree-bash-guard: no working directory in the hook input: cannot tell which repo the command writes to"
