@@ -214,14 +214,20 @@ Every change goes through an issue and a PR or MR. That includes config, CI, doc
      chained with git (`cmd > file 2>&1; echo $?; git log`). Paths under `.gitea/` and `.github/` count as git paths
      too. Seen once (hispydevelopteam/PoliciaAPI#181): a `git rm` of `.claude/skills/git-skill`, and an MR title
      naming the git skill and git-flow; the same forms passed in a dotfiles#229 probe, so the trigger is unknown.
+     Seen in hispydevelopteam/his_internacion!596: a git command whose pattern or pathspec names git again
+     (`git grep g?t-skill -- ':!…'`), and a forge CLI call whose body is a `$(cat …)` substitution (`mkdir`, a
+     heredoc and `glab api … -f body="$(cat …)"` in one call; which part tripped it is unknown).
      What works:
      - Write multi-step work to a script in the worktree's gitignored `build/` with Write, and run it as
        `bash build/<script>.sh` or `python3 -I build/<script>.py`.
      - Run each `git` and `tea` call (add, commit, log) as its own plain Bash call, never chained.
      - Send scratch output to `build/`, not to an outside path (the session scratchpad) through a redirect, pipe,
        `cd` or `$PWD`. Edit files under `.gitea/` and `.github/` with Read and Edit.
-     - When an argument names git again (a path, a PR title), spell the path with a glob (`g?t-skill`), or put the
-       command in a `build/` script.
+     - When an argument names git again (a path, a pathspec, a search pattern, a PR title), keep it to one git
+       call per command and spell the name another way: a glob for a path (`g?t-skill`), a regex dot for a
+       `git grep` or `grep` pattern (`g.t-skill`). Otherwise put the command in a `build/` script.
+     - Put a forge call whose body comes from a file (a status comment, a PR body) in a `build/` script, as
+       his_internacion#404 did with `build/status.sh`, rather than a `$(cat …)` in the Bash call.
 
    **Status comment.** When work on the issue starts, post **one** comment on it and edit that comment in place at
    each milestone, instead of adding new ones (forges.md, "Status comment"): worktree created, implementer done
