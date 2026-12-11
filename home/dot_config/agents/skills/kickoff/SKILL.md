@@ -7,9 +7,21 @@ description: Starts a freshly generated project (from the project-template repo,
 
 `new-project <name> [description]` has already created the repo from `project-template`, cloned it and run
 `make init`. Either the user ran it by hand and it opened this session on `/kickoff`, or the session that talked
-through the idea ran it with `--no-claude` and continues here (AGENTS.md, "A new idea starts as a conversation").
+through the idea ran it with `--no-claude` and continues here (§0 below).
 This skill handles the conversational part. It then hands off to **product-docs**, which takes the
 idea through its four stages (PRD, flows and sitemap, mockups, OpenSpec handoff), each one reviewed by the user.
+
+## 0. A new idea starts as a conversation, the repo comes second
+
+Start idea sessions in the workspace root `~/Documents/Gitea`, not inside a repo: `cd` and `EnterWorktree` only reach
+repos under the launch directory, and the idea may belong in an existing one. Such a session lists a repo's own skills
+under the repo's path (`<owner>/<repo>:openspec-propose`): call them by exactly that name, also while working in one
+of the repo's worktrees, which gets no skill names of its own (the files are the same). When it needs a new repo,
+agree on name, owner (`catopia` for personal data) and visibility. Then run
+`new-project <name> [description] [--owner <org>] --no-claude` (it always asks: it creates a repo on the forge).
+It generates the repo from the Gitea `project-template`, clones it to `~/Documents/Gitea/<owner>/<name>` and runs
+`make init`. Continue with this skill in the same session; it skips the questions already answered and hands off to
+`product-docs`. Run by hand without `--no-claude`, the script opens a new Claude session on `/kickoff` instead.
 
 ## 1. Check the repo
 
@@ -59,7 +71,7 @@ Load the **product-docs** skill and start stage 1: write `docs/product/prd.md` f
 already said, and stop for their review. From here product-docs drives the flow until the mockups are approved and
 the product-docs PR is merged. Then the **handoff** skill launches the proposal session (product-docs stage 4,
 `/openspec-propose`), and later sessions implement it (`test-runner`, `e2e-tester` against the mockups,
-`/code-review`, the PR), as AGENTS.md's "Stage handoffs" describes.
+`/code-review`, the PR), as the handoff skill's stage table describes.
 
 Product docs stay in this main session: they are shaped in conversation and reviewed by the user at every stage.
 Delegation to the `implementer` starts with the implementation issues that planning produces, one issue and brief

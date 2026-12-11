@@ -6,13 +6,28 @@ description: Ends a stage and starts the next one in a fresh Claude session. It 
 # Handoff: end a stage, launch the next session
 
 A stage boundary is the right place to cut a context: the repo (docs, `openspec/specs/`, the archive) and the issue
-already hold what the next stage needs. The stages and their gates are in AGENTS.md, "Stage handoffs". At a stage end
+already hold what the next stage needs. The stages and their gates are in the table below. At a stage end
 you hand off and stop; you don't start the next stage in this session.
 
 **Hand off once the stage's PR is merged.** The next session builds its worktree from `origin/main`, so the stage's
 output (docs, the proposal, the archived change) must be there. An agent-merged PR: hand off right after the merge.
 A `Merge: ask` PR: stop at "Ready to push", and end the report with "after you merge #N, say `handoff`"; the user's
 merge, and that word, start steps 2 to 4.
+
+**Stage handoffs: a stage ends the session, and the agent launches the next one.** A stage's end is the place to cut
+a context: the repo and the issue hold the state. At a stage end, run this skill (it updates CLAUDE.md's status, files
+the next stage's issue as its brief and runs `claude-next <owner/repo | repo | path> <issue>`, which finds the
+checkout by its origin URL under `~/Documents/Gitea` and `~/Documents/Gitlab` and opens a tmux window) and stop. The
+next session works until its gate and waits for the user there:
+
+| Stage | Ends when | Next session's stop point (gate) |
+|---|---|---|
+| Kickoff and product docs | Mockups approved | The proposal is written and `/code-review`ed (§2): the user reviews it |
+| OpenSpec proposal | The user approves the proposal | Ready to push (`Merge: ask`: the user merges; `Merge: agent`: after CI) |
+| Implementation | PR merged and the change archived | The next proposal (back to row 2) |
+
+The handoff waits for the stage's PR to merge. With `Merge: ask`, the stopped session's report asks the user to
+say `handoff` after merging. Small issues (a few lines, a docs fix) stay in one session.
 
 ## 1. Status
 

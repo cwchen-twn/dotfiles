@@ -1,0 +1,18 @@
+---
+name: checks
+description: Rules for writing anything that checks, tests or measures something. Real fixtures and parsers, checks that fail loud, hints tied to the check they advise, derived text checked against its source, probing a claim before it lands, benchmarks that measure the query. Use when writing or changing a test, a fixture, a parser, a validator, a linter, a guard, a hook check, a benchmark or a reviewer prompt, and when a brief or a lesson makes a claim about how a tool behaves.
+---
+
+# Checks: tests, fixtures, parsers, guards, benchmarks
+
+AGENTS.md lists these as one-line principles. Each one has its full rule and its examples in a reference here. Read
+the ones that match the work before writing the check:
+
+| Writing | Read |
+|---|---|
+| a parser, a classifier, a renderer, or the fixtures they are tested against | [real-fixtures.md](references/real-fixtures.md) |
+| a checker of hand-written text, a reference into an editable file, a check over a command's output | [fail-loud.md](references/fail-loud.md) |
+| a message that advises a command another component checks | [tied-both-ways.md](references/tied-both-ways.md) |
+| a translation or shortened variant, or a reviewer prompt over a rendered or derived text | [derived-text.md](references/derived-text.md) |
+| a design, brief, lesson or review finding that claims how a tool or a policy behaves | [probe-claims.md](references/probe-claims.md) |
+| a benchmark or a fixture that bulk-inserts into Postgres | [benchmarks.md](references/benchmarks.md) |
