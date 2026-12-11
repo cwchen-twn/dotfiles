@@ -49,10 +49,12 @@ esac
 # there is none. The word ends at whitespace or one of ; & | < > ( ).
 hd_delim=''
 hd_dash=0
+hd_quoted=0
 heredoc_delim() {
     local s=$1 i=0 len=${#1} c q='' j word='' prev=' ' stk=''
     hd_delim=''
     hd_dash=0
+    hd_quoted=0
     [[ $s == *'<<'* ]] || return 0
     # stk holds one letter per open `$(`, `(` or backtick: d when it was opened inside double quotes (the quote
     # resumes at its end), n otherwise. A `<<` inside `"$(cat <<'EOF'` is a real heredoc.
@@ -119,7 +121,7 @@ heredoc_delim() {
                                             c=${s:j:1}
                                             case $c in
                                                 [[:space:]] | ';' | '&' | '|' | '<' | '>' | '(' | ')') break ;;
-                                                "'" | '"' | \\) ;;
+                                                "'" | '"' | \\) hd_quoted=1 ;;
                                                 *) word+=$c ;;
                                             esac
                                             j=$((j + 1))
@@ -142,16 +144,20 @@ heredoc_delim() {
 # Heredoc bodies are data: drop the lines after a `<<EOF`, `<<'EOF'` or `<<-EOF` up to the delimiter. A heredoc that
 # never closes (the `<<` was not one) keeps its lines, so they are parsed.
 strip_heredocs() { # strip_heredocs <command>: print it without heredoc bodies
-    local line l delim='' dash=0 out='' held=''
+    local line l delim='' dash=0 quoted=0 out='' held='' kept=''
     while IFS= read -r line || [[ -n $line ]]; do
         if [[ -n $delim ]]; then
             l=$line
             if ((dash)); then l=${l#"${l%%[!$'\t']*}"}; fi
             if [[ $l == "$delim" ]]; then
+                # A body with an unquoted delimiter runs its `$(...)` and backticks: those lines are parsed.
+                out+=$kept
                 delim=''
                 held=''
+                kept=''
             else
                 held+=$line$'\n'
+                if ((! quoted)) && [[ $line == *\$\(* || $line == *'`'* ]]; then kept+=$line$'\n'; fi
             fi
             continue
         fi
@@ -160,7 +166,9 @@ strip_heredocs() { # strip_heredocs <command>: print it without heredoc bodies
         if [[ -n $hd_delim ]]; then
             delim=$hd_delim
             dash=$hd_dash
+            quoted=$hd_quoted
             held=''
+            kept=''
         fi
     done <<<"$1"
     printf '%s' "$out$held"
@@ -523,9 +531,15 @@ for ((k = 0; k < ${#f_kind[@]}; k++)); do
         case $t in
             /dev/*) continue ;;
             *'$'* | *'`'*)
-                # A redirect to a path that can't be resolved passes; a sed operand falls back to the cwd.
-                if [[ $kind == "a redirect" ]]; then continue; fi
-                t=''
+                # A redirect target with an absolute (or ~/) prefix before the first variable is judged by the
+                # prefix's directory. Any other path, and a sed operand, can't be resolved: the cwd decides.
+                pre=${t%%[\$\`]*}
+                if [[ $kind != "a redirect" ]]; then pre=; fi
+                case $pre in
+                    '~/'*) t=${HOME:-}/${pre:2} ;;
+                    /*) t=$pre ;;
+                    *) t='' ;;
+                esac
                 ;;
             '~') t=${HOME:-} ;;
             '~/'*) t=${HOME:-}/${t:2} ;;

@@ -207,7 +207,7 @@ t ro-sed-e none "$main" "sed -e s/a/b/ CLAUDE.md"
 t ro-sed-heredoc-body none "$main" $'cat <<\'EOF\'\nsed -i x y\ngit add z\n> file\nEOF\nls'
 t ro-redirect-tmp none "$main" "echo hi > /tmp/x.txt"
 t ro-redirect-outside none "$main" "echo hi > $plain/x.txt"
-t ro-redirect-var none "$main" 'echo hi > "$OUT/x.txt"'
+t redirect-var-cwd ask "$main" 'echo hi > "$OUT/x.txt"'
 t ro-rg none "$main" "rg -n pnpm ."
 t ro-cd none "$main" "cd $main/build && ls"
 t ro-uvx-word none "$main" "echo review"
@@ -268,6 +268,19 @@ t subst-outer-words-kept ask "$main" 'make "$(echo a)" tidy'
 t sed-operand-var ask "$main" 'sed -i s/a/b/ ~/x/$r/CLAUDE.md'
 t sed-operand-var-wt none "$wt" 'sed -i s/a/b/ ~/x/$r/CLAUDE.md'
 t redirect-var-still-passes none "$main" 'echo hi > ~/x/$r/f.txt'
+# Third review: unquoted heredoc bodies run substitutions; a redirect target with a variable is judged by its prefix.
+t heredoc-unquoted-subst ask "$main" $'echo "$(cat <<EOF\n$(make tidy)\nEOF\n)"'
+t heredoc-unquoted-redirect-subst ask "$main" $'cat <<EOF > /tmp/x\n$(git add .)\nEOF'
+t heredoc-quoted-redirect-subst none "$main" $'cat <<\'EOF\' > /tmp/x\n$(git add .)\nEOF'
+t heredoc-dquoted-subst none "$main" $'cat <<"EOF" > /tmp/x\n$(git add .)\nEOF'
+t heredoc-backslash-subst none "$main" $'cat <<\\EOF > /tmp/x\n$(git add .)\nEOF'
+t heredoc-unquoted-plain none "$main" $'cat <<EOF > /tmp/x\na > b\nsed -i x y\nEOF'
+t heredoc-unquoted-backtick ask "$main" $'cat <<EOF > /tmp/x\n`make tidy`\nEOF'
+t redirect-subst-prefix ask "$main" 'echo x > "$(pwd)/CLAUDE.md"'
+t redirect-subst-prefix-wt none "$wt" 'echo x > "$(pwd)/f"'
+t redirect-tmp-var none "$main" 'echo x > /tmp/$r/f.txt'
+t redirect-abs-prefix-var ask "$plain" "echo x > $main/\$r/f.txt"
+t redirect-rel-prefix-var ask "$main" 'echo x > build/$r/f.txt'
 # The escape hatch.
 t escape-hatch none "$main" "git commit -m x" GIT_FLOW_MAIN_WORKTREE=1
 t escape-hatch-pnpm none "$main" "corepack use pnpm@12.21.0" GIT_FLOW_MAIN_WORKTREE=1
