@@ -204,6 +204,7 @@ IDE extensions and the desktop app ignore `CLAUDE_CONFIG_DIR` and keep using the
 | Specs | OpenSpec (`openspec init` per repo, `/openspec-*` skills) | mise (npm) |
 | New project (repo from the Gitea `project-template`, clone, `make init`, Claude on `/kickoff`; or `--no-claude` from the session that talked through the idea, which continues kickoff itself) | `new-project` script + `kickoff` skill | `dot_local/bin/`, `dot_config/agents/skills/` |
 | Stage handoff (the next stage's issue as its brief, then `claude-next <repo> <issue>` finds the checkout by its origin URL under `CLAUDE_NEXT_ROOT`, Gitea or GitLab, and opens the session in a tmux window) | `handoff` skill + `claude-next` script | `dot_config/agents/skills/`, `dot_local/bin/` |
+| Drift report (`agents-doctor [repo...]`: per repo, a missing Git profile, Makefile contract targets or renovate.json, a CLAUDE.md over 12 KB, a repo skill duplicating git-flow, makefile or handoff, a rule without `paths:`; read-only, roots in `AGENTS_DOCTOR_ROOT`) | `agents-doctor` script | `dot_local/bin/` |
 | PRD, flows, sitemap, HTML mockups | `product-docs` skill | `dot_config/agents/skills/` |
 | LaTeX (`tectonic file.tex`: XeTeX, fetches only the packages a document uses; texlab for `.tex` in nvim and Claude) | Tectonic, texlab | mise (GitHub release), Mason |
 | Mermaid syntax check (`mermaid-check file.md...`: `mermaid.parse()` on every block in headless Brave; the `mermaid` package is pinned, no Puppeteer, no Chromium download) | `mermaid-check` script | `dot_local/bin/`, mise (npm) |

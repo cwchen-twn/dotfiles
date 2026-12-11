@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>cwchen-twn/renovate-config:fast"
+  ],
+  "enabledManagers": [
+    "mise",
+    "pre-commit",
+    "github-actions",
+    "custom.regex"
+  ],
+  "pre-commit": {
+    "enabled": true
+  }
+}

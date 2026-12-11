@@ -1,0 +1,252 @@
+#!/usr/bin/env bash
+# agents-doctor: report each repo's drift from the shared agent and Makefile standard. It never edits.
+#
+#   agents-doctor [<repo-checkout>...]
+#
+# Without arguments it checks every git checkout under the roots in AGENTS_DOCTOR_ROOT (colon-separated, default
+# ~/Documents/Gitea:~/Documents/Gitlab), down to 6 levels (GitLab groups nest); a `.claude/worktrees/*` checkout is a
+# worktree, not a repo, and is skipped. Checks per repo, one line each:
+#   profile   a `## Git profile` heading in CLAUDE.md or AGENTS.md
+#   makefile  a Makefile with the contract targets help, init, tidy, lint, test, audit. The targets come from make
+#             itself (`make -pRrq :` prints its rule database, `include`d files and stack snippets included).
+#   renovate  a renovate.json
+#   claude-md CLAUDE.md of at most 12 KB (12288 bytes)
+#   skills    no repo skill that duplicates a shared one (git-flow, makefile, handoff; the dirs are read from
+#             AGENTS_DOCTOR_SKILLS, default ~/.config/agents/skills). A skill duplicates one when its directory name
+#             contains the shared skill's name, or is `git`/`make` as a word (`git-skill`), or its description holds
+#             that skill's key phrase (git-flow: "git workflow"; makefile: "makefile"; handoff:
+#             "handoff"). commit-style (the allowed override) and openspec-* are never flagged.
+#   rules     every .claude/rules/*.md has `paths:` in its frontmatter
+# Lines: `ok    <repo> <check>`, `DRIFT <repo> <check>: <what>`, `SKIP  <repo> <check>: <why not applicable>`,
+# `ERROR <repo> <check>: <why it could not run>`. A check that cannot run is ERROR, never ok.
+# Exit status: 0 no drift, 1 drift, 2 an error (wins over drift).
+set -euo pipefail
+
+ROOTS=${AGENTS_DOCTOR_ROOT:-$HOME/Documents/Gitea:$HOME/Documents/Gitlab}
+SKILLS=${AGENTS_DOCTOR_SKILLS:-$HOME/.config/agents/skills}
+CONTRACT=(help init tidy lint test audit)
+SHARED=(git-flow makefile handoff)
+MAX_CLAUDE=12288
+
+drift=0 errors=0 repos=0
+
+usage() {
+    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+    exit "${1:-0}"
+}
+ok() { printf 'ok    %s %s\n' "$repo" "$1"; }
+skip() { printf 'SKIP  %s %s: %s\n' "$repo" "$1" "$2"; }
+bad() {
+    printf 'DRIFT %s %s: %s\n' "$repo" "$1" "$2"
+    drift=$((drift + 1))
+}
+err() {
+    printf 'ERROR %s %s: %s\n' "$repo" "$1" "$2"
+    errors=$((errors + 1))
+}
+
+# readable <file>: a regular file we can open
+readable() { [ -f "$1" ] && [ -r "$1" ]; }
+
+# frontmatter_key <file> <key>: the key is set in the YAML frontmatter (first line ---, closed by ---)
+frontmatter_key() {
+    awk -v key="$2" 'NR == 1 { if ($0 != "---") exit 1; next }
+         $0 == "---" { exit found ? 0 : 1 }
+         index($0, key ":") == 1 { found = 1 }
+         END { if (!found) exit 1 }' "$1"
+}
+
+check_profile() {
+    local f found=0 seen=0
+    for f in CLAUDE.md AGENTS.md; do
+        [ -e "$dir/$f" ] || continue
+        seen=1
+        if ! readable "$dir/$f"; then
+            err profile "cannot read $f"
+            return
+        fi
+        if grep -q '^## Git profile' "$dir/$f"; then found=1; fi
+    done
+    if [ $found = 1 ]; then ok profile; elif [ $seen = 1 ]; then bad profile "no '## Git profile' in CLAUDE.md or AGENTS.md"; else bad profile "no CLAUDE.md or AGENTS.md"; fi
+}
+
+check_makefile() {
+    local mf="" f out rc=0 errout t missing=()
+    for f in GNUmakefile makefile Makefile; do
+        if [ -e "$dir/$f" ]; then
+            mf=$f
+            break
+        fi
+    done
+    if [ -z "$mf" ]; then
+        bad makefile "no Makefile"
+        return
+    fi
+    readable "$dir/$mf" || {
+        err makefile "cannot read $mf"
+        return
+    }
+    command -v make >/dev/null || {
+        err makefile "make is not installed"
+        return
+    }
+    # The one expected failure is "no rule to make target ':'": the database was printed before it.
+    errout=$(mktemp)
+    out=$(cd "$dir" && env -u MAKEFLAGS -u MAKELEVEL -u MFLAGS timeout 60 make -pRrq : 2>"$errout") || rc=$?
+    if [ "$rc" = 124 ] || ! grep -qE "^make(\[[0-9]+\])?: \*\*\* No rule to make target ':'\.  Stop\.$" "$errout" \
+        || [ "$(grep -cv "No rule to make target ':'" "$errout" || true)" != 0 ]; then
+        err makefile "make cannot read $mf: $(head -n 1 "$errout")"
+        rm -f "$errout"
+        return
+    fi
+    rm -f "$errout"
+    for t in "${CONTRACT[@]}"; do
+        grep -q "^$t:" <<<"$out" || missing+=("$t")
+    done
+    if [ ${#missing[@]} -eq 0 ]; then ok makefile; else bad makefile "missing target(s): ${missing[*]}"; fi
+}
+
+check_renovate() {
+    if [ -e "$dir/renovate.json" ]; then ok renovate; else bad renovate "no renovate.json"; fi
+}
+
+check_claude_md() {
+    local size
+    if [ ! -e "$dir/CLAUDE.md" ]; then
+        skip claude-md "no CLAUDE.md"
+        return
+    fi
+    size=$(wc -c <"$dir/CLAUDE.md" 2>/dev/null) || {
+        err claude-md "cannot read CLAUDE.md"
+        return
+    }
+    size=${size// /}
+    if [ "$size" -gt "$MAX_CLAUDE" ]; then bad claude-md "$size bytes, over $MAX_CLAUDE (12 KB)"; else ok claude-md; fi
+}
+
+# skill_dup <skill dir name> <description> <shared skill>: prints why, returns 0 when it duplicates
+skill_dup() {
+    local name=$1 desc=${2,,} shared=$3 phrase
+    case $name in commit-style | openspec-*) return 1 ;; esac
+    if [[ $name == *"$shared"* ]]; then
+        echo "its name contains '$shared'"
+        return 0
+    fi
+    case $shared in
+        git-flow) phrase='git workflow|issue → branch' ;;
+        makefile) phrase='makefile' ;;
+        handoff) phrase='handoff|hand-off' ;;
+    esac
+    if [[ $shared == git-flow && $name =~ (^|[-_])git([-_]|$) ]] || [[ $shared == makefile && $name =~ (^|[-_])make([-_]|$) ]]; then
+        echo "its name is a '${name}' skill"
+        return 0
+    fi
+    if [[ $desc =~ $phrase ]]; then
+        echo "its description covers the same ground (${BASH_REMATCH[0]})"
+        return 0
+    fi
+    return 1
+}
+
+check_skills() {
+    local s d name desc why found=0
+    for s in "${SHARED[@]}"; do
+        readable "$SKILLS/$s/SKILL.md" || {
+            err skills "shared skill $s not found in $SKILLS"
+            return
+        }
+    done
+    [ -d "$dir/.claude/skills" ] || {
+        ok skills
+        return
+    }
+    for d in "$dir"/.claude/skills/*/; do
+        [ -d "$d" ] || continue
+        name=$(basename "$d")
+        desc=""
+        if [ -e "$d/SKILL.md" ]; then
+            readable "$d/SKILL.md" || {
+                err skills "cannot read $name/SKILL.md"
+                return
+            }
+            desc=$(sed -n 's/^description: *//p' "$d/SKILL.md" | head -n 1)
+        fi
+        for s in "${SHARED[@]}"; do
+            if why=$(skill_dup "$name" "$desc" "$s"); then
+                bad skills "repo skill $name duplicates $s ($why)"
+                found=1
+                break
+            fi
+        done
+    done
+    [ $found = 1 ] || ok skills
+}
+
+check_rules() {
+    local f found=0 n=0
+    [ -d "$dir/.claude/rules" ] || {
+        ok rules
+        return
+    }
+    for f in "$dir"/.claude/rules/*.md; do
+        [ -e "$f" ] || continue
+        n=$((n + 1))
+        readable "$f" || {
+            err rules "cannot read $(basename "$f")"
+            return
+        }
+        if ! frontmatter_key "$f" paths; then
+            bad rules "$(basename "$f") has no 'paths:' in its frontmatter (it loads in every session)"
+            found=1
+        fi
+    done
+    [ $found = 1 ] || ok rules
+}
+
+check_repo() {
+    dir=$1
+    repo=$(basename "$dir")
+    repos=$((repos + 1))
+    if [ ! -d "$dir" ] || [ ! -r "$dir" ] || [ ! -x "$dir" ]; then
+        err repo "cannot read $dir (not a readable directory)"
+        return
+    fi
+    check_profile
+    check_makefile
+    check_renovate
+    check_claude_md
+    check_skills
+    check_rules
+}
+
+case ${1:-} in -h | --help) usage ;; esac
+
+targets=()
+if [ $# -gt 0 ]; then
+    targets=("$@")
+else
+    IFS=: read -ra rootlist <<<"$ROOTS"
+    for r in "${rootlist[@]}"; do
+        if [ ! -d "$r" ]; then
+            repo=$r
+            err root "root $r is not a directory"
+            continue
+        fi
+        while IFS= read -r g; do
+            case ${g#"$r"} in */.claude/worktrees/*) continue ;; esac # relative to the root: the root may itself be in a worktree
+            targets+=("$(dirname "$g")")
+        done < <(find "$r" -maxdepth 6 -name .git -not -path '*/node_modules/*' | sort)
+    done
+fi
+
+for t in ${targets[@]+"${targets[@]}"}; do
+    check_repo "$t"
+done
+
+if [ "$repos" = 0 ] && [ "$errors" = 0 ]; then
+    echo "agents-doctor: no git checkout found under $ROOTS" >&2
+    exit 2
+fi
+printf 'agents-doctor: %d repo(s), %d drift, %d error(s)\n' "$repos" "$drift" "$errors"
+if [ "$errors" -gt 0 ]; then exit 2; fi
+if [ "$drift" -gt 0 ]; then exit 1; fi
