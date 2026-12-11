@@ -132,6 +132,8 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   A `lint/hygiene` target that runs the file hooks on every file skips both (`SKIP=make-lint,make-audit,...`), or
   they recurse.
 
+  Catch-up, excludes, `--all-files` scope: [references/pre-commit.md](references/pre-commit.md).
+
   A script that make targets or hooks call finds the repo root from its own path
   (`cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd`) or from make's `$(CURDIR)` passed in, never with
   `git rev-parse --show-toplevel`. In a worktree the hook exports `GIT_DIR`, so `git -C <subdir> rev-parse
