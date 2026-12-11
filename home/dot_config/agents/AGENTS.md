@@ -143,6 +143,13 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   The same holds for a check over a command's output: it also fails when the command fails or is missing, and empty
   output alone never means "nothing found" (cwchen-twn/catopia-disk#7: a loop-device leak sweep reading `losetup`
   would have passed when `losetup` itself failed).
+- **A name read from git is untrusted once it lands in a command.** Git allows `;`, `$`, a backtick, `&`, `|` and
+  quotes in ref names, and origin/HEAD and remote branch names come from the remote. A hook, skill or script that
+  puts a ref name (branch, tag, origin/HEAD) or another value read from git or a remote into a command, one a shell
+  runs or one the agent is told to run, allowlists it first (`^[A-Za-z0-9._/-]+$`) and falls back to a safe default.
+  Pass it to a program as a single argument rather than building a command string from it. Example:
+  `home/dot_claude/hooks/executable_main-worktree-guard.sh` (#231), where a default branch named `x;id$(id)` would
+  have become part of the command its deny message tells the agent to run.
 - **Probe a claim about tool behaviour or policy before it lands.** A claim about how a tool, the kernel or a runtime
   behaves, or about a distribution's or package archive's policy, from a design, a brief, a lesson or a reviewer, gets
   checked before it goes into docs or code: a probe (a throwaway command in `build/`) for behaviour, the primary source
