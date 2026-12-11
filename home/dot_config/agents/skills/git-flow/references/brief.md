@@ -40,8 +40,9 @@ hispydevelopteam/his_internacion#405 the checkout was 12 commits behind, and #40
 part of the brief has landed, say so and shrink the scope. A stale main checkout can also load an outdated repo skill
 (`.claude/skills/*`) that outranks git-flow; the user decides whether to fast-forward it (his_internacion!598).
 
-**Name the area's rule files under Steps, as "read first".** List the repo's `.claude/rules/` files and
-`~/.config/agents/rules/` whose `paths:` match the files the steps touch (`RULES.md` lists the patterns). A rule loads
+**Name the area's rule files under Steps, as "read first".** List the rule files whose `paths:` match the files the
+steps touch: the shared ones from `~/.config/agents/RULES.md`, which indexes only those, and the repo's own from the
+`paths:` front matter of each `.claude/rules/*.md`, read directly. A rule loads
 only when its session reads or edits a matching file, so an implementer, or a session editing through a shell
 command, may never load it. In cwchen-twn/career#46 the CI agent limits of `make week/evaluate` weren't loaded by a
 Makefile edit until the review added `Makefile` to the rule's `paths:`.
