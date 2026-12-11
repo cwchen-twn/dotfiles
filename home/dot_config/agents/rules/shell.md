@@ -6,6 +6,7 @@ paths:
   - "**/Makefile"
   - "**/*.mk"
   - "**/*.py"
+  - "**/*.go"
   - "**/*.fish"
   - "**/executable_*"
   - "**/run_*"
