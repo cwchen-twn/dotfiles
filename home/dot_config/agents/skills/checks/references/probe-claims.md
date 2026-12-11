@@ -14,7 +14,8 @@ against the real guest before a long run. In cwchen-twn/catopia-disk#19 a finder
 `TRAN`, a guess: `lsblk` reports `TRAN=virtio`. It cost one 15-minute VM run, where a 10-second probe would have
 shown it.
 
-A probe of a CLI that talks to a service runs with `HOME` and `XDG_CONFIG_HOME` pointed into `build/`, so it can't
-read or change the user's real config and session. In cwchen-twn/catopia-disk#15 `bw --version` and `bw get item`
-wrote `~/.config/Bitwarden CLI/data.json` and fetched config from the service. Report any file a probe wrote outside
-the worktree by what it holds, never as "empty" unseen.
+A probe of a CLI that talks to a service runs with `HOME` and every `XDG_*_HOME` (`CONFIG`, `DATA`, `CACHE`,
+`STATE`) pointed into `build/`, so it can't read or change the user's real config, data and session: a session that
+exports them keeps them on the real dirs when only `HOME` moves. In cwchen-twn/catopia-disk#15 `bw --version` and
+`bw get item` wrote `~/.config/Bitwarden CLI/data.json` and fetched config from the service. Report any file a probe
+wrote outside the worktree by what it holds, never as "empty" unseen.
