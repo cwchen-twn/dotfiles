@@ -12,7 +12,9 @@ the ones that match the work before writing the check:
 |---|---|
 | a parser, a classifier, a renderer, or the fixtures they are tested against | [real-fixtures.md](references/real-fixtures.md) |
 | a checker of hand-written text, a reference into an editable file, a check over a command's output | [fail-loud.md](references/fail-loud.md) |
+| a check that walks a hand-kept list, or must skip what a generator wrote | [expected-set.md](references/expected-set.md) |
+| a value shown to a person and also used as a lookup key | [raw-and-display.md](references/raw-and-display.md) |
 | a message that advises a command another component checks | [tied-both-ways.md](references/tied-both-ways.md) |
 | a translation or shortened variant, or a reviewer prompt over a rendered or derived text | [derived-text.md](references/derived-text.md) |
-| a design, brief, lesson or review finding that claims how a tool or a policy behaves | [probe-claims.md](references/probe-claims.md) |
+| a design, brief, lesson or review finding that claims how a tool or a policy behaves, a probe of a service CLI, a device finder run in a guest | [probe-claims.md](references/probe-claims.md) |
 | a benchmark or a fixture that bulk-inserts into Postgres | [benchmarks.md](references/benchmarks.md) |

@@ -8,3 +8,13 @@ reach a privileged container only with `--network host`; `OPTIONS="last_rule"` c
 a 10-second probe, just before they went into the design as fact. In cwchen-twn/dotfiles#220, "the RC bug will
 autoremove net-tools from testing" came from a PR's lessons; UDD's key-packages list disproved it (key packages
 aren't autoremoved) before it became a rule.
+
+A script that runs inside a VM or container and selects devices (`lsblk`, udev properties) has its selection probed
+against the real guest before a long run. In cwchen-twn/catopia-disk#19 a finder picked the second disk by an empty
+`TRAN`, a guess: `lsblk` reports `TRAN=virtio`. It cost one 15-minute VM run, where a 10-second probe would have
+shown it.
+
+A probe of a CLI that talks to a service runs with `HOME` and `XDG_CONFIG_HOME` pointed into `build/`, so it can't
+read or change the user's real config and session. In cwchen-twn/catopia-disk#15 `bw --version` and `bw get item`
+wrote `~/.config/Bitwarden CLI/data.json` and fetched config from the service. Report any file a probe wrote outside
+the worktree by what it holds, never as "empty" unseen.

@@ -1,0 +1,13 @@
+# The expected set comes from the source of truth
+
+A check that walks a hand-kept list (an allowlist, a registry, a table of covered items) passes for an item nobody
+added to the list. Give it a test that takes the expected members from the code and fails, naming each one missing
+from the list. A scratch mutation that drops one entry shows that test failing. Example:
+hispydevelopteam/PoliciaAPI!314, where the gating tests walked only `GATED_BLUEPRINTS`, and a new test takes every
+view that carries `required_permisos` from the code.
+
+The same holds for a check that must skip what a generator wrote (fakes, redactions, test doubles): it takes the
+generator's own list of what it wrote and skips a hit only inside one. A shape pattern guesses, and a real value of
+that shape passes. Example: cwchen-twn/catopia-disk#20, where masking the scrubber's fakes by shape (`0000xxxx`) took
+four review rounds of holes (a real ID shaped like a fake, a `-01` suffix, a neighbouring hex digit). It stopped when
+the scrubber returned the fakes it wrote.
