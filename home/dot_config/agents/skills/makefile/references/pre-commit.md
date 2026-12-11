@@ -9,12 +9,15 @@ hispydevelopteam/PoliciaAPI!312 (#186).
   (`Optional[X]` to `X | None`); "fix once, then commit" would have committed a file the next run changes.
 - **Vendored and frozen trees are excluded from whitespace and format hooks.** A vendored upstream chart must stay
   byte-identical for re-vendoring, and an archived record (`openspec/changes/archive/`) is frozen. Set `exclude:` on
-  those hooks only, never at the top level: a top-level one also hides the paths from detect-private-key, gitleaks
-  and the syntax checks.
+  every hook that rewrites or rejects that content: the whitespace, end-of-file and format hooks, and `check-yaml`
+  for a chart's `{{ }}` templates. Never at the top level: that also hides the paths from detect-private-key and
+  gitleaks. A YAML anchor keeps the pattern in one place:
 
   ```yaml
   - id: trailing-whitespace
-    exclude: ^(charts/zammad/|openspec/changes/archive/)
+    exclude: &vendored ^(charts/zammad/|openspec/changes/archive/)
+  - id: end-of-file-fixer
+    exclude: *vendored
   ```
 
 - **`--all-files` doesn't widen every hook.** Read each hook's `entry` and `pass_filenames` in its repo's
