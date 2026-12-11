@@ -43,3 +43,17 @@ hispydevelopteam/PoliciaAPI!312 (#186). Two more, on what the hooks run, are at 
     unchecked. Push one branch per call, as git-flow does.
 
   Example: PoliciaAPI!316.
+- **A tool pinned in `mise.toml` and in CI gets the same Renovate datasource and depName on both pins.** With
+  only the CI pin's `# renovate: datasource=pypi depName=pre-commit` comment, Renovate bumps CI alone and it drifts
+  from the local gate. A repo that doesn't enable the `mise` manager adds a regex one for the `mise.toml` line:
+
+  ```json
+  {"customType": "regex", "managerFilePatterns": ["/^mise\\.toml$/"],
+   "matchStrings": ["\\npre-commit = \"(?<currentValue>[^\"]+)\""],
+   "datasourceTemplate": "pypi", "depNameTemplate": "pre-commit"}
+  ```
+
+  Check it by running each pin's matchString in Node over its own file and comparing depName, datasource and
+  currentValue across the files. Renovate runs RE2, matching per file: `^` and `$` anchor the whole file unless the
+  pattern sets `(?m)`, which native JS rejects inline ("Invalid group"), so the probe turns it into the `m` flag.
+  Example: hispydevelopteam/PoliciaAPI!317 (#193), where `/code-review` caught a `mise.toml` pin with no manager.
