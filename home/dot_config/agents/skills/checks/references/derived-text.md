@@ -16,3 +16,16 @@ decisions, probe facts, risks, tasks, specs), and each one is a derived copy of 
 artifact for the rule's old wording and numbers before committing, and fix every hit. Example:
 cwchen-twn/catopia-disk#32, where four of six `/code-review` fix rounds found only leftovers: a bound or exception
 fixed in one design decision and still stated the old way in the probe facts, the risks, a task or a spec.
+
+**Text moved out of one file into several is checked line by line against the file it left.** "Nothing was dropped"
+is then a listing, not a reading: every non-blank line of the old file that isn't a whole line of the new files
+together. In cwchen-twn/rigel-ledger#171, which split CLAUDE.md into seven `.claude/rules/*.md` files, it listed only
+five renamed headings. `-e` keeps a line that starts with `-` (a list item) from being read as a flag:
+
+```bash
+git show origin/main:CLAUDE.md >build/old.md
+cat .claude/rules/*.md >build/new.md
+while IFS= read -r line; do
+  [ -n "$line" ] && ! grep -qxFs -e "$line" build/new.md && printf '%s\n' "$line"
+done <build/old.md
+```

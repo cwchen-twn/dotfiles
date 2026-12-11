@@ -15,6 +15,6 @@ the ones that match the work before writing the check:
 | a check that walks a hand-kept list, or must skip what a generator wrote | [expected-set.md](references/expected-set.md) |
 | a value shown to a person and also used as a lookup key | [raw-and-display.md](references/raw-and-display.md) |
 | a message that advises a command another component checks | [tied-both-ways.md](references/tied-both-ways.md) |
-| a translation or shortened variant, a reviewer prompt over a derived text, a fix to a proposal or spec | [derived-text.md](references/derived-text.md) |
+| a translation or shortened variant, text moved into other files, a reviewer prompt over a derived text, a fix to a proposal or spec | [derived-text.md](references/derived-text.md) |
 | a design, brief, lesson or review finding that claims how a tool or a policy behaves, a probe of a service CLI, a device finder run in a guest | [probe-claims.md](references/probe-claims.md) |
 | a benchmark or a fixture that bulk-inserts into Postgres | [benchmarks.md](references/benchmarks.md) |
