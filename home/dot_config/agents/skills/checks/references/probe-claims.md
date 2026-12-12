@@ -48,3 +48,8 @@ A matcher check names the glob dialect it follows, and is probed on real input. 
 brace expansion, which Claude's `paths:` globs do. The dead `paths:` check of agents-doctor was tested with fixtures
 written from the expected shapes and passed; only the run on real roots showed 13 false DRIFTs for brace entries
 (cwchen-twn/dotfiles#288, PR #300).
+
+A probe plan names what the probe itself needs authorised (credentials, a password prompt, root, a device) and who
+supplies it, besides the risk of its effect. In cwchen-twn/catopia-disk#37 a plan to probe polkit behaviour on a loop
+device named the effect's risk, but setting the probe up (`udisksctl loop-setup`) itself needs an admin password, so it
+couldn't run unattended.
