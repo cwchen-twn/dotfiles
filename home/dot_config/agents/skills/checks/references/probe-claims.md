@@ -53,3 +53,10 @@ A probe plan names what the probe itself needs authorised (credentials, a passwo
 supplies it, besides the risk of its effect. In cwchen-twn/catopia-disk#37 a plan to probe polkit behaviour on a loop
 device named the effect's risk, but setting the probe up (`udisksctl loop-setup`) itself needs an admin password, so it
 couldn't run unattended.
+
+A lint probe on a test file checks that the linter counted the file. The repo's markdownlint-cli2 config has `globs:`
+and `gitignore: true`, so a test file under the gitignored `build/` is dropped from the run: with the repo config the
+probe printed "Linting: 60 files" (the repo's own files, not the test file) and "Summary: 0 issues in 0 files", a
+pass that checked nothing. Run it from a directory holding a copy of the config without its `globs:` section
+(`sed "/^globs:/,\$d"`), next to a known-bad file as the positive: it printed "Linting: 1 file", and the bad file
+reported MD018 and MD012. Read "Linting: N files" before reading a pass as a result (PR #311, #306).
