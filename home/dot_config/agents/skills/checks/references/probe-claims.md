@@ -38,3 +38,8 @@ probe #283's Renovate regex manager "with Renovate's JS regex engine (`node -e`)
 (node-re2, per Renovate's regex manager docs), not native JS `RegExp`. Native JS rejected PoliciaAPI's
 `(?m)^pnpm = …` matchString with "Invalid group", and the probe had to turn the inline flag into the `m` flag to run
 at all (PR #289, "Testing done").
+
+A brief's claim about what the current code does ("X already does Y") is a claim like any other: one grep of the code
+settles it before the hand-off. The #263 brief said `templates/rust.mk` already ran `cargo fmt --all --check` in
+`rust/lint` and told the change to move only the docs; the check ran only in `rust/audit`. The contract table had been
+changed to match the claim when `/code-review` caught it (fixed in e4c53a7, PR #291).
