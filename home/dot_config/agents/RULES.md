@@ -25,7 +25,6 @@ when a matching file is read or edited. The index is kept by hand and `make lint
 ## rules/shell.md: untrusted git names, privileged containers, flag forms, no-replace publish, traps, socket paths
 
 - `**/*.sh`
-- `**/*.bash`
 - `**/*.sh.tmpl`
 - `**/Makefile`
 - `**/*.mk`

@@ -1,7 +1,6 @@
 ---
 paths:
   - "**/*.sh"
-  - "**/*.bash"
   - "**/*.sh.tmpl"
   - "**/Makefile"
   - "**/*.mk"
