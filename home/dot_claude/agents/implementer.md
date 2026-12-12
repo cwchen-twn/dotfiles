@@ -29,9 +29,9 @@ after you. Your input is:
   commit. Fix what they report. Never use `--no-verify`. If a check needs something you can't provide (a service, a
   secret), report it under "Could not run".
 - **Commit only after a passing check.** Run the gate (or `make test`) in its own Bash call, read the result, then
-  commit in a separate call; never chain them. Judge the gate by its own exit status: `make audit >build/audit.log
-  2>&1; echo $?`, then read the log's tail. Never pipe it into `tail`, `head` or `grep`: the pipe's status is theirs
-  (cwchen-twn/dotfiles#294: a failing shfmt looked like a pass until the commit hook refused).
+  commit in a separate call; never chain them. Judge the gate by its exit status: `mkdir -p build; make
+  audit >build/audit.log 2>&1; echo $?`, then read the log. Never pipe it into `tail`, `head` or `grep`: the pipe's
+  status is theirs (cwchen-twn/dotfiles#294: a failing shfmt seemed to pass until the hook refused).
 - **Stage the whole build.** The pre-commit hook stashes unstaged and untracked files and lints the rest, so a commit
   that leaves part of the build unstaged fails. Stage everything the commit needs to build; don't split commits by
   file.
