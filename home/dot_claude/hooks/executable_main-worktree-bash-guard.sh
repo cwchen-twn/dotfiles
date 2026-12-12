@@ -162,6 +162,14 @@ strip_heredocs() { # strip_heredocs <command>: print it without heredoc bodies
             continue
         fi
         out+=$line$'\n'
+        # ${s:i:1} costs time in proportion to the line's length, so heredoc_delim's scan grows with the square of
+        # it: one 98 KB line took 24 s. The line is part of the stripped text, which may not pass 8000 characters,
+        # so stop before scanning it: print the length so far (out ends in this non-empty line and one newline) and
+        # exit 3, and the caller asks with the same reason as for a long stripped text.
+        if [[ $line == *'<<'* ]] && ((${#out} - 1 > 8000)); then
+            printf '%s' $((${#out} - 1))
+            exit 3
+        fi
         heredoc_delim "$line"
         if [[ -n $hd_delim ]]; then
             delim=$hd_delim
@@ -515,10 +523,17 @@ parse() {
 
 # The parse reads a character per loop turn, about 5 KB a second, and strip_heredocs a line per turn: a longer
 # command would run into the hook's timeout, which lets the call through. Ask instead of reading it. Heredoc bodies
-# count only toward the first, looser limit (real commands reach 18 KB, mostly heredoc bodies).
+# count only toward the first, looser limit (real commands reach 18 KB, mostly heredoc bodies). strip_heredocs checks
+# the second limit itself before it scans a line for a heredoc (exit 3).
 ((${#cmd} <= 100000)) || emit "main-worktree-bash-guard: the command is too long to read (${#cmd} characters): asking in case it writes into a git-flow repo's main checkout"
-body=$(strip_heredocs "$cmd")
-((${#body} <= 8000)) || emit "main-worktree-bash-guard: the command is too long to read (${#body} characters without heredoc bodies): asking in case it writes into a git-flow repo's main checkout"
+too_long() { # too_long <length>: ask, the stripped text is over its cap
+    emit "main-worktree-bash-guard: the command is too long to read ($1 characters without heredoc bodies): asking in case it writes into a git-flow repo's main checkout"
+}
+rc=0
+body=$(strip_heredocs "$cmd") || rc=$?
+if ((rc == 3)); then too_long "$body"; fi
+((rc == 0)) || exit "$rc"
+((${#body} <= 8000)) || too_long "${#body}"
 parse "$body"
 ((${#f_kind[@]})) || exit 0
 [[ -n $cwd ]] || emit "main-worktree-bash-guard: no working directory in the hook input: cannot tell which repo the command writes to"
