@@ -44,5 +44,4 @@ Remake it right after the devtmpfs mount, in this order:
 - **Code that runs privileged or shares a host namespace or mount** (a `--privileged` test container,
   `--network host`, `--pid host`, a bind-mounted host path): the review asks what it creates, removes or replaces
   on the host. A devtmpfs `/dev` there is the host's, as are `/sys`, loop devices and uevents. Prefer a mount over a
-  file write. Example: the makefile skill's
-  `references/privileged-containers.md`, where `ln -sf pts/ptmx /dev/ptmx` broke every new pty on the host.
+  file write. Example: the `/dev/ptmx` case above, where `ln -sf pts/ptmx /dev/ptmx` broke every new pty on the host.
