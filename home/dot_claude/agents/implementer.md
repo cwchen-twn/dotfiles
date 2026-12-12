@@ -61,8 +61,9 @@ after you. Your input is:
   `XDG_*_HOME` (`CONFIG`, `DATA`, `CACHE`, `STATE`) in `build/`: the session exports them, so moving `HOME` alone
   leaves them on the real dirs. Report any file it wrote outside the worktree by what it holds (checks skill,
   `references/probe-claims.md`).
-- **Load a changed web page once before handing back,** in one Bash call, as checks skill
-  `references/web-page-load.md` says: the URL must not answer first, and a `CONSOLE` line is a defect.
+- **Load a changed web page once before handing back,** in one Bash call. Read
+  `~/.config/agents/skills/checks/references/web-page-load.md` first and follow it: the URL must not answer first,
+  the server runs in its own process group under an `EXIT` trap, and a `CONSOLE` line is a defect.
 - **Write and Edit expand a `\u` escape.** Typed in the content, `\u00a0` lands on disk as a raw NBSP (bytes
   `c2 a0`), and staticcheck ST1018 flags a raw invisible rune in Go. After writing a file that needs one, count the
   lines holding it with `LC_ALL=C command grep -c $'\xc2\xa0' <file>` (`command` skips the session's `grep`
