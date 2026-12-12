@@ -57,6 +57,12 @@ it": compressing again and again wears down the bullets other lessons wrote. Exa
 (8184 of 8192 bytes) and `rules/shell.md` (4069 of 4096) moved self-contained bullets to linked references: one
 from `implementer.md`, three from `shell.md` to reach 500 bytes of slack.
 
+A bullet moved out of an auto-loaded file (an agent definition, a path-scoped rule) leaves a pointer its reader can
+follow: the reference's absolute path (`~/.config/agents/skills/<skill>/references/<file>.md`), because the
+implementer has no Skill tool and a skill triggers only on its own kind of work, and the warning that must be seen
+when that file loads stays in place. Example: the three pointers of PR #311, fixed in d6c05c0 (the `shell.md` one had
+dropped the host-`/dev` warning that AGENTS.md sends reviewers to).
+
 **A commit cited in an issue, lesson or doc is the hash on the target branch, not the PR branch's.** The server-side
 rebase merge (`"Do":"rebase"`) gives each commit a new hash, so the one in the PR's notes is on no branch of origin and
 a reader can't open it or review its range. Check each cited hash with `git branch -r --contains <hash>` (or `git
