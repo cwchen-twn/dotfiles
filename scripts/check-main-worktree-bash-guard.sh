@@ -168,6 +168,29 @@ $(printf 'git status --short\n%.0s' $(seq 1000))EOF"
 # Over 100000 characters, heredoc bodies included, it asks before stripping them (strip_heredocs is slow too).
 t too-long-heredoc ask "$wt" "cat <<'EOF' 2>&1
 $(printf 'git status --short\n%.0s' $(seq 6000))EOF"
+# One long line with a `<<` (here a here-string at its end) asks without scanning it for a heredoc: the scan grows
+# with the square of the line's length, and one 98 KB line took 24 s, past the hook's timeout. A line at the
+# 8000-character cap is still scanned, and passes. Both finish within a quarter of the timeout in settings.json.tmpl.
+timeout=$(awk '/main-worktree-bash-guard\.sh/ { f = 1 } f && /"timeout"/ { gsub(/[^0-9]/, ""); print; exit }' \
+    home/dot_claude/settings.json.tmpl)
+[ -n "$timeout" ] || {
+    echo "check-main-worktree-bash-guard: no timeout for the hook in home/dot_claude/settings.json.tmpl" >&2
+    exit 1
+}
+now() { python3 -c 'import time; print(time.monotonic())'; }
+timed() { # timed <t arguments>: t, and fail when the hook takes more than a quarter of its timeout
+    local s e
+    s=$(now)
+    t "$@"
+    e=$(now)
+    if awk -v s="$s" -v e="$e" -v lim="$timeout" 'BEGIN { exit !(e - s > lim / 4) }'; then
+        echo "FAIL $1: took $(awk -v s="$s" -v e="$e" 'BEGIN { printf "%.2f", e - s }') s, over a quarter of the hook's ${timeout} s timeout" >&2
+        fail=1
+    fi
+}
+fill=$(printf 'a %.0s' $(seq 50000))
+timed long-line-herestring ask "$wt" "make lint ${fill:0:99980}<<<x"
+timed cap-line-herestring none "$wt" "make lint ${fill:0:7985}<<<x"
 t wt-redirect-abs none "$main" "echo hi > $wt/build/log.txt"
 t wt-redirect-in-main-cwd none "$main" "echo hi > .claude/worktrees/1-issue/notes.txt"
 t cd-wt-make none "$main" "cd $wt && make tidy"
