@@ -43,3 +43,8 @@ A brief's claim about what the current code does ("X already does Y") is a claim
 settles it before the hand-off. The #263 brief said `templates/rust.mk` already ran `cargo fmt --all --check` in
 `rust/lint` and told the change to move only the docs; the check ran only in `rust/audit`. The contract table had been
 changed to match the claim when `/code-review` caught it (fixed in e4c53a7, PR #291).
+
+A matcher check names the glob dialect it follows, and is probed on real input. git's `:(glob)` pathspec has no `{a,b}`
+brace expansion, which Claude's `paths:` globs do. The dead `paths:` check of agents-doctor was tested with fixtures
+written from the expected shapes and passed; only the run on real roots showed 13 false DRIFTs for brace entries
+(cwchen-twn/dotfiles#288, PR #300).
