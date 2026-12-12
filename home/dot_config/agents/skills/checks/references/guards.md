@@ -10,5 +10,5 @@ complete (`rules/claude-config.md`, the allowlist bullet) has spellings it can't
 the PR body, and don't start another round for them.
 
 Example: cwchen-twn/dotfiles#293 (#282), the Bash main-worktree guard. The branch review found 9 issues, fixed in
-c4d09ee; that commit's range review found 3 regressions, and the next fix commit's 2 more. Only the range reviews
-caught them.
+8a9e1a6; that commit's range review found 3 regressions (fixed in f15b922), and f15b922's range review 2 more
+(884933d). Only the range reviews caught them.
