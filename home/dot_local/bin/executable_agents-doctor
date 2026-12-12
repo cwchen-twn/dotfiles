@@ -26,8 +26,10 @@
 #             read; any other is an ERROR) matches a tracked file (`git ls-files -- ":(glob)<pattern>"`), else the glob is
 #             dead and the rule never loads. After all repos, each item of the user-level rules (AGENTS_DOCTOR_RULES,
 #             default ~/.config/agents/rules) must match a tracked file in at least one scanned repo; with no repo
-#             scanned that is an ERROR, never ok. That line is named after the rules directory. A `{a,b}` group is
-#             expanded first (git does not), and the entry is live when one alternative matches.
+#             scanned that is an ERROR, never ok. Only a root scan (no repo arguments) checks the user-level rules; with
+#             arguments that line is a SKIP. A dir that is not the top of a git work tree is not scanned. That line is
+#             named after the rules directory. A `{a,b}` group is expanded first (git does not), and the entry is live
+#             when one alternative matches. A `paths` line other than `paths:` alone, or an empty list, is an ERROR.
 # Lines: `ok    <repo> <check>`, `DRIFT <repo> <check>: <what>`, `SKIP  <repo> <check>: <why not applicable>`,
 # `ERROR <repo> <check>: <why it could not run>`. A check that cannot run is ERROR, never ok.
 # Exit status: 0 no drift, 1 drift, 2 an error (wins over drift).
@@ -253,14 +255,17 @@ check_skills() {
 # rule_items <file>: one line per item of the frontmatter's paths: list, `ITEM<TAB>pattern` or `BAD<TAB>line: why` for a
 # line that is not `  - "pattern"` (the form check-rules-index.sh reads too)
 rule_items() {
-    awk 'NR == 1 { if ($0 != "---") exit; next }
+    awk 'function bad(why) { print "BAD\t" NR ": " why; nbad++ }
+         NR == 1 { if ($0 != "---") { bad("frontmatter does not start on line 1"); exit }; next }
          $0 == "---" { exit }
-         $0 == "paths:" { inpaths = 1; next }
+         $0 == "paths:" { inpaths = 1; seen = 1; next }
+         /^paths/ { inpaths = 0; seen = 1; bad("cannot read this paths line (expected `paths:` alone, then `  - \"pattern\"` items)"); next }
          /^[A-Za-z_-]+:/ { inpaths = 0; next }
          inpaths {
-             if (match($0, /^  - "[^"]+"$/)) print "ITEM\t" substr($0, 6, length($0) - 6)
-             else print "BAD\t" NR ": cannot read this paths: item (expected `  - \"pattern\"`)"
-         }' "$1"
+             if (match($0, /^  - "[^"]+"$/)) { n++; print "ITEM\t" substr($0, 6, length($0) - 6) }
+             else bad("cannot read this paths: item (expected `  - \"pattern\"`)")
+         }
+         END { if (seen && !n && !nbad) print "BAD\t" NR ": empty paths: list" }' "$1"
 }
 
 # expand_braces <pattern>: one line per alternative of the `{a,b}` groups Claude's paths: accepts and git's :(glob) does
@@ -292,10 +297,18 @@ expand_braces() {
          { expand($0) }' <<<"$1"
 }
 
+# is_checkout <dir>: the dir is the top level of a git work tree (a plain dir, or a broken .git, inside another repo is
+# not: git would list the parent's files)
+is_checkout() {
+    local up
+    up=$(git -C "$1" rev-parse --show-cdup 2>/dev/null) && [ -z "$up" ]
+}
+
 # live_in <repo dir> <pattern>: a tracked file of the repo matches the pattern (any brace alternative). Returns 2 when
 # git fails.
 live_in() {
     local out alt
+    is_checkout "$1" || return 2
     while IFS= read -r alt; do
         out=$(git -C "$1" ls-files -- ":(glob)$alt" 2>/dev/null) || return 2
         [ -z "$out" ] || return 0
@@ -372,6 +385,9 @@ check_user_rules() {
                 if [ $rc = 0 ]; then
                     hit=1
                     break
+                elif [ $rc = 2 ]; then
+                    err rules "git cannot list the tracked files of $d"
+                    return
                 fi
             done
             [ $hit = 1 ] || bad rules "$(basename "$f") paths entry $val matches no tracked file in any scanned repo"
@@ -394,7 +410,8 @@ check_repo() {
     check_claude_md
     check_skills
     check_rules
-    scanned+=("$dir")
+    # only a checkout git can list counts as scanned for the user-level rules
+    if is_checkout "$dir"; then scanned+=("$dir"); fi
 }
 
 case ${1:-} in -h | --help) usage ;; esac
@@ -434,7 +451,12 @@ for t in ${targets[@]+"${targets[@]}"}; do
 done
 
 pre=$errors
-check_user_rules
+if [ $# -gt 0 ]; then
+    repo=$USER_RULES
+    skip rules "user-level rules are checked on a root scan (no repo arguments), not against the repos named"
+else
+    check_user_rules
+fi
 if [ "$repos" = 0 ] && [ "$pre" = 0 ]; then
     echo "agents-doctor: no git checkout found under $ROOTS" >&2
     exit 2
