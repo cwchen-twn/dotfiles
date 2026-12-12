@@ -22,7 +22,12 @@
 #             contains the shared skill's name, or is `git`/`make` as a word (`git-skill`), or its description holds
 #             that skill's key phrase (git-flow: "git workflow"; makefile: "task interface", "makefile targets";
 #             handoff: "ends a stage", "new claude session"). commit-style and openspec-* are never flagged.
-#   rules     every .claude/rules/*.md has `paths:` in its frontmatter
+#   rules     every .claude/rules/*.md has `paths:` in its frontmatter, and each item of it (`  - "pattern"`, the only form
+#             read; any other is an ERROR) matches a tracked file (`git ls-files -- ":(glob)<pattern>"`), else the glob is
+#             dead and the rule never loads. After all repos, each item of the user-level rules (AGENTS_DOCTOR_RULES,
+#             default ~/.config/agents/rules) must match a tracked file in at least one scanned repo; with no repo
+#             scanned that is an ERROR, never ok. That line is named after the rules directory. A `{a,b}` group is
+#             expanded first (git does not), and the entry is live when one alternative matches.
 # Lines: `ok    <repo> <check>`, `DRIFT <repo> <check>: <what>`, `SKIP  <repo> <check>: <why not applicable>`,
 # `ERROR <repo> <check>: <why it could not run>`. A check that cannot run is ERROR, never ok.
 # Exit status: 0 no drift, 1 drift, 2 an error (wins over drift).
@@ -30,11 +35,13 @@ set -euo pipefail
 
 ROOTS=${AGENTS_DOCTOR_ROOT:-$HOME/Documents/Gitea:$HOME/Documents/Gitlab}
 SKILLS=${AGENTS_DOCTOR_SKILLS:-$HOME/.config/agents/skills}
+USER_RULES=${AGENTS_DOCTOR_RULES:-$HOME/.config/agents/rules}
 CONTRACT=(help init tidy lint test audit)
 SHARED=(git-flow makefile handoff)
 MAX_CLAUDE=12288
 
 drift=0 errors=0 repos=0
+scanned=()
 
 usage() {
     awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0"
@@ -243,8 +250,61 @@ check_skills() {
     [ $found = 1 ] || ok skills
 }
 
+# rule_items <file>: one line per item of the frontmatter's paths: list, `ITEM<TAB>pattern` or `BAD<TAB>line: why` for a
+# line that is not `  - "pattern"` (the form check-rules-index.sh reads too)
+rule_items() {
+    awk 'NR == 1 { if ($0 != "---") exit; next }
+         $0 == "---" { exit }
+         $0 == "paths:" { inpaths = 1; next }
+         /^[A-Za-z_-]+:/ { inpaths = 0; next }
+         inpaths {
+             if (match($0, /^  - "[^"]+"$/)) print "ITEM\t" substr($0, 6, length($0) - 6)
+             else print "BAD\t" NR ": cannot read this paths: item (expected `  - \"pattern\"`)"
+         }' "$1"
+}
+
+# expand_braces <pattern>: one line per alternative of the `{a,b}` groups Claude's paths: accepts and git's :(glob) does
+# not (`src/{a,b}.py` is `src/a.py` and `src/b.py`); nested groups too. A pattern without a group prints as it is.
+expand_braces() {
+    awk 'function expand(s,    i, c, depth, start, nparts, parts, pre, post, k, a, cur) {
+             start = 0; depth = 0
+             for (i = 1; i <= length(s); i++) {
+                 c = substr(s, i, 1)
+                 if (c == "{") { if (depth == 0) start = i; depth++ }
+                 else if (c == "}" && depth > 0) {
+                     depth--
+                     if (depth == 0) break
+                 }
+             }
+             if (start == 0 || depth != 0) { print s; return }
+             pre = substr(s, 1, start - 1); post = substr(s, i + 1)
+             a = substr(s, start + 1, i - start - 1)
+             nparts = 0; cur = ""; depth = 0
+             for (k = 1; k <= length(a); k++) {
+                 c = substr(a, k, 1)
+                 if (c == "{") depth++
+                 else if (c == "}") depth--
+                 if (c == "," && depth == 0) { parts[++nparts] = cur; cur = "" } else cur = cur c
+             }
+             parts[++nparts] = cur
+             for (k = 1; k <= nparts; k++) expand(pre parts[k] post)
+         }
+         { expand($0) }' <<<"$1"
+}
+
+# live_in <repo dir> <pattern>: a tracked file of the repo matches the pattern (any brace alternative). Returns 2 when
+# git fails.
+live_in() {
+    local out alt
+    while IFS= read -r alt; do
+        out=$(git -C "$1" ls-files -- ":(glob)$alt" 2>/dev/null) || return 2
+        [ -z "$out" ] || return 0
+    done < <(expand_braces "$2")
+    return 1
+}
+
 check_rules() {
-    local f found=0 n=0
+    local f found=0 n=0 kind val rc
     [ -d "$dir/.claude/rules" ] || {
         ok rules
         return
@@ -259,9 +319,65 @@ check_rules() {
         if ! frontmatter_key "$f" paths; then
             bad rules "$(basename "$f") has no 'paths:' in its frontmatter (it loads in every session)"
             found=1
+            continue
         fi
+        while IFS=$'\t' read -r kind val; do
+            [ -n "$kind" ] || continue
+            if [ "$kind" = BAD ]; then
+                err rules "$(basename "$f"):$val"
+                return
+            fi
+            rc=0
+            live_in "$dir" "$val" || rc=$?
+            if [ $rc = 2 ]; then
+                err rules "git cannot list the tracked files of $dir"
+                return
+            elif [ $rc = 1 ]; then
+                bad rules "$(basename "$f") paths entry $val matches no tracked file"
+                found=1
+            fi
+        done < <(rule_items "$f")
     done
     [ $found = 1 ] || ok rules
+}
+
+# check_user_rules: each paths entry of the user-level rules matches a tracked file in at least one scanned repo
+check_user_rules() {
+    local f kind val d hit rc pre=$errors predrift=$drift
+    repo=$USER_RULES
+    if [ ! -d "$USER_RULES" ]; then
+        if [ -n "${AGENTS_DOCTOR_RULES:-}" ]; then err rules "rules directory $USER_RULES is not a directory"; else skip rules "default rules directory $USER_RULES does not exist"; fi
+        return
+    fi
+    for f in "$USER_RULES"/*.md; do
+        [ -e "$f" ] || continue
+        readable "$f" || {
+            err rules "cannot read $(basename "$f")"
+            continue
+        }
+        while IFS=$'\t' read -r kind val; do
+            [ -n "$kind" ] || continue
+            if [ "$kind" = BAD ]; then
+                err rules "$(basename "$f"):$val"
+                break
+            fi
+            if [ ${#scanned[@]} -eq 0 ]; then
+                err rules "no repo scanned, cannot tell whether $(basename "$f") paths entry $val matches a tracked file"
+                return
+            fi
+            hit=0
+            for d in "${scanned[@]}"; do
+                rc=0
+                live_in "$d" "$val" || rc=$?
+                if [ $rc = 0 ]; then
+                    hit=1
+                    break
+                fi
+            done
+            [ $hit = 1 ] || bad rules "$(basename "$f") paths entry $val matches no tracked file in any scanned repo"
+        done < <(rule_items "$f")
+    done
+    if [ "$errors" = "$pre" ] && [ "$drift" = "$predrift" ]; then ok rules; fi
 }
 
 check_repo() {
@@ -278,6 +394,7 @@ check_repo() {
     check_claude_md
     check_skills
     check_rules
+    scanned+=("$dir")
 }
 
 case ${1:-} in -h | --help) usage ;; esac
@@ -316,7 +433,9 @@ for t in ${targets[@]+"${targets[@]}"}; do
     check_repo "$t"
 done
 
-if [ "$repos" = 0 ] && [ "$errors" = 0 ]; then
+pre=$errors
+check_user_rules
+if [ "$repos" = 0 ] && [ "$pre" = 0 ]; then
     echo "agents-doctor: no git checkout found under $ROOTS" >&2
     exit 2
 fi

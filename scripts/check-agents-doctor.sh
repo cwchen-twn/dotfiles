@@ -4,7 +4,7 @@
 # and renovate.json of the cwchen-twn/project-template repo (a repo that follows the standard: Git profile, contract
 # targets, Renovate config). The drifting repos are that copy with one thing removed, added or padded; the work repos'
 # shape (a Makefile without the contract targets, an oversized CLAUDE.md with no profile, a `git-skill`) is rebuilt with
-# example names, since this repo is public. Every case asserts the exit status and a fragment of the output.
+# example names, since this repo is public. Dead `paths:` globs (repo and user-level rules, an unreadable item, no repo scanned) have their own fixtures. Every case asserts the exit status and a fragment of the output.
 #   scripts/check-agents-doctor.sh [path to agents-doctor]
 # shellcheck disable=SC2016 # the Makefile fixtures hold literal $(...)
 set -euo pipefail
@@ -102,6 +102,25 @@ mkdir -p "$(r rules)/.claude/rules"
 printf -- '---\npaths:\n  - "**/*.go"\n---\n# Go\n' >"$(r rules)/.claude/rules/go.md"
 printf -- '# Always loaded\n' >"$(r rules)/.claude/rules/always.md"
 printf -- '---\ndescription: x\n---\n# No paths\n' >"$(r rules)/.claude/rules/nopaths.md"
+touch "$(r rules)/main.go"
+git -C "$(r rules)" add -A
+# Dead globs: a repo rule with one live and one dead entry, an unreadable item, user-level rules (live, dead, unreadable).
+mk dead-glob
+mkdir -p "$(r dead-glob)/.claude/rules"
+printf -- '---\npaths:\n  - "**/*.go"\n  - "src/{a,b}.py"\n  - "**/*.zzz"\n  - "src/{c,{d,e}}.rs"\n---\n# Go\n' >"$(r dead-glob)/.claude/rules/go.md"
+mkdir -p "$(r dead-glob)/src"
+touch "$(r dead-glob)/main.go" "$(r dead-glob)/src/b.py"
+git -C "$(r dead-glob)" add -A
+mk bad-item
+mkdir -p "$(r bad-item)/.claude/rules"
+printf -- '---\npaths:\n  - **/*.go\n---\n# Go\n' >"$(r bad-item)/.claude/rules/go.md"
+mkdir -p "$fx/urules-live" "$fx/urules-dead" "$fx/urules-bad"
+printf -- '---\npaths:\n  - "**/*.go"\n  - "**/hooks/**"\n---\n# Go\n' >"$fx/urules-live/go.md"
+printf -- '---\npaths:\n  - "**/*.go"\n  - "**/*.zzz"\n---\n# Go\n' >"$fx/urules-dead/go.md"
+printf -- '---\npaths:\n  - \x27**/*.go\x27\n---\n# Go\n' >"$fx/urules-bad/go.md"
+mkdir -p "$(r dead-glob)/hooks"
+touch "$(r dead-glob)/hooks/pre"
+git -C "$(r dead-glob)" add -A
 # A worktree or a submodule (a .git file) is not a repo; a nested group is found.
 mkdir -p "$fx/repos/clean/vendor/sublib"
 printf 'gitdir: ../../.git/modules/sublib\n' >"$fx/repos/clean/vendor/sublib/.git"
@@ -121,7 +140,7 @@ t() {
         envs+=("$1")
         shift
     done
-    out=$(env AGENTS_DOCTOR_SKILLS="$fx/skills" AGENTS_DOCTOR_ROOT="$fx/empty" ${envs[@]+"${envs[@]}"} "$script" "$@" 2>&1) || rc=$?
+    out=$(env AGENTS_DOCTOR_SKILLS="$fx/skills" AGENTS_DOCTOR_ROOT="$fx/empty" AGENTS_DOCTOR_RULES="$fx/empty" ${envs[@]+"${envs[@]}"} "$script" "$@" 2>&1) || rc=$?
     CASE_OUT=$out
     if [ "$rc" != "$want" ]; then
         echo "FAIL $name: exit $rc, expected $want: $out" >&2
@@ -186,6 +205,25 @@ t rules 1 "DRIFT rules rules: always.md has no 'paths:'" "$(r rules)"
     fail=1
 }
 n rules "go.md has no"
+t dead-glob 1 "DRIFT dead-glob rules: go.md paths entry **/*.zzz matches no tracked file" "$(r dead-glob)"
+n dead-glob "paths entry **/*.go"
+n dead-glob "paths entry src/{a,b}.py" # a brace group is live when one alternative matches
+[[ $CASE_OUT == *"paths entry src/{c,{d,e}}.rs matches no tracked file"* ]] || {
+    echo "FAIL dead-glob: nested brace group not flagged: $CASE_OUT" >&2
+    fail=1
+}
+# the mutation reverted: the dead entry removed
+printf -- '---\npaths:\n  - "**/*.go"\n  - "src/{a,b}.py"\n---\n# Go\n' >"$(r dead-glob)/.claude/rules/go.md"
+t dead-glob-reverted 0 "ok    dead-glob rules" "$(r dead-glob)"
+t bad-item 2 "ERROR bad-item rules: go.md:3: cannot read this paths: item" "$(r bad-item)"
+n bad-item "ok    bad-item rules"
+t user-rules-live 0 "ok    $fx/urules-live rules" AGENTS_DOCTOR_RULES="$fx/urules-live" "$(r dead-glob)"
+t user-rules-dead 1 "DRIFT $fx/urules-dead rules: go.md paths entry **/*.zzz matches no tracked file in any scanned repo" AGENTS_DOCTOR_RULES="$fx/urules-dead" "$(r dead-glob)"
+n user-rules-dead "paths entry **/*.go"
+t user-rules-bad 2 "ERROR $fx/urules-bad rules: go.md:3: cannot read this paths: item" AGENTS_DOCTOR_RULES="$fx/urules-bad" "$(r dead-glob)"
+t user-rules-no-repo 2 "ERROR $fx/urules-live rules: no repo scanned" AGENTS_DOCTOR_RULES="$fx/urules-live"
+n user-rules-no-repo "ok    $fx/urules-live rules"
+t user-rules-bad-dir 2 "ERROR $fx/nope rules: rules directory $fx/nope is not a directory" AGENTS_DOCTOR_RULES="$fx/nope" "$(r clean)"
 t missing-dir 2 "ERROR missing-dir repo: cannot read" "$fx/repos/missing-dir"
 t no-shared-skills 2 "ERROR clean skills: shared skill git-flow not found" AGENTS_DOCTOR_SKILLS="$fx/empty" "$(r clean)"
 n no-shared-skills "ok    clean skills"
