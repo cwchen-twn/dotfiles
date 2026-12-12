@@ -96,7 +96,8 @@ in, rather than using `include`, so the file stays self-contained and readable. 
 - **Don't install tools with curl** in `init`. Pin them in `mise.toml` and run `mise install`.
 - Keep targets thin and readable. Move logic longer than about 10 lines into `scripts/<name>.sh`.
 - **Recipe and check patterns** (`pipefail` and partial output, network targets, PDFs meant for machines, a lint that
-  greps for a word, checks of references, checks that measure a layout, a throwaway Postgres for tests):
+  greps for a word, checks of references, checks that measure a layout, a throwaway Postgres, a long child under a
+  trap, a socket path):
   [references/recipe-patterns.md](references/recipe-patterns.md).
 
 ## Wiring

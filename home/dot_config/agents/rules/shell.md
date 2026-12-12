@@ -29,10 +29,9 @@ paths:
   `home/dot_claude/hooks/executable_main-worktree-guard.sh` (#231), where a default branch named `x;id$(id)` would
   have joined the command its deny message tells the agent to run.
 - **Code that runs privileged or shares a host namespace or mount** (a `--privileged` test container,
-  `--network host`, `--pid host`, a bind-mounted host path): the review asks what it creates, removes or replaces
-  on the host. A devtmpfs `/dev` there is the host's, as are `/sys`, loop devices and uevents. Prefer a mount over a
-  file write. Example: the makefile skill's
-  `references/privileged-containers.md`, where `ln -sf pts/ptmx /dev/ptmx` broke every new pty on the host.
+  `--network host`, a bind-mounted host path): the review asks what it creates, removes or replaces on the
+  host, and prefers a mount to a file write. Details and example: the makefile skill's
+  `references/privileged-containers.md`.
 - **A guard over a command line reads every form of a flag** (`--flag value`, `--flag=value`, a missing value) and
   refuses what it can't read. This holds for a test harness or a wrapper too, not only for permission rules.
   Example: cwchen-twn/catopia-disk#15, where a guard matching the exact argument `--write` passed
@@ -41,15 +40,10 @@ paths:
   it replaces whatever showed up in between. Create the final name with `link`, `renameat2(RENAME_NOREPLACE)` or
   `O_EXCL`, and refuse on EEXIST. Example: cwchen-twn/catopia-disk#15, where `iso build` checked the output
   didn't exist, built for minutes, then renamed over a new file.
-- **A long child that a trap must stop runs in the background, waited on:** `cmd & pid=$!; wait "$pid"`.
-  Bash defers a trapped signal until its foreground child returns, `timeout` puts the child in its own process group
-  so the TTY's SIGINT never reaches it, and `wait` returns on a trapped signal. Kill the pid from the `EXIT` trap.
-  Example: cwchen-twn/catopia-disk#24, `scripts/vm-capture/lib.sh` (`ensure_base`, `cleanup`), where Ctrl-C did
-  nothing for a 20-40 minute VM install.
-- **A unix socket path is limited to 108 bytes** (`sun_path`), and a worktree's
-  `.claude/worktrees/<issue>-<slug>/build/...` can pass it. Run the program from the socket's directory and give a
-  relative path. Example: cwchen-twn/catopia-disk#19, `start_qemu` in `scripts/vm-capture/lib.sh`, where qemu
-  couldn't create its serial socket.
+- **A long child that a trap must stop runs in the background, waited on** (`cmd & pid=$!; wait "$pid"`):
+  makefile skill, `references/recipe-patterns.md`.
+- **A unix socket path is limited to 108 bytes** (`sun_path`): run the program from the socket's directory
+  with a relative path (makefile skill, `references/recipe-patterns.md`).
 - **In a Claude Code session `grep` is a shell function,** defined by the session (`type grep` shows it), and its
   `-P` path goes to a bundled ugrep with `--encoding=UTF-8` that ignores `LC_ALL=C`. In
   cwchen-twn/dotfiles#271, `LC_ALL=C grep -cP '\xc2\xa0' f` printed 0 on a raw NBSP in the session and 1 in a

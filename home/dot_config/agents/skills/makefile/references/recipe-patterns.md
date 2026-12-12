@@ -47,3 +47,18 @@ Moved from the "Style" section of SKILL.md.
   database, or the SKIPPED line holds there too. The opt-in points at a throwaway database (see above), and a
   setup script checks its config names that database (checks skill, `references/fail-loud.md`). Example:
   hispydevelopteam/PoliciaAPI!316 (`test/py/maybe`).
+
+## Long-running scripts
+
+Moved from `rules/shell.md`.
+
+- **A long child that a trap must stop runs in the background, waited on:** `cmd & pid=$!; wait "$pid"`.
+  Bash defers a trapped signal until its foreground child returns, `timeout` puts the child in its own process group
+  so the TTY's SIGINT never reaches it, and `wait` returns on a trapped signal. Kill the pid from the `EXIT` trap.
+  Example: cwchen-twn/catopia-disk#24, `scripts/vm-capture/lib.sh` (`ensure_base`, `cleanup`), where Ctrl-C did
+  nothing for a 20-40 minute VM install.
+
+- **A unix socket path is limited to 108 bytes** (`sun_path`), and a worktree's
+  `.claude/worktrees/<issue>-<slug>/build/...` can pass it. Run the program from the socket's directory and give a
+  relative path. Example: cwchen-twn/catopia-disk#19, `start_qemu` in `scripts/vm-capture/lib.sh`, where qemu
+  couldn't create its serial socket.

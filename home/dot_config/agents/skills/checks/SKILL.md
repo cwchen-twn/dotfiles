@@ -20,3 +20,4 @@ the ones that match the work before writing the check:
 | a guard or hook that parses shell text, after a review finding in it is fixed | [guards.md](references/guards.md) |
 | a tool that reports on repos or projects and must never edit or run them (a doctor, an auditor, an inventory) | [report-only.md](references/report-only.md) |
 | a benchmark or a fixture that bulk-inserts into Postgres | [benchmarks.md](references/benchmarks.md) |
+| a changed web page, before handing back (headless load of the repo's server) | [web-page-load.md](references/web-page-load.md) |

@@ -38,3 +38,11 @@ Remake it right after the devtmpfs mount, in this order:
 
 - The target follows the contract's rule: tests write fixtures to a scratch dir unless `update=1` is given (the example
   passes `-e <VAR>=/src/testdata/fixtures` only `$(if $(update),…)`).
+
+## Review checklist (moved from `rules/shell.md`)
+
+- **Code that runs privileged or shares a host namespace or mount** (a `--privileged` test container,
+  `--network host`, `--pid host`, a bind-mounted host path): the review asks what it creates, removes or replaces
+  on the host. A devtmpfs `/dev` there is the host's, as are `/sys`, loop devices and uevents. Prefer a mount over a
+  file write. Example: the makefile skill's
+  `references/privileged-containers.md`, where `ln -sf pts/ptmx /dev/ptmx` broke every new pty on the host.

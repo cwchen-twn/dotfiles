@@ -49,3 +49,9 @@ steps touch: the shared ones from `~/.config/agents/RULES.md`, which indexes onl
 only when its session reads or edits a matching file, so an implementer, or a session editing through a shell
 command, may never load it. In cwchen-twn/career#46 the CI agent limits of `make week/evaluate` weren't loaded by a
 Makefile edit until the review added `Makefile` to the rule's `paths:`.
+
+**A lesson filed against a budgeted file comes with room for it.** The budgets are in the README's "Agent config
+layers". Before filing, check the file's slack with `wc -c <file>` against its budget. When the lesson doesn't fit, the
+issue names what moves out, into a skill reference or a new path-scoped rule, and doesn't say "compress the text around
+it": compressing again and again wears down the bullets other lessons wrote. Example: #305, where `implementer.md`
+(8184 of 8192 bytes) and `rules/shell.md` (4069 of 4096) each gave a self-contained bullet to a linked reference.
