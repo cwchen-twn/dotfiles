@@ -18,4 +18,5 @@ the ones that match the work before writing the check:
 | a translation or shortened variant, text moved into other files, a reviewer prompt over a derived text, a fix to a proposal or spec | [derived-text.md](references/derived-text.md) |
 | a design, brief, lesson or review finding that claims how a tool or a policy behaves or what the current code does, a probe method a brief prescribes, a probe of a service CLI, a device finder run in a guest | [probe-claims.md](references/probe-claims.md) |
 | a guard or hook that parses shell text, after a review finding in it is fixed | [guards.md](references/guards.md) |
+| a tool that reports on repos or projects and must never edit or run them (a doctor, an auditor, an inventory) | [report-only.md](references/report-only.md) |
 | a benchmark or a fixture that bulk-inserts into Postgres | [benchmarks.md](references/benchmarks.md) |

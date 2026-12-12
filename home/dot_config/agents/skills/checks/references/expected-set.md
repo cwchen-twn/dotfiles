@@ -11,3 +11,8 @@ generator's own list of what it wrote and skips a hit only inside one. A shape p
 that shape passes. Example: cwchen-twn/catopia-disk#20, where masking the scrubber's fakes by shape (`0000xxxx`) took
 four review rounds of holes (a real ID shaped like a fake, a `-01` suffix, a neighbouring hex digit). It stopped when
 the scrubber returned the fakes it wrote.
+
+A scan that skips a path pattern (`*/.claude/worktrees/*`) matches it against the path relative to the scan's root,
+not the absolute path: the root may itself sit inside the skipped directory. The tests run inside an issue worktree,
+so an absolute match skipped every fixture and the scan found nothing. Example: `executable_agents-doctor`
+(`${g#"$r"}`, cwchen-twn/dotfiles#294).
