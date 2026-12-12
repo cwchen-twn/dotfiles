@@ -1,10 +1,12 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /* fcitx5 rewrites DefaultIM to the IM last used: keep the target's line, manage the rest. */ -}}
 [Groups/0]
 # Group Name
 Name=Default
 # Layout
 Default Layout=us
 # Default Input Method
-DefaultIM=chewing
+{{ regexFind "(?m)^DefaultIM=.*$" .chezmoi.stdin | default "DefaultIM=chewing" }}
 
 [Groups/0/Items/0]
 # Name
