@@ -29,16 +29,17 @@ paths:
   timeout leaves room for its slowest path.
 - **A bash hook that parses the command string caps its input length and asks above the cap,** and its test times the
   worst case at the cap. Parsing a character per loop turn runs about 5 KB a second: a 26 KB command took 6.7 s, past
-  the 5 s timeout, which lets the call through. Example: `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh`
-  (#282) asks above 8000 characters (heredoc bodies excluded) or 100000 (included).
+  the 5 s timeout of then (now 10 s), which lets the call through. Example:
+  `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#282) asks above 8000 characters (heredoc bodies
+  excluded) or 100000 (included). A per-character scan, one a pre-pass calls included, checks the cap it relies on
+  before it scans: `strip_heredocs` checks 8000 before `heredoc_delim` scans a line. `${s:i:1}` costs O(length) even
+  under `LC_ALL=C` (bare reads: 16 KB 0.61 s, 32 KB 2.16 s; one 98 KB line 24 s, past the 10 s timeout).
+  Example: #309, PR #310; `scripts/check-main-worktree-bash-guard.sh` times the worst case at the cap.
 - **A PreToolUse hook's `cwd` is the shell's current directory, not the session's start folder** (probe: `claude -p`
   2.1.345). `cd <worktree> && ...` run from the main checkout arrives with the main checkout as `cwd`, so a hook that
   decides by directory follows `cd`, `git -C` and subshells in the command. Example: the same hook.
 - **An allow rule for a make target** (`Bash(make release/snapshot*)`) allows whatever its command line makes make
   run: more goals, `SHELL=`, `x!=cmd`, `-f`. Before allowing one, follow the makefile skill's
   `references/allowed-targets.md` (a parse-time guard, values from the environment, ask rules for what runs first).
-- **A rule file that is a symlink to a target outside the project never loads from a project's `.claude/rules`,**
-  with or without `paths:`, absolute or relative (probe: `claude -p` 2.1.345, cwchen-twn/dotfiles#268). A link whose
-  target is inside the project loads, and so does a user-level `~/.claude/rules` directory link to
-  `~/.config/agents/rules` (the chezmoi layout). A repo that shares rule files links the whole directory at user
-  level or keeps the target inside the project.
+- **A rule file that is a symlink to a target outside the project never loads from a project's `.claude/rules`.** What
+  does load, and the probe: `~/.config/agents/skills/checks/references/rule-file-symlinks.md`.
