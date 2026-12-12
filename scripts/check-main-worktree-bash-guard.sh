@@ -5,7 +5,7 @@
 # directory outside any repo. The Edit/Write guard shares its detection (main-worktree-lib.sh), so a few cases check
 # that one too.
 # A fixture repo (profile, main checkout plus a linked worktree), a repo without a profile and a plain directory are
-# built under build/main-worktree-bash-guard-fixture. The hook input is the sanitized capture of a real PreToolUse
+# built in a temporary directory outside any repo. The hook input is the sanitized capture of a real PreToolUse
 # call (scripts/fixtures/pretooluse-bash.json) with cwd and tool_input.command filled in. The commands are taken from
 # real sessions. A case that cannot run (no jq, no hook) fails.
 #   scripts/check-main-worktree-bash-guard.sh [path to the Bash hook]
@@ -40,8 +40,15 @@ hook=$(abs "$hook")
 edit_hook=$(abs "$edit_hook")
 template=$(abs "$template")
 
-fx=$PWD/build/main-worktree-bash-guard-fixture
-rm -rf "$fx"
+# Outside any repo: the "plain" directory and HOME must not sit inside a checkout. Under build/ they did, and in CI,
+# where the checkout is the main worktree of a repo with a Git profile, every "outside a repo" case asked.
+fx=$(mktemp -d)
+fx=$(cd "$fx" && pwd -P)
+trap 'rm -rf "$fx"' EXIT
+if git -C "$fx" rev-parse --show-toplevel >/dev/null 2>&1; then
+    echo "check-main-worktree-bash-guard: the fixture dir $fx is inside a git repo; set TMPDIR to a dir outside one" >&2
+    exit 1
+fi
 mkdir -p "$fx/home" "$fx/repo" "$fx/noprofile" "$fx/plain" "$fx/stubbin"
 # The user's global git config and hooks must not reach the fixture.
 export HOME=$fx/home GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
