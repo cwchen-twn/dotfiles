@@ -361,6 +361,45 @@ else
     echo "FAIL mutant-sleep: timed did not fail a hook that sleeps past its timeout: $mutant_out" >&2
     fail=1
 fi
+# The worst case under each cap combines both costs (#308): 32 lookups that each run every git call and the profile
+# grep (distinct directories of the main checkout of a repo without a profile, the costliest lookup; 32 is the most the
+# lookup cap allows), then the slowest parse shape for the rest:
+# `(cd)` on one line under 8000; under 100000, an unquoted heredoc whose kept `$(cd)(cd)` lines fill the 8000 the
+# strip leaves, padded with dropped empty lines. Each has a twin with a 33rd directory that must ask, so a change that
+# merged the 32 lookups into one (a cd leaking out of its subshell) fails instead of timing nothing.
+redirs() { # redirs <n>: sets $redirs_cmd to redirects into n distinct directories of $np
+    local n
+    redirs_cmd=''
+    for n in $(seq "$1"); do
+        mkdir -p "$np/w$n"
+        redirs_cmd+="x>w$n/f;"
+    done
+}
+worst_heredoc() { # worst_heredoc <redirects>: sets $wh_cmd, $wh_stripped (the kept length) for the 100000 cap
+    local head kept='' pad=''
+    head="cat <<EOF x>/dev/null; $1"$'\n'
+    while ((${#head} + ${#kept} + 10 <= 8000)); do kept+=$'$(cd)(cd)\n'; done
+    while ((${#head} + ${#kept} + ${#pad} + 1 + 3 <= 100000)); do pad+=$'\n'; done
+    wh_cmd=$head$kept${pad}EOF
+    wh_stripped=$((${#head} + ${#kept}))
+}
+for n in 32 33; do
+    redirs "$n"
+    rep '(cd)' "; $redirs_cmd"
+    worst_parse=$rep_cmd
+    worst_heredoc "$redirs_cmd"
+    lens_ok=1
+    ((${#worst_parse} <= 8000 && ${#worst_parse} >= 7900 && ${#wh_cmd} <= 100000 && ${#wh_cmd} >= 99900)) || lens_ok=0
+    ((wh_stripped <= 8000 && wh_stripped >= 7900)) || lens_ok=0
+    ((lens_ok)) || {
+        echo "FAIL cap-worst ($n): built ${#worst_parse} and ${#wh_cmd} characters (${wh_stripped} kept), not within 100 of the caps" >&2
+        fail=1
+    }
+    want=none
+    ((n == 32)) || want=ask
+    timed "cap-worst-parse ($n dirs)" "$want" "$np" "$worst_parse"
+    timed "cap-worst-heredoc ($n dirs)" "$want" "$np" "$wh_cmd"
+done
 lk=''
 for n in $(seq 33); do
     mkdir -p "$plain/d$n"
