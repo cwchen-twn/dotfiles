@@ -581,7 +581,9 @@ for ((k = 0; k < ${#f_kind[@]}; k++)); do
     rc=0
     top=$(mwl_main_top "$dir") || rc=$?
     if ((rc == 1)); then
-        checked+=$dir$'\n'
+        # The list is newline-delimited: a name with a newline ("/tmp/x<NL>/main/checkout") would match its last
+        # line later, so it is never remembered (still looked up, and counted, each time).
+        [[ $dir == *$'\n'* ]] || checked+=$dir$'\n'
         continue
     fi
     ((rc == 0)) || exit "$rc"

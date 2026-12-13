@@ -222,6 +222,11 @@ for n in $(seq 33); do
         lk="$lk echo > $plain/d$n/f;"
     fi
 done
+# A directory whose name holds a newline and then the main checkout's path must not make the main checkout look
+# already checked.
+nl_dir="$plain/x"$'\n'"$main"
+mkdir -p "$nl_dir"
+t lookups-newline-name ask "$plain" "echo > \"$nl_dir/f\"; echo hi > $main/notes.txt"
 t wt-redirect-abs none "$main" "echo hi > $wt/build/log.txt"
 t wt-redirect-in-main-cwd none "$main" "echo hi > .claude/worktrees/1-issue/notes.txt"
 t cd-wt-make none "$main" "cd $wt && make tidy"
