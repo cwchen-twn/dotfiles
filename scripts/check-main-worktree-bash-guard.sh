@@ -237,6 +237,24 @@ rep '(cd)' '; x>/tmp/notes.txt'
 cd_tmp=$rep_cmd
 timed cap-subshell-cd-main ask "$wt" "$cd_main"
 timed cap-subshell-cd-tmp none "$wt" "$cd_tmp"
+# The timed budget is too loose to see a fork per cd come back (3 s at the cap, under the 5 s budget), and a wall
+# time swings with the load of other agents' gates. CPU time does not: a cd costs no more than a plain word (about
+# 0.9 times), and with a fork per cd it cost 2.3 to 3.6 times as much.
+cpu() { # cpu <cmd>: print the CPU seconds (user + sys) the hook and its children take on the command
+    local in TIMEFORMAT='%U %S'
+    in=$(jq -c --arg c "$1" --arg d "$plain" '.cwd = $d | .tool_input.command = $c' "$template")
+    { time bash "$hook" <<<"$in" >/dev/null 2>&1; } 2>&1 | awk '{ printf "%.3f", $1 + $2 }'
+}
+for pair in '(cd) (x)' 'cd; x;'; do
+    rep "${pair% *}" ' x>/dev/null'
+    with_cd=$(cpu "$rep_cmd")
+    rep "${pair#* }" ' x>/dev/null'
+    plain_cpu=$(cpu "$rep_cmd")
+    if awk -v a="$with_cd" -v b="$plain_cpu" 'BEGIN { exit !(a > 1.5 * b) }'; then
+        echo "FAIL cd-no-fork: '${pair% *}' at the cap took $with_cd s of CPU, over 1.5 times '${pair#* }' ($plain_cpu s): does a cd fork again?" >&2
+        fail=1
+    fi
+done
 hd_kept=''
 while ((${#hd_kept} < 7900)); do hd_kept+=$'$(cd)(cd)\n'; done
 hd_head=$'cat <<EOF x>/dev/null\n'
