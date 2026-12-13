@@ -191,6 +191,37 @@ timed() { # timed <t arguments>: t, and fail when the hook takes more than a qua
 fill=$(printf 'a %.0s' $(seq 50000))
 timed long-line-herestring ask "$wt" "make lint ${fill:0:99980}<<<x"
 timed cap-line-herestring none "$wt" "make lint ${fill:0:7985}<<<x"
+# Findings repeat a directory: it is looked up once, and 33 distinct directories ask instead of 33 lookups.
+rep() { # rep <unit>: sets $rep_cmd to the unit repeated to 7950 characters, leaving room for a tail under the 8000 cap
+    local u=$1
+    rep_cmd=''
+    while ((${#rep_cmd} + ${#u} <= 7950)); do rep_cmd+=$u; done
+}
+rep 'x>b;'
+rep_wt=$rep_cmd
+rep 'x>/tmp/a;'
+rep_tmp=$rep_cmd
+rep_wt_main="${rep_wt}git -C $main add -A"
+timed cap-redirects-wt-then-main ask "$wt" "$rep_wt_main"
+timed cap-redirects-tmp none "$main" "$rep_tmp"
+for c in "$rep_wt_main" "$rep_tmp"; do
+    ((${#c} <= 8000)) || {
+        echo "FAIL cap-redirects: a built command is ${#c} characters, over the 8000 cap" >&2
+        fail=1
+    }
+done
+lk=''
+for n in $(seq 33); do
+    mkdir -p "$plain/d$n"
+    if ((n == 33)); then
+        t lookups-33 ask "$plain" "$lk echo > $plain/d$n/f"
+    elif ((n == 32)); then
+        lk="$lk echo > $plain/d$n/f;"
+        t lookups-32 none "$plain" "$lk"
+    else
+        lk="$lk echo > $plain/d$n/f;"
+    fi
+done
 t wt-redirect-abs none "$main" "echo hi > $wt/build/log.txt"
 t wt-redirect-in-main-cwd none "$main" "echo hi > .claude/worktrees/1-issue/notes.txt"
 t cd-wt-make none "$main" "cd $wt && make tidy"

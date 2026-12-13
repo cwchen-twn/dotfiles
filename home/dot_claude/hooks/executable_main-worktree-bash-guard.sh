@@ -524,7 +524,9 @@ parse() {
 # The parse reads a character per loop turn, about 5 KB a second, and strip_heredocs a line per turn: a longer
 # command would run into the hook's timeout, which lets the call through. Ask instead of reading it. Heredoc bodies
 # count only toward the first, looser limit (real commands reach 18 KB, mostly heredoc bodies). strip_heredocs checks
-# the second limit itself before it scans a line for a heredoc (exit 3).
+# the second limit itself before it scans a line for a heredoc (exit 3). Each finding's directory costs up to 3 git
+# calls (about 10 ms): a directory found not to be a main checkout is remembered, and the 33rd distinct lookup asks
+# (8000 characters hold over 1000 findings, which took 20 s of lookups and ran into the timeout).
 ((${#cmd} <= 100000)) || emit "main-worktree-bash-guard: the command is too long to read (${#cmd} characters): asking in case it writes into a git-flow repo's main checkout"
 too_long() { # too_long <length>: ask, the stripped text is over its cap
     emit "main-worktree-bash-guard: the command is too long to read ($1 characters without heredoc bodies): asking in case it writes into a git-flow repo's main checkout"
@@ -538,6 +540,8 @@ parse "$body"
 ((${#f_kind[@]})) || exit 0
 [[ -n $cwd ]] || emit "main-worktree-bash-guard: no working directory in the hook input: cannot tell which repo the command writes to"
 
+checked=$'\n'
+lookups=0
 for ((k = 0; k < ${#f_kind[@]}; k++)); do
     dir=${f_dir[k]}
     kind=${f_kind[k]}
@@ -570,9 +574,16 @@ for ((k = 0; k < ${#f_kind[@]}; k++)); do
     # The nearest existing ancestor: the command may create the directory (mkdir -p pkg && cd pkg && npm init).
     while [[ -n $dir && ! -d $dir ]]; do dir=${dir%/*}; done
     [[ -n $dir ]] || dir=/
+    # A directory already found not to be a main checkout is not looked up again, and the lookups are capped.
+    [[ $checked == *$'\n'"$dir"$'\n'* ]] && continue
+    lookups=$((lookups + 1))
+    ((lookups <= 32)) || emit "main-worktree-bash-guard: the command writes into too many places to check (over 32 directories): asking in case one is the main checkout of a git-flow repo"
     rc=0
     top=$(mwl_main_top "$dir") || rc=$?
-    if ((rc == 1)); then continue; fi
+    if ((rc == 1)); then
+        checked+=$dir$'\n'
+        continue
+    fi
     ((rc == 0)) || exit "$rc"
     default=$(mwl_default_ref "$top")
     emit "main-worktree-bash-guard: $kind writes into the main checkout of $top, which stays on a clean ${default#origin/} (git-flow: files change only in the issue's worktree). Start the command with \`cd <worktree> &&\` or use \`git -C <worktree>\` (git-flow references/worktrees.md), because the shell's cwd can reset to the start folder between calls. If the main checkout is meant, start the session with GIT_FLOW_MAIN_WORKTREE=1."
