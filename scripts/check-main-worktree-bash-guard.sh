@@ -228,6 +228,32 @@ for u in 'a $(b) ' 'a `b` '; do
         }
     done
 done
+# A cd costs no fork (#333): `(cd)` repeated is a subshell per unit, and a write into main at the end makes the whole
+# text parse before the finding. The heredoc below keeps its `$(cd)(cd)` lines (unquoted delimiter), just under the
+# 8000 cap once stripped, and is padded with lines that are dropped to just under 100000 characters.
+rep '(cd)' "; x>$main/notes.txt"
+cd_main=$rep_cmd
+rep '(cd)' '; x>/tmp/notes.txt'
+cd_tmp=$rep_cmd
+timed cap-subshell-cd-main ask "$wt" "$cd_main"
+timed cap-subshell-cd-tmp none "$wt" "$cd_tmp"
+hd_kept=''
+while ((${#hd_kept} + 11 <= 7900 + 11)); do hd_kept+=$'$(cd)(cd)\n'; done
+hd_head=$'cat <<EOF x>/dev/null\n'
+hd_pad=''
+while ((${#hd_head} + ${#hd_kept} + ${#hd_pad} + 4 <= 99900)); do hd_pad+=$'aaa\n'; done
+hd_cmd=$hd_head$hd_kept${hd_pad}EOF
+timed cap-heredoc-subst-cd none "$wt" "$hd_cmd"
+for c in "$cd_main" "$cd_tmp"; do
+    ((${#c} <= 8000 && ${#c} >= 7900)) || {
+        echo "FAIL cap-subshell-cd: a built command is ${#c} characters, not within 100 of the 8000 cap" >&2
+        fail=1
+    }
+done
+((${#hd_cmd} <= 100000 && ${#hd_cmd} >= 99900 && ${#hd_kept} >= 7900 && ${#hd_kept} + ${#hd_head} <= 8000)) || {
+    echo "FAIL cap-heredoc-subst-cd: the built command is ${#hd_cmd} characters (${#hd_kept} kept), not within 100 of the caps" >&2
+    fail=1
+}
 lk=''
 for n in $(seq 33); do
     mkdir -p "$plain/d$n"

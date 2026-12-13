@@ -182,10 +182,13 @@ strip_heredocs() { # strip_heredocs <command>: print it without heredoc bodies
     printf '%s' "$out$held"
 }
 
-# resolve_dir <base> <arg>: print the directory a `cd <arg>` or `git -C <arg>` reaches from <base>, or return 1 when
-# the argument holds a variable, a command substitution or another user's home.
+# resolve_dir <base> <arg>: set rd to the directory a `cd <arg>` or `git -C <arg>` reaches from <base>, or return 1
+# (rd empty) when the argument holds a variable, a command substitution or another user's home. It answers through a
+# global, not a `$(...)`: a subshell per cd made a command packed with them fork thousands of times (#333).
+rd=''
 resolve_dir() {
     local base=$1 arg=$2
+    rd=''
     case $arg in
         *'$'* | *'`'*) return 1 ;;
         '~') arg=${HOME:-} ;;
@@ -193,7 +196,7 @@ resolve_dir() {
         '~'*) return 1 ;;
     esac
     [[ -n $arg ]] || return 1
-    if [[ $arg == /* ]]; then printf '%s\n' "$arg"; else printf '%s\n' "$base/$arg"; fi
+    if [[ $arg == /* ]]; then rd=$arg; else rd=$base/$arg; fi
 }
 
 # What the parse finds: each writer or redirect with the directory it runs in.
@@ -231,7 +234,7 @@ flush_word() {
 }
 
 process_segment() {
-    local n=$nw s=$wbase j a base sub d gdir=$cwd arg sed_i=0 need_script=1 rel=0 nabs=0 abs_files=() x
+    local n=$nw s=$wbase j a base sub gdir=$cwd arg sed_i=0 need_script=1 rel=0 nabs=0 abs_files=() x
     ((n > 0)) || return 0
     # Leading VAR=value words and wrappers that only run what follows.
     while ((s < n)); do
@@ -266,7 +269,7 @@ process_segment() {
             if ((j < n)) && [[ ${words[j]} == -- ]]; then j=$((j + 1)); fi
             if ((j >= n)); then arg='~'; else arg=${words[j]}; fi
             # `cd -` and any other option: the directory is unknown, so the cwd stays.
-            if [[ $arg != -* ]] && d=$(resolve_dir "$cwd" "$arg"); then cwd=$d; fi
+            if [[ $arg != -* ]] && resolve_dir "$cwd" "$arg"; then cwd=$rd; fi
             ;;
         pnpm | npm | npx | yarn | bun | bunx | corepack | uv | pip | pip3)
             add_finding "$cwd" "$base"
@@ -275,7 +278,7 @@ process_segment() {
             while ((j < n)); do
                 a=${words[j]}
                 if [[ $a == -C ]] && ((j + 1 < n)); then
-                    if d=$(resolve_dir "$gdir" "${words[j + 1]}"); then gdir=$d; fi
+                    if resolve_dir "$gdir" "${words[j + 1]}"; then gdir=$rd; fi
                     j=$((j + 1))
                 else
                     case $a in
@@ -291,7 +294,7 @@ process_segment() {
                 a=${words[j]}
                 case $a in
                     -C)
-                        if ((j + 1 < n)) && d=$(resolve_dir "$gdir" "${words[j + 1]}"); then gdir=$d; fi
+                        if ((j + 1 < n)) && resolve_dir "$gdir" "${words[j + 1]}"; then gdir=$rd; fi
                         j=$((j + 2))
                         ;;
                     -c | --config-env | --git-dir | --work-tree | --namespace | --exec-path) j=$((j + 2)) ;;
@@ -521,8 +524,10 @@ parse() {
 }
 
 # The parse reads a character per loop turn and strip_heredocs a line per turn, so the cost is linear in the length
-# (a push or pop of a substitution copies nothing). At 8000 characters it took 0.3 s for plain words and up to 1.5 s
-# for the worst shapes measured ($(cd d) repeated in one segment, arithmetic, subshells): about 5 KB a second at worst.
+# (a push or pop of a substitution copies nothing), and a cd, git -C or make -C forks nothing (resolve_dir answers in
+# `rd`). At 8000 characters it took 0.3 s for plain words and up to 1 s for the worst shapes measured ((cd) repeated,
+# $(cd d) repeated in one segment, arithmetic, subshells; 3 s before #333): about 8 KB a second at worst. The unquoted
+# heredoc with 7900 characters of kept $(cd)(cd) lines and 100000 in all took 1.2 s.
 # A longer command would run into the hook's timeout, which lets the call through. Ask instead of reading it. Heredoc bodies
 # count only toward the first, looser limit (real commands reach 18 KB, mostly heredoc bodies). strip_heredocs checks
 # the second limit itself before it scans a line for a heredoc (exit 3). Each finding's directory costs up to 3 git
