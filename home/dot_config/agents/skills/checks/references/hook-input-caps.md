@@ -3,18 +3,20 @@
 Moved from `rules/claude-config.md`, whose bullet keeps the rule and points here.
 
 A Claude Code hook that exits non-zero or runs past its timeout lets the call through. The main-worktree guard's timeout
-is 10 s (`home/dot_claude/settings.json.tmpl`, the `main-worktree-bash-guard.sh` entry), so every path through a hook
-that parses the command string has to finish well inside it, the slowest included.
+is 20 s (`home/dot_claude/settings.json.tmpl`, the `main-worktree-bash-guard.sh` entry; 10 s until #333, when other
+agents' gates running in parallel doubled its test times), so every path through a hook that parses the command string
+has to finish well inside it, the slowest included.
 
 ## The cap bounds the parse
 
 **A bash hook that parses the command string caps its input length and asks above the cap.** Example:
 `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#282) asks above 8000 characters (heredoc bodies
 excluded) or 100000 (included). Since #329 a push or pop of a substitution copies nothing, and at the cap the parse runs
-about 30 KB a second on plain words (0.3 s) and at least about 5 KB a second on the slowest shapes measured (1.5 s:
-`$(cd d)` repeated in one segment, arithmetic, subshells); the comment above the caps in the hook and 4e94eda hold the
-measurements. These speeds hold at the 8000 cap only: each `${s:i:1}` read still costs O(length) (below), so a raised
-cap is timed again, not scaled. Before #282 a 26 KB command took 6.7 s, past the 5 s timeout of then.
+about 30 KB a second on plain words (0.3 s). Since #333 a `cd`, `git -C` or `make -C` forks nothing, and the slowest
+shapes measured (`(cd)` repeated, `$(cd d)` repeated in one segment, arithmetic, subshells) run at least about 8 KB a
+second (1 s; 3 s with a fork per cd); the comment above the caps in the hook holds the measurements. These speeds
+hold at the 8000 cap only: each `${s:i:1}` read still costs O(length) (below), so a raised cap is timed again, not
+scaled. Before #282 a 26 KB command took 6.7 s, past the 5 s timeout of then.
 
 **The test at the cap times one input per shape the parser handles differently,** not only the longest input: plain
 words, many short segments, a long heredoc line, and one segment full of each kind of nesting (`$(...)`, backticks,
@@ -26,17 +28,18 @@ the timeout; the other nesting shapes (`$(cd d)`, `$((...))`, quotes inside a su
 
 **A per-character scan, one a pre-pass calls included, checks the cap it relies on before it scans:** `strip_heredocs`
 checks 8000 before `heredoc_delim` scans a line. `${s:i:1}` costs O(length) even under `LC_ALL=C` (bare reads: 16 KB
-0.61 s, 32 KB 2.16 s; one 98 KB line 24 s, past the 10 s timeout). Example: #309, PR #310;
+0.61 s, 32 KB 2.16 s; one 98 KB line 24 s, past the 20 s timeout). Example: #309, PR #310;
 `scripts/check-main-worktree-bash-guard.sh` times a long heredoc line at each cap (`*-line-herestring`).
 
 ## The cap bounds the work per finding
 
 **The cap also bounds the work done per finding after the parse,** the subprocess calls such as git lookups, not only
 the characters parsed. 8000 characters held ~2000 redirects (`x>b;` repeated), each target's directory looked up with
-git calls of about 10 ms: 19-21 s of lookups (PR #326's table), past the timeout, so a write into the main checkout at
-the end of such a command passed. The guard now remembers a directory found not to be a main checkout and asks at the
-33rd distinct lookup (#322, PR #326, b21e191): remembering alone isn't bounded, since a command can name many distinct
-existing directories. Count the findings the cap allows, multiply by the cost of each, and bound that count too.
+git calls of about 10 ms: 19-21 s of lookups (PR #326's table), past the 10 s timeout of then, so a write into the
+main checkout at the end of such a command passed. The guard now remembers a directory found not to be a main
+checkout and asks at the 33rd distinct lookup (#322, PR #326, b21e191): remembering alone isn't bounded, since a
+command can name many distinct existing directories. Count the findings the cap allows, multiply by the cost of
+each, and bound that count too.
 
 ## Building the input at the cap
 

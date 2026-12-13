@@ -528,6 +528,8 @@ parse() {
 # `rd`). At 8000 characters it took 0.3 s for plain words and up to 1 s for the worst shapes measured ((cd) repeated,
 # $(cd d) repeated in one segment, arithmetic, subshells; 3 s before #333): about 8 KB a second at worst. The unquoted
 # heredoc with 7900 characters of kept $(cd)(cd) lines and 100000 in all took 1.2 s.
+# Under the load of other agents' gates the same inputs took twice as long, so the hook's timeout is 20 s
+# (settings.json.tmpl, #333) and its test asks each case to finish within a quarter of it.
 # A longer command would run into the hook's timeout, which lets the call through. Ask instead of reading it. Heredoc bodies
 # count only toward the first, looser limit (real commands reach 18 KB, mostly heredoc bodies). strip_heredocs checks
 # the second limit itself before it scans a line for a heredoc (exit 3). Each finding's directory costs up to 3 git

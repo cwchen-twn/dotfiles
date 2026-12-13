@@ -238,7 +238,7 @@ cd_tmp=$rep_cmd
 timed cap-subshell-cd-main ask "$wt" "$cd_main"
 timed cap-subshell-cd-tmp none "$wt" "$cd_tmp"
 hd_kept=''
-while ((${#hd_kept} + 11 <= 7900 + 11)); do hd_kept+=$'$(cd)(cd)\n'; done
+while ((${#hd_kept} < 7900)); do hd_kept+=$'$(cd)(cd)\n'; done
 hd_head=$'cat <<EOF x>/dev/null\n'
 hd_pad=''
 while ((${#hd_head} + ${#hd_kept} + ${#hd_pad} + 4 <= 99900)); do hd_pad+=$'aaa\n'; done
