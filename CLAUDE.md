@@ -29,6 +29,22 @@ text or a hashed input changes. A check for state that can drift outside chezmoi
 real file, a file another program edits) goes in a `run_after_` script instead, which runs on every apply, so keep it
 cheap and idempotent. Example: `run_after_39-claude-profiles`.
 
+**Testing a chezmoi change** by hand runs it into a scratch destination with the CI config and a scratch state, never
+this machine's `$HOME`. `$W` is the worktree, `$S` a scratch dir, both absolute:
+
+```bash
+mkdir -p "$S/dest/.config/fcitx5"
+chezmoi --source "$W/home" --destination "$S/dest" --config "$W/ci/chezmoi.toml" \
+  --persistent-state "$S/state.boltdb" apply --no-tty "$S/dest/.config/fcitx5/profile"
+```
+
+- The target is absolute because chezmoi resolves a target given to `apply` or `diff` against the cwd, not against
+  `--destination`: `.config/fcitx5/profile` fails with "not in destination directory".
+- `mkdir -p` first: chezmoi doesn't create a target's missing ancestors in an empty destination, so a file fails with
+  "stat …: no such file or directory" and a directory with "mkdir …: no such file or directory". Applying a wider
+  directory that does exist, such as `.config`, also applies the encrypted files under it, which fail with the CI
+  config's placeholder age identity unless `--exclude encrypted` is given (as `scripts/chezmoi-test.sh` does).
+
 ## fish PATH
 
 `fish_add_path -g -a <dir>` appends only within `fish_user_paths`, and fish puts all of `fish_user_paths` before the
