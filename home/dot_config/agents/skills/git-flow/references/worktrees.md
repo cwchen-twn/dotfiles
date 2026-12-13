@@ -49,7 +49,11 @@ Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
 
 SKILL.md "Ready to push", item 4. Push from inside the issue's worktree: first a Bash call of its own,
 `cd <worktree>` (in the main session, `cd` carries to the next call when it ends inside the working directories),
-then `git push -u origin <branch>` alone, with no `-C` and no `cd … &&` before it. Two reasons:
+then `git branch --show-current` in its own call to confirm the cwd carried (it doesn't for a worktree outside the
+working directories, or after a reset to the start folder: then stop and say so), then `git push -u origin <branch>`
+alone, with no `-C` and no `cd … &&` before it. A session that entered with `EnterWorktree` is there already. After
+the merge, a session that only `cd`'d in goes back with `cd <main checkout>` before `git worktree remove`, since
+`ExitWorktree` doesn't move it (merge.md, "After the merge"). Two reasons for the bare form:
 
 - `~/.claude/hooks/push-guard.sh` lets through only the bare form,
   `^(rtk |mise exec -- )?git push (-u )?origin <branch>$`, because it checks the branch (tag, default branch, push
