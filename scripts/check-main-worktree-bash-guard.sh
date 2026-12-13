@@ -211,6 +211,23 @@ for c in "$rep_wt_main" "$rep_tmp"; do
         fail=1
     }
 done
+# One segment holding thousands of substitutions: opening and closing one must not copy the outer words (that took
+# 23 s for `$(` and 35 s for a backtick at the cap). The write into main is the last word, so the segment is parsed
+# whole before the finding; without it the same text finds nothing.
+for u in 'a $(b) ' 'a `b` '; do
+    rep "$u" " > $main/notes.txt"
+    sub_main=$rep_cmd
+    rep "$u" ' > /tmp/notes.txt'
+    sub_tmp=$rep_cmd
+    timed "cap-subst-one-segment-main ($u)" ask "$wt" "$sub_main"
+    timed "cap-subst-one-segment-tmp ($u)" none "$wt" "$sub_tmp"
+    for c in "$sub_main" "$sub_tmp"; do
+        ((${#c} <= 8000 && ${#c} >= 7900)) || {
+            echo "FAIL cap-subst-one-segment: a built command is ${#c} characters, not within 100 of the 8000 cap" >&2
+            fail=1
+        }
+    done
+done
 lk=''
 for n in $(seq 33); do
     mkdir -p "$plain/d$n"

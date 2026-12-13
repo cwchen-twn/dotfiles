@@ -206,7 +206,12 @@ add_finding() { # add_finding <dir> <kind> [<redirect target>]
     f_target+=("${3-}")
 }
 
+# The words of the segment being built are words[wbase..nw-1]. A substitution starts its own segment above the outer
+# one (wbase = nw), so the outer words stay in place and nothing is copied on a push or a pop. Entries at nw and above
+# are stale and ignored.
 words=()
+nw=0
+wbase=0
 redirect_pending=0
 w=''
 inword=0
@@ -217,7 +222,8 @@ flush_word() {
             add_finding "$cwd" "a redirect" "$w"
             redirect_pending=0
         else
-            words+=("$w")
+            words[nw]=$w
+            nw=$((nw + 1))
         fi
     fi
     w=''
@@ -225,7 +231,7 @@ flush_word() {
 }
 
 process_segment() {
-    local n=${#words[@]} s=0 j a base sub d gdir=$cwd arg sed_i=0 need_script=1 rel=0 nabs=0 abs_files=() x
+    local n=$nw s=$wbase j a base sub d gdir=$cwd arg sed_i=0 need_script=1 rel=0 nabs=0 abs_files=() x
     ((n > 0)) || return 0
     # Leading VAR=value words and wrappers that only run what follows.
     while ((s < n)); do
@@ -338,7 +344,7 @@ process_segment() {
 end_segment() {
     flush_word
     process_segment
-    words=()
+    nw=$wbase
     redirect_pending=0
 }
 
@@ -353,19 +359,18 @@ sq_q=()
 sq_w=()
 sq_redir=()
 sq_n=()
-sq_words=()
+sq_base=()
 
 push_ctx() { # push_ctx <p|s|b>
-    local IFS=$'\x1f'
     sq_kind[sd]=$1
     sq_cwd[sd]=$cwd
     sq_q[sd]=$q
     if [[ $1 != p ]]; then
         sq_w[sd]=$w
         sq_redir[sd]=$redirect_pending
-        sq_n[sd]=${#words[@]}
-        sq_words[sd]="${words[*]-}"
-        words=()
+        sq_n[sd]=$nw
+        sq_base[sd]=$wbase
+        wbase=$nw
         w=''
         inword=0
         redirect_pending=0
@@ -377,20 +382,12 @@ push_ctx() { # push_ctx <p|s|b>
 # pop_ctx: the matching `)` or backtick closed the top context (the caller has ended the inner segment). A substitution
 # puts back the outer words and word; a `$` in the word marks that its value is unknown.
 pop_ctx() {
-    local k rest
     sd=$((sd - 1))
     cwd=${sq_cwd[sd]}
     q=${sq_q[sd]}
     if [[ ${sq_kind[sd]} != p ]]; then
-        words=()
-        rest=${sq_words[sd]}
-        k=${sq_n[sd]}
-        while ((k > 1)); do
-            words+=("${rest%%$'\x1f'*}")
-            rest=${rest#*$'\x1f'}
-            k=$((k - 1))
-        done
-        if ((k == 1)); then words+=("$rest"); fi
+        nw=${sq_n[sd]}
+        wbase=${sq_base[sd]}
         w=${sq_w[sd]}'$'
         inword=1
         redirect_pending=${sq_redir[sd]}
@@ -402,6 +399,8 @@ pop_ctx() {
 parse() {
     local c c2 i=0 len=${#1} tok
     sd=0
+    nw=0
+    wbase=0
     q=''
     while ((i < len)); do
         c=${1:i:1}
@@ -521,8 +520,10 @@ parse() {
     end_segment
 }
 
-# The parse reads a character per loop turn, about 5 KB a second, and strip_heredocs a line per turn: a longer
-# command would run into the hook's timeout, which lets the call through. Ask instead of reading it. Heredoc bodies
+# The parse reads a character per loop turn and strip_heredocs a line per turn, so the cost is linear in the length
+# (a push or pop of a substitution copies nothing). At 8000 characters it took 0.3 s for plain words and up to 1.5 s
+# for the worst shapes measured ($(cd d) repeated in one segment, arithmetic, subshells): about 5 KB a second at worst.
+# A longer command would run into the hook's timeout, which lets the call through. Ask instead of reading it. Heredoc bodies
 # count only toward the first, looser limit (real commands reach 18 KB, mostly heredoc bodies). strip_heredocs checks
 # the second limit itself before it scans a line for a heredoc (exit 3). Each finding's directory costs up to 3 git
 # calls (about 10 ms): a directory found not to be a main checkout is remembered, and the 33rd distinct lookup asks
