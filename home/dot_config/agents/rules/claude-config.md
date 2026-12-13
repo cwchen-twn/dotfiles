@@ -28,9 +28,11 @@ paths:
   trap as well as an `ERR` trap (`set -u` on an empty array under bash 3.2 exits outside the `ERR` trap), and its
   timeout leaves room for its slowest path.
 - **A bash hook that parses the command string caps its input length and asks above the cap,** and its test times the
-  worst case at the cap. The cap also bounds the work per finding after the parse (git lookups: 8000 characters held
-  ~2000, #322), and a per-character scan, pre-passes included, checks it first. Speeds, examples and how to pad a test
-  to the cap: `~/.config/agents/skills/checks/references/hook-input-caps.md`.
+  worst case at the cap: one input per shape the parser handles differently (plain words, many segments, one segment
+  full of each nesting: in #329 many short segments passed while one segment of `$(` took 23 s). The cap also bounds the
+  work per finding after the parse (git lookups: 8000 characters held ~2000, #322), and a per-character scan, pre-passes
+  included, checks it first. Parse speeds, examples and how to pad a test to the cap:
+  `~/.config/agents/skills/checks/references/hook-input-caps.md`.
 - **A PreToolUse hook's `cwd` is the shell's current directory, not the session's start folder** (probe: `claude -p`
   2.1.345). `cd <worktree> && ...` run from the main checkout arrives with the main checkout as `cwd`, so a hook that
   decides by directory follows `cd`, `git -C` and subshells in the command. Example: the same hook.

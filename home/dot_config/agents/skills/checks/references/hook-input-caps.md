@@ -8,10 +8,21 @@ that parses the command string has to finish well inside it, the slowest include
 
 ## The cap bounds the parse
 
-**A bash hook that parses the command string caps its input length and asks above the cap,** and its test times the
-worst case at the cap. Parsing a character per loop turn runs about 5 KB a second: a 26 KB command took 6.7 s, past the
-5 s timeout of then (now 10 s). Example: `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#282) asks
-above 8000 characters (heredoc bodies excluded) or 100000 (included).
+**A bash hook that parses the command string caps its input length and asks above the cap.** Example:
+`home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#282) asks above 8000 characters (heredoc bodies
+excluded) or 100000 (included). Since #329 a push or pop of a substitution copies nothing, and at the cap the parse runs
+about 30 KB a second on plain words (0.3 s) and at least about 5 KB a second on the slowest shapes measured (1.5 s:
+`$(cd d)` repeated in one segment, arithmetic, subshells); the comment above the caps in the hook and 4e94eda hold the
+measurements. These speeds hold at the 8000 cap only: each `${s:i:1}` read still costs O(length) (below), so a raised
+cap is timed again, not scaled. Before #282 a 26 KB command took 6.7 s, past the 5 s timeout of then.
+
+**The test at the cap times one input per shape the parser handles differently,** not only the longest input: plain
+words, many short segments, a long heredoc line, and one segment full of each kind of nesting (`$(...)`, backticks,
+quotes inside a substitution, `$((...))`). In #329 the plain-word, many-segment and heredoc tests passed at the cap
+while one segment of `$(` took 23 s (backticks 35 s): only that shape reached the code that copied the outer words on
+every push and pop (shell.md's stack bullet). Example: `cap-subst-one-segment-*` in
+`scripts/check-main-worktree-bash-guard.sh` (PR #330) times `$(` and backticks, and its `timed` fails above a quarter of
+the timeout; the other nesting shapes (`$(cd d)`, `$((...))`, quotes inside a substitution) are not timed there yet.
 
 **A per-character scan, one a pre-pass calls included, checks the cap it relies on before it scans:** `strip_heredocs`
 checks 8000 before `heredoc_delim` scans a line. `${s:i:1}` costs O(length) even under `LC_ALL=C` (bare reads: 16 KB
