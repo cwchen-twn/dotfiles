@@ -54,6 +54,11 @@ only when its session reads or edits a matching file, so an implementer, or a se
 command, may never load it. In cwchen-twn/career#46 the CI agent limits of `make week/evaluate` weren't loaded by a
 Makefile edit until the review added `Makefile` to the rule's `paths:`.
 
+**A brief or lesson that quotes a tool's output pastes the line as printed,** verbatim in a code span or block, with
+the command that printed it, never a paraphrase. #314's brief said markdownlint-cli2 on a file under `build/` "reports
+0 files"; rerun, it printed `Linting: 60 files` (the repo's own, the test file dropped) and
+`Summary: 0 issues in 0 files`, whose 0 counts the files with issues (PR #319).
+
 **A lesson filed against a budgeted file comes with room for it.** The budgets are in the README's "Agent config
 layers". Before filing, check the file's slack with `wc -c <file>` against its budget. When the lesson doesn't fit, the
 issue names what moves out, into a skill reference or a new path-scoped rule, and doesn't say "compress the text around
