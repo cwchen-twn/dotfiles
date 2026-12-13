@@ -192,16 +192,17 @@ fill=$(printf 'a %.0s' $(seq 50000))
 timed long-line-herestring ask "$wt" "make lint ${fill:0:99980}<<<x"
 timed cap-line-herestring none "$wt" "make lint ${fill:0:7985}<<<x"
 # Findings repeat a directory: it is looked up once, and 33 distinct directories ask instead of 33 lookups.
-rep() { # rep <unit>: sets $rep_cmd to the unit repeated to 7950 characters, leaving room for a tail under the 8000 cap
-    local u=$1
+rep() { # rep <unit> [tail]: sets $rep_cmd to the unit repeated, then the tail, just under the 8000 cap
+    local u=$1 tail=${2:-}
     rep_cmd=''
-    while ((${#rep_cmd} + ${#u} <= 7950)); do rep_cmd+=$u; done
+    while ((${#rep_cmd} + ${#u} + ${#tail} <= 8000)); do rep_cmd+=$u; done
+    rep_cmd+=$tail
 }
-rep 'x>b;'
-rep_wt=$rep_cmd
+# The tail's length depends on the fixture's path (TMPDIR): the fill leaves room for it.
+rep 'x>b;' "git -C $main add -A"
+rep_wt_main=$rep_cmd
 rep 'x>/tmp/a;'
 rep_tmp=$rep_cmd
-rep_wt_main="${rep_wt}git -C $main add -A"
 timed cap-redirects-wt-then-main ask "$wt" "$rep_wt_main"
 timed cap-redirects-tmp none "$main" "$rep_tmp"
 for c in "$rep_wt_main" "$rep_tmp"; do
@@ -227,6 +228,13 @@ done
 nl_dir="$plain/x"$'\n'"$main"
 mkdir -p "$nl_dir"
 t lookups-newline-name ask "$plain" "echo > \"$nl_dir/f\"; echo hi > $main/notes.txt"
+# Nor may such a name match two remembered entries: the main checkout of a git-flow repo at "<plain/y><NL><np>",
+# after $plain/y and $np were found not to be one.
+nl_repo="$plain/y"$'\n'"$np"
+mkdir -p "$plain/y" "$nl_repo"
+g "$nl_repo" init -q -b main
+cp "$main/CLAUDE.md" "$nl_repo/CLAUDE.md"
+t lookups-newline-two-entries ask "$plain" "echo > $plain/y/f; echo > $np/f; echo hi > \"$nl_repo/f\""
 t wt-redirect-abs none "$main" "echo hi > $wt/build/log.txt"
 t wt-redirect-in-main-cwd none "$main" "echo hi > .claude/worktrees/1-issue/notes.txt"
 t cd-wt-make none "$main" "cd $wt && make tidy"

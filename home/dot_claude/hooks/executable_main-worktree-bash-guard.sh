@@ -574,15 +574,15 @@ for ((k = 0; k < ${#f_kind[@]}; k++)); do
     # The nearest existing ancestor: the command may create the directory (mkdir -p pkg && cd pkg && npm init).
     while [[ -n $dir && ! -d $dir ]]; do dir=${dir%/*}; done
     [[ -n $dir ]] || dir=/
-    # A directory already found not to be a main checkout is not looked up again, and the lookups are capped.
-    [[ $checked == *$'\n'"$dir"$'\n'* ]] && continue
+    # A directory already found not to be a main checkout is not looked up again, and the lookups are capped. A name
+    # with a newline never uses the newline-delimited list: "A<NL>B" would match the entries A and B.
+    [[ $dir != *$'\n'* && $checked == *$'\n'"$dir"$'\n'* ]] && continue
     lookups=$((lookups + 1))
     ((lookups <= 32)) || emit "main-worktree-bash-guard: the command writes into too many places to check (over 32 directories): asking in case one is the main checkout of a git-flow repo"
     rc=0
     top=$(mwl_main_top "$dir") || rc=$?
     if ((rc == 1)); then
-        # The list is newline-delimited: a name with a newline ("/tmp/x<NL>/main/checkout") would match its last
-        # line later, so it is never remembered (still looked up, and counted, each time).
+        # Nor is a name with a newline remembered: "/tmp/x<NL>/main/checkout" would match the main checkout later.
         [[ $dir == *$'\n'* ]] || checked+=$dir$'\n'
         continue
     fi
