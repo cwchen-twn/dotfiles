@@ -35,14 +35,11 @@ paths:
   refuses what it can't read. This holds for a test harness or a wrapper too, not only for permission rules.
   Example: cwchen-twn/catopia-disk#15, where a guard matching the exact argument `--write` passed
   `iso build … --write=/dev/sda` as "no write" in a privileged container.
-- **Publish a file without replacing one that appeared meanwhile.** A check made before a long build and a `mv` after
-  it replaces whatever showed up in between. Create the final name with `link`, `renameat2(RENAME_NOREPLACE)` or
-  `O_EXCL`, and refuse on EEXIST. Example: cwchen-twn/catopia-disk#15, where `iso build` checked the output
-  didn't exist, built for minutes, then renamed over a new file.
-- **A long child that a trap must stop runs in the background, waited on** (`cmd & pid=$!; wait "$pid"`), and
+- **A long child that a trap must stop runs in the background, waited on** (`cmd & pid=$!; wait "$pid"`),
   **a unix socket path is limited to 108 bytes** (`sun_path`): run the program from the socket's directory with a
-  relative path. Why, and examples: `~/.config/agents/skills/makefile/references/recipe-patterns.md`, "Long-running
-  scripts".
+  relative path, and **a file published after a long build never replaces one that appeared meanwhile** (`link`,
+  `renameat2(RENAME_NOREPLACE)` or `O_EXCL`, refuse on EEXIST). Why, and examples:
+  `~/.config/agents/skills/makefile/references/recipe-patterns.md`, "Long-running scripts".
 - **In a Claude Code session `grep` is a shell function,** defined by the session (`type grep` shows it), and its
   `-P` path goes to a bundled ugrep with `--encoding=UTF-8` that ignores `LC_ALL=C`. In
   cwchen-twn/dotfiles#271, `LC_ALL=C grep -cP '\xc2\xa0' f` printed 0 on a raw NBSP in the session and 1 in a
@@ -55,3 +52,7 @@ paths:
 - **A newline-delimited list of paths** (a cache or "seen" list in bash) leaves out a name holding a newline both
   when storing and when matching: skipped only on store, `A<NL>B` still matches the stored entries A and B. Example:
   `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#322, bc0aa0e).
+- **A stack in a bash parser or loop** (nested contexts, saved arrays) keeps its data in place and saves an index or
+  a count per level. Joining it into a string and splitting it back on every push and pop is quadratic: one segment
+  full of `$(` took 23 s (backticks 35 s) at the 8000-character cap, past the hook's timeout; in place, 0.67 s and
+  0.75 s. Example: `push_ctx`/`pop_ctx` in `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#329).

@@ -22,7 +22,7 @@ when a matching file is read or edited. The index is kept by hand and `make lint
 
 - `**/*.md`
 
-## rules/shell.md: untrusted git names, privileged containers, flag forms, no-replace publish, traps, socket paths
+## rules/shell.md: git names, privileged containers, flag forms, no-replace publish, traps, path lists, parser stacks
 
 - `**/*.sh`
 - `**/*.sh.tmpl`

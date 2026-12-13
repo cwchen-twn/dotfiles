@@ -62,3 +62,8 @@ Moved from `rules/shell.md`.
   `.claude/worktrees/<issue>-<slug>/build/...` can pass it. Run the program from the socket's directory and give a
   relative path. Example: cwchen-twn/catopia-disk#19, `start_qemu` in `scripts/vm-capture/lib.sh`, where qemu
   couldn't create its serial socket.
+
+- **Publish a file without replacing one that appeared meanwhile.** A check made before a long build and a `mv` after
+  it replaces whatever showed up in between. Create the final name with `link`, `renameat2(RENAME_NOREPLACE)` or
+  `O_EXCL`, and refuse on EEXIST. Example: cwchen-twn/catopia-disk#15, where `iso build` checked the output
+  didn't exist, built for minutes, then renamed over a new file.
