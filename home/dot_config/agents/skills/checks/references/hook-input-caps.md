@@ -1,0 +1,35 @@
+# A hook that parses the command string caps its input
+
+Moved from `rules/claude-config.md`, whose bullet keeps the rule and points here.
+
+A Claude Code hook that exits non-zero or runs past its timeout lets the call through. The main-worktree guard's timeout
+is 10 s (`home/dot_claude/settings.json.tmpl`, the `main-worktree-bash-guard.sh` entry), so every path through a hook
+that parses the command string has to finish well inside it, the slowest included.
+
+## The cap bounds the parse
+
+**A bash hook that parses the command string caps its input length and asks above the cap,** and its test times the
+worst case at the cap. Parsing a character per loop turn runs about 5 KB a second: a 26 KB command took 6.7 s, past the
+5 s timeout of then (now 10 s). Example: `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#282) asks
+above 8000 characters (heredoc bodies excluded) or 100000 (included).
+
+**A per-character scan, one a pre-pass calls included, checks the cap it relies on before it scans:** `strip_heredocs`
+checks 8000 before `heredoc_delim` scans a line. `${s:i:1}` costs O(length) even under `LC_ALL=C` (bare reads: 16 KB
+0.61 s, 32 KB 2.16 s; one 98 KB line 24 s, past the 10 s timeout). Example: #309, PR #310;
+`scripts/check-main-worktree-bash-guard.sh` times a long heredoc line at each cap (`*-line-herestring`).
+
+## The cap bounds the work per finding
+
+**The cap also bounds the work done per finding after the parse,** the subprocess calls such as git lookups, not only
+the characters parsed. 8000 characters held ~2000 redirects (`x>b;` repeated), each target's directory looked up with
+git calls of about 10 ms: 19-21 s of lookups (PR #326's table), past the timeout, so a write into the main checkout at
+the end of such a command passed. The guard now remembers a directory found not to be a main checkout and asks at the
+33rd distinct lookup (#322, PR #326, b21e191): remembering alone isn't bounded, since a command can name many distinct
+existing directories. Count the findings the cap allows, multiply by the cost of each, and bound that count too.
+
+## Building the input at the cap
+
+**A test that pads input up to a cap budgets the fixture-dependent tail inside the cap, not with a fixed margin.** A
+tail holding a path from `mktemp` or `pwd -P` changes length with the machine: a macOS TMPDIR path is ~70 characters.
+Fill until the unit plus the tail would pass the cap, then append the tail, and check the built length. Example: `rep`
+in `scripts/check-main-worktree-bash-guard.sh` (#322), which also fails when a built command is over 8000.

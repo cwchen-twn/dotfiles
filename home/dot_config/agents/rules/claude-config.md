@@ -28,13 +28,9 @@ paths:
   trap as well as an `ERR` trap (`set -u` on an empty array under bash 3.2 exits outside the `ERR` trap), and its
   timeout leaves room for its slowest path.
 - **A bash hook that parses the command string caps its input length and asks above the cap,** and its test times the
-  worst case at the cap. Parsing a character per loop turn runs about 5 KB a second: a 26 KB command took 6.7 s, past
-  the 5 s timeout of then (now 10 s), which lets the call through. Example:
-  `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#282) asks above 8000 characters (heredoc bodies
-  excluded) or 100000 (included). A per-character scan, one a pre-pass calls included, checks the cap it relies on
-  before it scans: `strip_heredocs` checks 8000 before `heredoc_delim` scans a line. `${s:i:1}` costs O(length) even
-  under `LC_ALL=C` (bare reads: 16 KB 0.61 s, 32 KB 2.16 s; one 98 KB line 24 s, past the 10 s timeout).
-  Example: #309, PR #310; `scripts/check-main-worktree-bash-guard.sh` times the worst case at the cap.
+  worst case at the cap. The cap also bounds the work per finding after the parse (git lookups: 8000 characters held
+  ~2000, #322), and a per-character scan, pre-passes included, checks it first. Speeds, examples and how to pad a test
+  to the cap: `~/.config/agents/skills/checks/references/hook-input-caps.md`.
 - **A PreToolUse hook's `cwd` is the shell's current directory, not the session's start folder** (probe: `claude -p`
   2.1.345). `cd <worktree> && ...` run from the main checkout arrives with the main checkout as `cwd`, so a hook that
   decides by directory follows `cd`, `git -C` and subshells in the command. Example: the same hook.

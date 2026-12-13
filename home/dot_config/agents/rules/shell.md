@@ -52,3 +52,6 @@ paths:
   `home/dot_claude/hooks/main-worktree-lib.sh`.
 - **Under `set -u`, read an array behind its count** (`((${#arr[@]})) && ...`): bash 3.2 (macOS) errors on an empty
   array's `"${arr[@]}"`. See claude-config.md's trap bullet.
+- **A newline-delimited list of paths** (a cache or "seen" list in bash) leaves out a name holding a newline both
+  when storing and when matching: skipped only on store, `A<NL>B` still matches the stored entries A and B. Example:
+  `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#322, bc0aa0e).
