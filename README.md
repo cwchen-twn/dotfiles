@@ -188,8 +188,9 @@ missing language server.
 
 Several accounts: `chezmoi init` asks for extra profile names (kept in the machine's chezmoi data, not in this
 repo); each gets `~/.claude-<name>`, which `run_after_39-claude-profiles` fills with symlinks to the shared
-settings, `CLAUDE.md`, agents, hooks, skills, rules, plugins, plans, projects, file-history and todos (a session resumed
-under another account keeps its checkpoints). Credentials and `.claude.json` stay per account, and the claude script
+settings, `CLAUDE.md`, agents, hooks, skills, rules, plugins, projects, file-history and todos (a session resumed
+under another account keeps its checkpoints). Credentials, `.claude.json` and `plans/` stay per account (Claude Code
+writes a plan file unprompted only inside its own config dir, #316), and the claude script
 registers the MCP servers in each. Run `claude-as <name>` and `/login` once;
 `claude-as` lists the accounts and `claude-as --default <name|main>` sets the one fish shells use (a universal
 `CLAUDE_CONFIG_DIR`, picked up by open shells too).

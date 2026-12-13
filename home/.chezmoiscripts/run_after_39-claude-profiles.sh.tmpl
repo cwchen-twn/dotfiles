@@ -7,8 +7,11 @@
 # profiles: {{ get . "claudeProfiles" | toJson }}
 set -euo pipefail
 
-shared_dirs=(agents hooks skills rules plugins plans projects file-history todos)
+shared_dirs=(agents hooks skills rules plugins projects file-history todos)
 shared_files=(settings.json CLAUDE.md RTK.md)
+# Kept per profile (#316): Claude Code writes plan files unprompted only to the session's own plan file under the
+# active config dir, and a symlink to ~/.claude/plans resolves to a protected .claude path that no allow rule opens.
+own_dirs=(plans)
 profiles=({{ range get . "claudeProfiles" }}{{ . | quote }} {{ end }})
 
 link() { # link <source> <target>
@@ -29,6 +32,21 @@ for name in "${profiles[@]}"; do
     for item in "${shared_dirs[@]}"; do
         mkdir -p "$HOME/.claude/$item"
         link "$HOME/.claude/$item" "$dir/$item"
+    done
+    for item in "${own_dirs[@]}"; do
+        # A link left by an earlier apply goes (only the link: the files stay in ~/.claude); any other is reported.
+        if [[ -L $dir/$item ]]; then
+            if [[ "$(readlink "$dir/$item")" == "$HOME/.claude/$item" ]]; then
+                rm "$dir/$item"
+            else
+                echo "claude profile: $dir/$item is a symlink, left alone (it should be a real dir)" >&2
+                continue
+            fi
+        elif [[ -e $dir/$item && ! -d $dir/$item ]]; then
+            echo "claude profile: $dir/$item exists and is not a dir, left alone" >&2
+            continue
+        fi
+        mkdir -p "$dir/$item"
     done
     for item in "${shared_files[@]}"; do
         [[ -e $HOME/.claude/$item ]] || continue
