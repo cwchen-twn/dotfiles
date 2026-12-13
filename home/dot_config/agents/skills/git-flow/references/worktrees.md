@@ -12,7 +12,7 @@ Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
    main checkout of a repo with a Git profile, and `main-worktree-bash-guard.sh` asks on known Bash writers there
    (package managers, `make tidy` and `updatedep`, `git add`, `git commit`, `sed -i`, a redirect into a repo
    file). A command that writes starts with `cd <worktree> &&` (or uses `git -C <worktree>`), because the shell's cwd
-   can reset to the start folder between calls.
+   can reset to the start folder between calls. The push is the exception: [The push](#the-push), below.
 
    **Parallel agents:**
 
@@ -44,3 +44,17 @@ Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
        `git grep` or `grep` pattern (`g.t-skill`). Otherwise put the command in a `build/` script.
   - Put a forge call whose body comes from a file (a status comment, a PR body) in a `build/` script, as
        his_internacion#404 did with `build/status.sh`, rather than a `$(cat …)` in the Bash call.
+
+## The push
+
+SKILL.md "Ready to push", item 4. Push from inside the issue's worktree: first a Bash call of its own,
+`cd <worktree>` (in the main session, `cd` carries to the next call when it ends inside the working directories),
+then `git push -u origin <branch>` alone, with no `-C` and no `cd … &&` before it. Two reasons:
+
+- `~/.claude/hooks/push-guard.sh` lets through only the bare form,
+  `^(rtk |mise exec -- )?git push (-u )?origin <branch>$`, because it checks the branch (tag, default branch, push
+  refspec) in the repo at the hook's cwd, and with `-C` the repo pushed isn't necessarily that one.
+  `rtk git -C <top>/.claude/worktrees/322-guard-lookup-cap push -u origin 322-guard-lookup-cap` asked
+  (cwchen-twn/dotfiles#328).
+- The branch ref is shared by all worktrees, but the pre-push hook runs the gate in the cwd's working tree: a push
+  from the main checkout tests the default branch's files, not the branch's.

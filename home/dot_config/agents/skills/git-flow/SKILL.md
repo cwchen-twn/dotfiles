@@ -19,7 +19,8 @@ then the repo's **Git profile** (below); then these defaults.
 3. The branch is the issue's branch, never the default or maintenance one, and the push names it:
    `git push -u origin <branch>`, not `HEAD` or `@` (those prompt). It is a plain push (no `--force*`), and nothing
    stray or secret is committed.
-4. The push is **its own Bash call**, with nothing chained before or after it. Commit, push and open the PR as
+4. The push is **its own Bash call**, with nothing chained before or after it, run from inside the issue's worktree
+   with no `-C` ([why](references/worktrees.md#the-push)). Commit, push and open the PR as
    separate calls. The permission rules match the whole command string, so a trailing `; git switch main`, or a
    `+`, `HEAD` or `-d` in a commit message or JSON body, makes a branch push prompt as a push to `main`.
 
