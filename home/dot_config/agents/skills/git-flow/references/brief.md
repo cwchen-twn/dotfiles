@@ -30,7 +30,11 @@ Moved from §1 of SKILL.md (step 1, "Issue").
      `install_args: python node` installs only those two (cwchen-twn/career#34);
 - a claim that a tool manages or reads a file (a Renovate manager, a linter's include list) is checked against the
      repo's config: hispydevelopteam/hisag#191's brief said Renovate's mise manager read `mise.toml`, but mise
-     wasn't in `enabledManagers` (hispydevelopteam/PoliciaAPI!318).
+     wasn't in `enabledManagers` (hispydevelopteam/PoliciaAPI!318);
+- a chezmoi source file name the brief prescribes has its attribute prefixes (`modify_`, `run_onchange_`,
+     `private_`, …) and its `.tmpl` suffix checked against the chezmoi docs (Context7, at the version `mise.toml`
+     pins): #317's brief prescribed `modify_private_profile.tmpl`, but a modify template must not have a `.tmpl`
+     extension, since the `chezmoi:modify-template` marker makes it one (caught before the hand-off, PR #318).
 
 **A slice of more than about 10 tasks goes to the implementer in rounds by task group from the start,** named in the
 brief's Steps (pure packages, then a command, then its e2e). One round per session turn, with `/code-review` on each
