@@ -22,7 +22,8 @@ A probe of a CLI that talks to a service runs with `HOME` and every `XDG_*_HOME`
 `STATE`) pointed into `build/`, so it can't read or change the user's real config, data and session: a session that
 exports them keeps them on the real dirs when only `HOME` moves. In cwchen-twn/catopia-disk#15 `bw --version` and
 `bw get item` wrote `~/.config/Bitwarden CLI/data.json` and fetched config from the service. Report any file a probe
-wrote outside the worktree by what it holds, never as "empty" unseen.
+wrote outside the worktree by what it holds, never as "empty" unseen. A mise probe also moves mise's own
+`MISE_*_DIR`s: git-flow's `references/brief.md`, "Check the risky step before the hand-off" (#357).
 
 A probe's own check runs first on a known positive (a file that must match) and a known negative: a check that can
 never match reports "not found" for everything, and the probe then "proves" the claim. In cwchen-twn/dotfiles#256
