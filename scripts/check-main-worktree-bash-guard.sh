@@ -12,6 +12,8 @@
 # The single-quoted strings below hold literal $ and backticks on purpose.
 # shellcheck disable=SC2016
 set -euo pipefail
+# The times builtin and TIMEFORMAT print the locale's decimal point (0m1,234s under de_DE), which awk reads as 0.
+export LC_ALL=C
 
 # A git hook exports GIT_DIR and friends, which would send the fixture's git calls to the real repository.
 while IFS= read -r v; do unset "$v"; done < <(compgen -e | grep '^GIT_' || true)
@@ -182,20 +184,26 @@ timeout=$(awk '/main-worktree-bash-guard\.sh/ { f = 1 } f && /"timeout"/ { gsub(
 # time grew far less (at most 1.5 s at a load of 4, 2.1 s at 24: shared cores and clock speed), while a quadratic scan
 # multiplies it (the mutation below). The hook's real timeout is wall-clock, so a quarter of it in CPU leaves the hook
 # in time as long as it gets a quarter of a core: a load of about 16 runnable processes on a 4-core machine. Waiting
-# that uses no CPU (a hung git call) is not caught here.
+# that uses no CPU (a hung git call, a lock) doesn't show in CPU time, so the wall time is still bounded too, by the
+# whole timeout, which load alone didn't come near (9.2 s at most at a load of 16).
 cpu_mark() { times >"$fx/times.$1"; } # in this shell, not a $(...) subshell: its children's times start at zero
 cpu_used() {                          # cpu_used <from> <to>: CPU seconds this shell's children used between two marks
     awk 'FNR == 2 { for (i = 1; i <= NF; i++) { split($i, a, "m"); s[FILENAME] += a[1] * 60 + a[2] } }
         END { printf "%.2f", s[ARGV[2]] - s[ARGV[1]] }' "$fx/times.$1" "$fx/times.$2"
 }
-timed() { # timed <t arguments>: t, and fail when the hook takes more CPU time than a quarter of its timeout
-    local used
+timed() {                    # timed <t arguments>: t, and fail when the hook takes more CPU time than a quarter of its timeout, or more
+    local used wall=$SECONDS # wall time than all of it ($SECONDS: whole seconds, no fork, bash 3.2 has it)
     cpu_mark start
     t "$@"
     cpu_mark end
     used=$(cpu_used start end)
+    wall=$((SECONDS - wall))
     if awk -v u="$used" -v lim="$timeout" 'BEGIN { exit !(u > lim / 4) }'; then
         echo "FAIL $1: took $used s of CPU, over a quarter of the hook's ${timeout} s timeout" >&2
+        fail=1
+    fi
+    if ((wall > timeout)); then
+        echo "FAIL $1: took $wall s of wall time, over the hook's ${timeout} s timeout" >&2
         fail=1
     fi
 }
@@ -306,6 +314,21 @@ if grep -Eq "^FAIL mutant-quadratic: took [0-9.]+ s of CPU, over a quarter of th
     echo "ok   mutant-quadratic"
 else
     echo "FAIL mutant-quadratic: timed did not fail a hook with a quadratic scan: $mutant_out" >&2
+    fail=1
+fi
+# Mutation: a hook that waits without using CPU fails the wall-time bound. The timeout is lowered to 2 s for this case
+# only, so the 3.5 s sleep costs less than a sleep past the real one would.
+awk '{ print } /^\[\[ -n \$cmd \]\] \|\| exit 0$/ { print "sleep 3.5"; n++ } END { exit n != 1 }' "$hook" \
+    >"$fx/mutant/sleep.sh" || {
+    echo "FAIL mutant-sleep: the hook has no single '[[ -n \$cmd ]] || exit 0' line to put the sleep after" >&2
+    fail=1
+}
+mutant_out=$(fail=0 && timeout=2 && t_hook=$fx/mutant/sleep.sh && timed mutant-sleep none "$wt" "make lint" 2>&1 && echo "fail=$fail")
+if grep -Eq "^FAIL mutant-sleep: took [0-9]+ s of wall time, over the hook's 2 s timeout$" <<<"$mutant_out" \
+    && grep -q '^fail=1$' <<<"$mutant_out"; then
+    echo "ok   mutant-sleep"
+else
+    echo "FAIL mutant-sleep: timed did not fail a hook that sleeps past its timeout: $mutant_out" >&2
     fail=1
 fi
 lk=''
