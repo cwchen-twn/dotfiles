@@ -249,7 +249,8 @@ for u in 'a $(b) ' 'a `b` '; do
 done
 # A cd costs no fork (#333): `(cd)` repeated is a subshell per unit, and a write into main at the end makes the whole
 # text parse before the finding. The heredoc below keeps its `$(cd)(cd)` lines (unquoted delimiter), just under the
-# 8000 cap once stripped, and is padded with lines that are dropped to just under 100000 characters.
+# 8000 cap once stripped, and is padded with empty lines that are dropped to just under 100000 characters: the shortest
+# line, so the most turns per character (2.4 s before #358, against 1.2 s for `aaa` lines).
 rep '(cd)' "; x>$main/notes.txt"
 cd_main=$rep_cmd
 rep '(cd)' '; x>/tmp/notes.txt'
@@ -278,9 +279,38 @@ hd_kept=''
 while ((${#hd_kept} < 7900)); do hd_kept+=$'$(cd)(cd)\n'; done
 hd_head=$'cat <<EOF x>/dev/null\n'
 hd_pad=''
-while ((${#hd_head} + ${#hd_kept} + ${#hd_pad} + 4 <= 99900)); do hd_pad+=$'aaa\n'; done
+while ((${#hd_head} + ${#hd_kept} + ${#hd_pad} + 4 <= 99900)); do hd_pad+=$'\n'; done
 hd_cmd=$hd_head$hd_kept${hd_pad}EOF
 timed cap-heredoc-subst-cd none "$wt" "$hd_cmd"
+# No heredoc: 100000 empty lines are text outside a body, and the strip must stop at the 8000 cap, not loop over them
+# all (6.7 s before #358). The `>` lets the command pass the early filter. It asks for its length.
+empty_lines=$'echo hi\n'
+while ((${#empty_lines} < 99980)); do empty_lines+=$'\n'; done
+empty_lines+='x>/dev/null'
+timed cap-empty-lines-no-heredoc ask "$wt" "$empty_lines"
+# A cost per heredoc must not grow with the rest of the text (#358): many heredocs at the 100000 cap, one shape per
+# path of strip_heredocs. Each ends in a write, so the strip is the only thing that can stop it, and each asks, since
+# the stripped text passes 8000 characters.
+many_pad=$(printf 'a%.0s' $(seq 70))
+many_unquoted='' # unquoted bodies over 64 characters with a `$(`: a grep fork per body made 570 of them 2.2 s
+while ((${#many_unquoted} < 99000)); do many_unquoted+=$'cat <<E\n'$many_pad$'\n$(cd)\nE\n'; done
+many_unquoted+='x>/dev/null'
+many_dash='' # `<<-` heredocs, then empty lines: each one read the whole rest of the text (4.5 s)
+for _ in $(seq 1300); do many_dash+=$'cat <<-E\n\tE\n'; done
+while ((${#many_dash} < 99900)); do many_dash+=$'\n'; done
+many_dash+='x>/dev/null'
+many_small=''
+while ((${#many_small} < 99900)); do many_small+=$'cat <<E\nE\n'; done
+many_small+='x>/dev/null'
+timed cap-many-unquoted-heredocs ask "$wt" "$many_unquoted"
+timed cap-many-dash-heredocs ask "$wt" "$many_dash"
+timed cap-many-small-heredocs ask "$wt" "$many_small"
+for c in "$many_unquoted" "$many_dash" "$many_small"; do
+    ((${#c} <= 100000 && ${#c} >= 99000)) || {
+        echo "FAIL cap-many-heredocs: a built command is ${#c} characters, not within 1000 of the 100000 cap" >&2
+        fail=1
+    }
+done
 for c in "$cd_main" "$cd_tmp"; do
     ((${#c} <= 8000 && ${#c} >= 7900)) || {
         echo "FAIL cap-subshell-cd: a built command is ${#c} characters, not within 100 of the 8000 cap" >&2
