@@ -17,7 +17,9 @@ ruff = "0.17.5"
 
 # ansible, markdown, CI workflows
 "pipx:ansible-lint" = "26.11.0"          # brings ansible-core (ansible-playbook, ansible-galaxy)
-"npm:markdownlint-cli2" = "0.24.1"
+# fastq 1.20.4 (via globby) was published by hand without the provenance 1.20.3 had, so aube refuses it as a trust
+# downgrade. Its gitHead matches the v1.20.4 tag; reviewed in #352. Drop the exclude when the pin moves past it.
+"npm:markdownlint-cli2" = { version = "0.24.1", trust_policy_excludes = ["fastq@1.20.4"] }
 actionlint = "1.7.12"
 
 # chezmoi templates, hooks, secrets
