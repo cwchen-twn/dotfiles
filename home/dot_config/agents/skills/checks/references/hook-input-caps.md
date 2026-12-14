@@ -32,8 +32,17 @@ didn't touch the guard; their CPU time (user + sys, the hook's children included
 scan multiplies it. The budget is a quarter of the hook's wall-clock timeout in CPU, which still holds while the hook
 gets a quarter of a core. A check for a specific cost (a fork, a quadratic scan) compares CPU time with a baseline
 input of the same length in the same run. Examples: `timed` in `scripts/check-main-worktree-bash-guard.sh` (#344),
-whose mutation repeats a quadratic scan until it passes 1.5 times the limit, and its `cd-no-fork` (PR #346), which
-compares `(cd)` repeated with `(x)` repeated.
+and its `cd-no-fork` (PR #346), which compares `(cd)` repeated with `(x)` repeated.
+
+**A CPU budget keeps headroom for load too, and a mutant meant to pass it stops on its own measured cost, not after
+a fixed count.** CPU time grows under load as well, only less than wall time: on a 4-core laptop the guard's timed
+cases took 1.4-2 times more CPU at a load of about 24 than at about 4 (shared cores, clock speed), against 5-9 times
+more wall time. So the budget stays well above the cost measured under load (a quarter of the timeout, 5 s, against
+0.5-2.1 s), not just above the idle cost. A mutant with a fixed count of quadratic scans measured 5.77-13.32 s against
+the 5 s limit: its low end too close to the limit to fail reliably, and a faster CPU would bring it under. The mutant
+instead repeats its scan until its own CPU time (`times`) passes 1.5 times the limit, about 9 s on any machine.
+Example: `mutant-quadratic` in `scripts/check-main-worktree-bash-guard.sh` (PR #355), whose `LC_ALL=C` line is
+shell.md's `times` bullet.
 
 **A per-character scan, one a pre-pass calls included, checks the cap it relies on before it scans:** `strip_heredocs`
 checks 8000 before `heredoc_delim` scans a line. `${s:i:1}` costs O(length) even under `LC_ALL=C` (bare reads: 16 KB
