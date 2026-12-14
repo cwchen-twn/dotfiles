@@ -62,9 +62,10 @@ after you. Your input is:
   leaves them on the real dirs. Report any file it wrote outside the worktree by what it holds (checks skill,
   `references/probe-claims.md`).
 - **Keep probes off the host's devices.** In a privileged container, or anywhere `/dev` may be the host's, a probe
-  runs no `dmsetup`, `mknod` or `losetup` beyond the test harness's own tracked loops, and releases what it sets up
-  from an `EXIT` trap. A capture that needs one is reported as not captured: in cwchen-twn/catopia-disk#43 a probe
-  left device-mapper nodes and a loop device on the host.
+  creates, changes or removes no device node, mapping, mount or block device (`dmsetup`, `mknod`, `losetup`,
+  `kpartx`, `mkfs`) beyond the test harness's own tracked loops, and releases what it sets up from an `EXIT` trap. A
+  capture that needs one is reported as not captured: in cwchen-twn/catopia-disk#43 a probe left device-mapper nodes
+  and a loop device on the host.
 - **Load a changed web page once before handing back,** in one Bash call. Read
   `~/.config/agents/skills/checks/references/web-page-load.md` first and follow it: the URL must not answer first,
   the server runs in its own process group under an `EXIT` trap, and a `CONSOLE` line is a defect.
