@@ -40,5 +40,8 @@ paths:
 - **An allow rule for a make target** (`Bash(make release/snapshot*)`) allows whatever its command line makes make
   run: more goals, `SHELL=`, `x!=cmd`, `-f`. Before allowing one, follow the makefile skill's
   `references/allowed-targets.md` (a parse-time guard, values from the environment, ask rules for what runs first).
+- **A protected `.claude` path, also one reached through a symlink, isn't opened by allow rules or
+  `additionalDirectories`** (probe: `claude -p` 2.1.346; the denial says "a sensitive file. … resolves through a
+  symlink"). Probe with `claude -p --settings <file>` before planning on such a rule. Example: #316.
 - **A rule file that is a symlink to a target outside the project never loads from a project's `.claude/rules`.** What
   does load, and the probe: `~/.config/agents/skills/checks/references/rule-file-symlinks.md`.
