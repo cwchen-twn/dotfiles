@@ -47,6 +47,13 @@
         "https://github.com/gitleaks/gitleaks"
       ],
       "groupName": "gitleaks"
+    },
+    {
+      "description": "mise itself is pinned twice: in the chezmoi install script (annotation, github-releases) and as jdx/mise-action's version: input in the CI workflow (read natively by the github-actions manager, github-release-attachments, packageName jdx/mise). One PR moves both, so the machines and CI run the same mise.",
+      "matchPackageNames": [
+        "jdx/mise"
+      ],
+      "groupName": "mise"
     }
   ]
 }
