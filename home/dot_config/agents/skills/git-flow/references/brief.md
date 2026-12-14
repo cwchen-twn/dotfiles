@@ -25,10 +25,12 @@ Moved from §1 of SKILL.md (step 1, "Issue").
      when a transitive dependency lost its provenance, `trustPolicy=no-downgrade`). The probe sets `MISE_DATA_DIR`,
      `MISE_CACHE_DIR`, `MISE_STATE_DIR` and `MISE_CONFIG_DIR` under the scratch dir: a scratch `HOME` alone doesn't
      isolate mise, because the Claude Code sessions here export `XDG_DATA_HOME`, `XDG_CACHE_HOME` and
-     `XDG_CONFIG_HOME` as absolute paths. A probe that runs another mise binary than the machine's needs it most, as
-     its state format can differ: in #357 CI's mise 2026.12.6, with only data and cache isolated, ran `mise trust` and
-     rewrote `~/.local/state/mise/trusted-configs` with 64-hex keys, which the machine's 2026.11.8 can't read, so four
-     repos lost their trust;
+     `XDG_CONFIG_HOME` as absolute paths. It also runs with its cwd in the scratch dir: mise loads the
+     `.config/mise/config.toml` and `mise.toml` of every parent of the cwd, so from under `$HOME` it reads the real
+     global config as a project one, whatever `MISE_GLOBAL_CONFIG_FILE` says (#363). A probe that runs another mise
+     binary than the machine's needs it most, as its state format can differ: in #357 CI's mise 2026.12.6, with only
+     data and cache isolated, ran `mise trust` and rewrote `~/.local/state/mise/trusted-configs` with 64-hex keys,
+     which the machine's 2026.11.8 can't read, so four repos lost their trust;
 - a command line the brief prescribes is the one you ran, with its exact flags (a fresh `--user-data-dir` hangs
      headless Brave, for example);
 - a step that relies on a tool being present in a CI workflow names the file and line that installs it
