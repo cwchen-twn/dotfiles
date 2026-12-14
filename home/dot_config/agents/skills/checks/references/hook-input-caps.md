@@ -26,6 +26,15 @@ every push and pop (shell.md's stack bullet). Example: `cap-subst-one-segment-*`
 `scripts/check-main-worktree-bash-guard.sh` (PR #330) times `$(` and backticks, and its `timed` fails above a quarter of
 the timeout; the other nesting shapes (`$(cd d)`, `$((...))`, quotes inside a substitution) are not timed there yet.
 
+**The timed bound is measured with other agents' gates running, not idle, and it times CPU, not wall-clock.** At a
+load of 16 on 4 cores the cases at the cap took 5-9 s of wall time against a 5 s budget, and failed commits that
+didn't touch the guard; their CPU time (user + sys, the hook's children included) stayed at 0.5-2.1 s, while a quadratic
+scan multiplies it. The budget is a quarter of the hook's wall-clock timeout in CPU, which still holds while the hook
+gets a quarter of a core. A check for a specific cost (a fork, a quadratic scan) compares CPU time with a baseline
+input of the same length in the same run. Examples: `timed` in `scripts/check-main-worktree-bash-guard.sh` (#344),
+whose mutation repeats a quadratic scan until it passes 1.5 times the limit, and its `cd-no-fork` (PR #346), which
+compares `(cd)` repeated with `(x)` repeated.
+
 **A per-character scan, one a pre-pass calls included, checks the cap it relies on before it scans:** `strip_heredocs`
 checks 8000 before `heredoc_delim` scans a line. `${s:i:1}` costs O(length) even under `LC_ALL=C` (bare reads: 16 KB
 0.61 s, 32 KB 2.16 s; one 98 KB line 24 s, past the 20 s timeout). Example: #309, PR #310;

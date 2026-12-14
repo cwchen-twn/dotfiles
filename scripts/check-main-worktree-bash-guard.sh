@@ -104,11 +104,11 @@ check() { # check <name> <want> <hook> <input JSON> [env var=value]...
         echo "ok   $name"
     fi
 }
-# t <name> <ask|none> <cwd> <command> [env var=value]...
+# t <name> <ask|none> <cwd> <command> [env var=value]...: runs $t_hook instead of $hook when it is set
 t() {
     local name=$1 want=$2 cwd=$3 cmd=$4
     shift 4
-    check "$name" "$want" "$hook" "$(jq -c --arg c "$cmd" --arg d "$cwd" '.cwd = $d | .tool_input.command = $c' "$template")" "$@" X=1
+    check "$name" "$want" "${t_hook:-$hook}" "$(jq -c --arg c "$cmd" --arg d "$cwd" '.cwd = $d | .tool_input.command = $c' "$template")" "$@" X=1
 }
 
 # Writers in the main checkout: ask.
@@ -177,14 +177,25 @@ timeout=$(awk '/main-worktree-bash-guard\.sh/ { f = 1 } f && /"timeout"/ { gsub(
     echo "check-main-worktree-bash-guard: no timeout for the hook in home/dot_claude/settings.json.tmpl" >&2
     exit 1
 }
-now() { python3 -c 'import time; print(time.monotonic())'; }
-timed() { # timed <t arguments>: t, and fail when the hook takes more than a quarter of its timeout
-    local s e
-    s=$(now)
+# The budget is CPU time (user + sys of the hook and its children), not wall-clock: other agents' gates running in
+# parallel stretched the wall time of these cases from about 1 s to 5-9 s at a load of 16 on 4 cores (#344). Their CPU
+# time grew far less (at most 1.5 s at a load of 4, 2.1 s at 24: shared cores and clock speed), while a quadratic scan
+# multiplies it (the mutation below). The hook's real timeout is wall-clock, so a quarter of it in CPU leaves the hook
+# in time as long as it gets a quarter of a core: a load of about 16 runnable processes on a 4-core machine. Waiting
+# that uses no CPU (a hung git call) is not caught here.
+cpu_mark() { times >"$fx/times.$1"; } # in this shell, not a $(...) subshell: its children's times start at zero
+cpu_used() {                          # cpu_used <from> <to>: CPU seconds this shell's children used between two marks
+    awk 'FNR == 2 { for (i = 1; i <= NF; i++) { split($i, a, "m"); s[FILENAME] += a[1] * 60 + a[2] } }
+        END { printf "%.2f", s[ARGV[2]] - s[ARGV[1]] }' "$fx/times.$1" "$fx/times.$2"
+}
+timed() { # timed <t arguments>: t, and fail when the hook takes more CPU time than a quarter of its timeout
+    local used
+    cpu_mark start
     t "$@"
-    e=$(now)
-    if awk -v s="$s" -v e="$e" -v lim="$timeout" 'BEGIN { exit !(e - s > lim / 4) }'; then
-        echo "FAIL $1: took $(awk -v s="$s" -v e="$e" 'BEGIN { printf "%.2f", e - s }') s, over a quarter of the hook's ${timeout} s timeout" >&2
+    cpu_mark end
+    used=$(cpu_used start end)
+    if awk -v u="$used" -v lim="$timeout" 'BEGIN { exit !(u > lim / 4) }'; then
+        echo "FAIL $1: took $used s of CPU, over a quarter of the hook's ${timeout} s timeout" >&2
         fail=1
     fi
 }
@@ -272,6 +283,31 @@ done
     echo "FAIL cap-heredoc-subst-cd: the built command is ${#hd_cmd} characters (${#hd_kept} kept), not within 100 of the caps" >&2
     fail=1
 }
+# Mutation: a copy of the hook that scans the command quadratically (the shape of #329 and #309) must fail timed at
+# the cap, with a message that names the case, the CPU time and the limit. One scan costs 0.4-1 s, and its CPU time
+# swings with the load too (shared cores, clock speed), so the mutant repeats it until its own CPU time passes 1.5
+# times the limit: about 9 s on any machine, instead of a fixed count that a faster CPU would bring under the limit.
+mkdir -p "$fx/mutant"
+cp "$(dirname "$hook")/main-worktree-lib.sh" "$fx/mutant/"
+awk -v lim="$timeout" '{ print } /^\[\[ -n \$cmd \]\] \|\| exit 0$/ {
+    print "while :; do"
+    print "    for ((i = 0; i < ${#cmd}; i += 100)); do for ((j = 0; j < i; j++)); do :; done; done"
+    print "    times >\"$MUTANT_TIMES\""
+    print "    awk -v lim=" lim " '\''NR == 1 { split($1, u, \"m\"); split($2, s, \"m\"); exit !(u[1] * 60 + u[2] + s[1] * 60 + s[2] > lim * 1.5 / 4) }'\'' \"$MUTANT_TIMES\" && break"
+    print "done"
+    n++ }
+    END { exit n != 1 }' "$hook" >"$fx/mutant/hook.sh" || {
+    echo "FAIL mutant-quadratic: the hook has no single '[[ -n \$cmd ]] || exit 0' line to put the scan after" >&2
+    fail=1
+}
+mutant_out=$(fail=0 && t_hook=$fx/mutant/hook.sh && timed mutant-quadratic none "$wt" "make lint ${fill:0:7985}<<<x" MUTANT_TIMES="$fx/mutant/times" 2>&1 && echo "fail=$fail")
+if grep -Eq "^FAIL mutant-quadratic: took [0-9.]+ s of CPU, over a quarter of the hook's $timeout s timeout$" <<<"$mutant_out" \
+    && grep -q '^fail=1$' <<<"$mutant_out"; then
+    echo "ok   mutant-quadratic"
+else
+    echo "FAIL mutant-quadratic: timed did not fail a hook with a quadratic scan: $mutant_out" >&2
+    fail=1
+fi
 lk=''
 for n in $(seq 33); do
     mkdir -p "$plain/d$n"
