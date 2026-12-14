@@ -12,7 +12,9 @@ Moved from §3 of SKILL.md.
   the branch run only when the user asks.
 
 - After the merge: `ExitWorktree` with `action: keep` (back to the main checkout; in a session that started inside
-  the worktree it is a no-op, so prefix each command with `git -C <main checkout>`), then
+  the worktree it is a no-op, so prefix each command with `git -C <main checkout>`; a session that only cd'd into
+  the worktree to push, as in [worktrees.md, "The push"](worktrees.md#the-push), runs `cd <main checkout>` first, or
+  `git worktree remove` deletes its cwd), then
   `git pull --ff-only`, then check the branch is on the target: `git cherry origin/<target> <branch>`. A server
   rebase gives its commits new hashes, so `git merge-base --is-ancestor` says "not on the target" although the PR
   merged; `git cherry` compares patches. When every line starts with `-`, run
