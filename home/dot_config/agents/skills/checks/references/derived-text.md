@@ -32,3 +32,9 @@ while IFS= read -r line; do
   if [ -n "$line" ] && ! grep -qxF -e "$line" build/new.md; then printf '%s\n' "$line"; fi
 done <build/old.md
 ```
+
+**A rule or reference that cites a test as its example says what the test covers and where it falls short of the
+rule.** A reader takes the shapes the rule lists as covered by the cited test. In PR #341, `hook-input-caps.md` gave
+`cap-subst-one-segment-*` as the example of "one input per nesting shape", but that test times only `$(` and
+backticks; `$(cd d)`, `$((...))` and quotes inside a substitution were not timed, and `/code-review` caught it
+(73feebc).

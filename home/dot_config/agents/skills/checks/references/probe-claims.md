@@ -60,3 +60,7 @@ probe printed "Linting: 60 files" (the repo's own files, not the test file) and 
 pass that checked nothing. Run it from a directory holding a copy of the config without its `globs:` section
 (`sed "/^globs:/,\$d"`), next to a known-bad file as the positive: it printed "Linting: 1 file", and the bad file
 reported MD018 and MD012. Read "Linting: N files" before reading a pass as a result (PR #311, #306).
+
+A probe of a call made once or N times runs at the design's maximum N, not only at 1 or 2. In
+cwchen-twn/catopia-disk#43 an MBR probe with two partitions missed that udisks makes the 4th partition extended unless
+`'partition-type': <'primary'>` is given.
