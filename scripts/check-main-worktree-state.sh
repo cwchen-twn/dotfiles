@@ -114,7 +114,33 @@ suite() {
     mkdir -p "$fx/run/claude-main-worktree-state-$(id -u)"
     printf '{"top": ' >"$fx/run/claude-main-worktree-state-$(id -u)/toolu_partial.json"
     out=$(run_hook PostToolUse toolu_partial "$repo")
-    verdict partial-snapshot silent "$out" PostToolUse true
+    verdict partial-snapshot reported "$out" PostToolUse 'contains("check failed (unreadable snapshot)")'
+    mkrepo
+    echo x >"$repo/f"
+    mkdir -p "$fx/fakebin"
+    printf '#!/bin/sh\ncase " $* " in *" hash-object "*) exit 1;; esac\nexec %s "$@"\n' "$(command -v git)" >"$fx/fakebin/git"
+    chmod +x "$fx/fakebin/git"
+    PATH=$fx/fakebin:$PATH run_hook PreToolUse toolu_prefail "$repo" >/dev/null 2>&1
+    out=$(run_hook PostToolUse toolu_prefail "$repo")
+    verdict pre-fails reported "$out" PostToolUse 'contains("check failed (line")'
+    mkrepo
+    mkdir "$repo/big"
+    (cd "$repo/big" && seq 1 3000 | xargs touch)
+    SECONDS=0
+    check big-tree reported "$repo" 'echo x >> README' PostToolUse 'contains("`README`")'
+    ((SECONDS <= 5)) || { echo "FAIL big-tree: Pre and Post took ${SECONDS}s" >&2 && fails=$((fails + 1)); }
+    mkrepo
+    check commit-and-push reported "$repo" 'echo x > f && git add f && git commit -qm x && git push -q origin main' PostToolUse 'contains("HEAD:")'
+    mkrepo
+    local state_dir
+    state_dir=$fx/run/claude-main-worktree-state-$(id -u)
+    mkdir -p "$fx/elsewhere"
+    ln -s "$fx/elsewhere" "$state_dir"
+    check symlinked-state-dir silent "$repo" 'echo x > f'
+    if [[ -n $(find "$fx/elsewhere" -type f) ]]; then
+        echo "FAIL symlinked-state-dir: a file was written through the symlink" >&2
+        fails=$((fails + 1))
+    fi
     mkrepo
     check commit-main reported "$repo" 'echo x > f && git add -A && git commit -qm x' PostToolUse 'contains("HEAD:")'
     mkrepo
