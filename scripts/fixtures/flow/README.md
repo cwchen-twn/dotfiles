@@ -29,6 +29,10 @@ PR and the runs.
 | `pull-395.json` | GET a merged PR: `head.ref` is `refs/pull/395/head`, the branch only in `head.label` |
 | `status-395.json` | the combined commit status with both `(pull_request)` and `(push)` contexts |
 | `runs-395.json` | `actions/runs?head_sha=` |
+| `post-pull-201.json`, `post-pull-201-nonumber.json` | `POST pulls` (201): PR 407, `draft` true, `mergeable` false, `head.label` `402-flow`; the second has `number` removed |
+| `pull-407-open.json` | `GET pulls/407` (200) of the open WIP PR, trimmed body |
+| `status-407-pending.json` | the combined status while CI runs: `pending`, `sha` set, one `ci / audit (pull_request)` `pending` |
+| `runs-407-pending.json` | `actions/runs?head_sha=` while CI runs: one `pull_request` run `in_progress`, without a `conclusion` key |
 
 `pull-395.json` is the PR as read after a merge and `status-395.json` the CI that passed on the head commit (the head
 sha equals the merge commit: a fast-forward); `runs-395.json` is the run list with two runs.
@@ -48,18 +52,17 @@ before the PR is ready (the brief lists what is still to capture):
 | `patch-issue-201-noboard.json` | `patch-issue-201.json` | `projects` emptied |
 | `issue-388-merge-agent.json` | `issue-388.json` | `Merge: agent (a reason)` appended to the body |
 | `pull-390-merged.json` | `pull-395.json` | `number` set to 390, the number the merge cases use |
-| `pull-open-planned.json`, `pull-open-planned-ready.json`, `pull-open-planned-notmergeable.json`, `pull-open-planned-moved.json` | `pull-395.json` | an open PR: `state` open, not merged, `head.label` `390-harness-log`, a body with the line `Merge: agent (agreed in plan)`; the WIP variant has `WIP:` in the title and `mergeable` false (as Gitea reads a draft), the ready one `mergeable` true; `moved` has another head sha. A real open WIP PR is still to capture |
+| `pull-open-planned.json`, `pull-open-planned-ready.json`, `pull-open-planned-notmergeable.json`, `pull-open-planned-moved.json` | `pull-395.json` | an open PR: `state` open, not merged, `head.label` `390-harness-log`, a body with the line `Merge: agent (agreed in plan)`; the WIP variant has `WIP:` in the title and `mergeable` false (as Gitea reads a draft), the ready one `mergeable` true; `moved` has another head sha. `pull-407-open.json` is the real open WIP PR, but it holds 103 files, issue 402 and a trimmed body, so these keep the merge cases' numbers |
 | `pull-open-plain.json`, `pull-open-plain-ready.json` | `pull-395.json` | the same without the `Merge:` line |
 | `pull-open-mergeback.json`, `pull-open-badlabel.json` | `pull-395.json` | `head.label` `release` (a merge-back PR) and `390-x;id` |
-| `post-pull-201.json`, `post-pull-201-nonumber.json` | `pull-395.json` | the answer of `POST pulls` (201 assumed; the request is not captured), with and without `number` |
 | `pull-files-docs.json`, `-agents`, `-code`, `-claudemd`, `-agentsmd`, `-rtkmd`, `-rename`, `-docs-png`, `-page1`, `-page2` | `pull-files-395.json` | lists of the same entry shape with other names (`previous_filename` on the rename is assumed from the API's name for it); page1 holds 50 entries and page2 three |
 | `pull-open-plain-22.json`, `-1`, `-5`, `-53`, `-53-ready` | `pull-open-plain.json` | only `changed_files` changed (22 matches the real file list; 53 is page1 + page2; 5 never matches) |
 | `pull-renovate-27-open.json` and `-major`, `-digest`, `-mixed`, `-notable` | `pull-renovate-27.json` | open, not merged; the table's Update cell changed, a second row added, or no table; `changed_files` 2 |
 | `status-renovate-27.json` | `status-395.json` | `sha` set to the Renovate PR's head |
 | `issue-390-merge-agent.json`, `issue-390-merge-ask.json` | `issue-388.json` | `number` 390 and a `Merge: agent` or `Merge: ask` line |
 | `pull-mergeback-merged.json`, `pull-closed-unmerged.json`, `comments-flow-merged.json` | `pull-390-merged.json`, `pull-open-plain.json`, `comments-flow.json` | label `release`; closed and not merged; a log line `merged as` already in the comment |
-| `status-pending.json`, `status-failure.json`, `status-warning.json`, `status-weird.json` | `status-395.json` | no statuses with `sha` empty (a pushed commit without statuses is not captured, an empty sha is assumed), `failure` and `warning` on the `(pull_request)` context, and a `statuses` list holding a number |
-| `runs-pending.json`, `runs-malformed.json` | `runs-395.json` | the runs `in_progress`, and an answer without `total_count` |
+| `status-nostatuses.json`, `status-failure.json,`status-warning.json`,`status-weird.json` | `status-395.json` | no statuses with `sha` empty (a pushed commit without statuses is not captured, an empty sha is assumed), `failure` and `warning` on the `(pull_request)` context, and a `statuses` list holding a number |
+| `runs-malformed.json` | `runs-395.json` | an answer without `total_count` |
 | `merge-200.txt` | none | the empty 200 answer of the merge call (assumed) |
 | `err-405-merge.json` | `err-404.json` | the 404 body shape with a message of our own, for the 405 of a moved target (not captured); a 409 reuses `err-409-content-version.json` |
 | `pull-lessons.json`, `pull-lessons-none.json`, `pull-lessons-nosection.json` | `pull-395.json` | bodies with a `## Lessons` section of two items, `none`, and no section |
@@ -69,11 +72,12 @@ before the PR is ready (the brief lists what is still to capture):
 | `pull-renovate-27-fixes.json`, `-fixes-open`, `-notes-table` | `pull-renovate-27.json` | `Fixes #12` in the release notes; an Update table only below the first `---` |
 | `pull-files-docsrules.json`, `pull-open-plain-3.json` | `pull-files-395.json`, `pull-open-plain.json` | docs paths under rules, skills and agents directories; `changed_files` 3 |
 | `pull-files-privateclaude.json`, `-exactskills`, `-claudelocal`, `-nestedreadme` | `pull-files-395.json` | lists of the same entry shape with other names |
+| `status-407-success.json`, `issue-402-merge-agent.json` | `status-407-pending.json`, `issue-388.json` | the one status `success`; `number` 402 and a `Merge: agent` line |
 | `user.json` | the `user` object of the comments | `GET user` was not captured |
 
 The PATCH of a pull request (dropping `WIP:`, recording `Filed:`) answers like an issue's (201) in these fixtures, and
-flow tolerates 200 or 201 there until a capture says which. The merge, the draft PR create and the pending status are
-to be captured from this PR's own life.
+flow tolerates 200 or 201 there until a capture says which. The merge call's answer (200, empty, assumed) and the
+PATCH of a pull request are still to be captured when this PR merges.
 
 Event names: the 50 most recent runs of this repo (2026-12-15) have only `pull_request` and `push`, fix-up pushes to
 open PRs included; no `pull_request_sync`. flow doesn't filter runs by event: any run of the commit counts.

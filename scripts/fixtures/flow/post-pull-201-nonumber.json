@@ -1,6 +1,6 @@
 {
- "id": 686,
- "url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/395",
+ "id": 694,
+ "url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/407",
  "user": {
   "id": 1,
   "login": "cwchen-twn",
@@ -9,8 +9,8 @@
   "html_url": "https://git.chenantunez.com/cwchen-twn",
   "username": "cwchen-twn"
  },
- "title": "WIP: feat(claude): The harness logs its own use to a local JSONL file through documented hook events",
- "body": "Closes #390\n\n## What\n\n- a change\n",
+ "title": "WIP: feat(claude): git-flow's Gitea mechanics run through flow, one tested script",
+ "body": "Closes #402\n\nMerge: agent (agreed in plan)\n\n## What\n\n(body trimmed)\n",
  "labels": [],
  "milestone": null,
  "assignee": null,
@@ -18,16 +18,16 @@
  "requested_reviewers": [],
  "requested_reviewers_teams": [],
  "state": "open",
- "draft": false,
+ "draft": true,
  "is_locked": false,
  "comments": 0,
  "review_comments": 0,
- "additions": 607,
- "deletions": 7,
- "changed_files": 2,
- "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/395",
- "diff_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/395.diff",
- "patch_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/395.patch",
+ "additions": 6191,
+ "deletions": 153,
+ "changed_files": 103,
+ "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/407",
+ "diff_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/407.diff",
+ "patch_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/407.patch",
  "mergeable": false,
  "merged": false,
  "merged_at": null,
@@ -37,20 +37,20 @@
  "base": {
   "label": "main",
   "ref": "main",
-  "sha": "fab595344cd038c08e39af4e5c8104a68beb194e",
+  "sha": "855b15f8b04c9e6b21156c248acdd0ae95a9b28b",
   "repo_id": 4
  },
  "head": {
-  "label": "390-harness-log",
-  "ref": "390-harness-log",
-  "sha": "fab595344cd038c08e39af4e5c8104a68beb194e",
+  "label": "402-flow",
+  "ref": "402-flow",
+  "sha": "e41bcee9d0d2916ec5b829f51169bb62b1b78c21",
   "repo_id": 4
  },
- "merge_base": "3a3a19747e4dc7a62789d13b694d7c0f89d7fd5e",
+ "merge_base": "855b15f8b04c9e6b21156c248acdd0ae95a9b28b",
  "due_date": null,
- "created_at": "2026-12-15T15:23:09Z",
- "updated_at": "2026-12-15T15:40:31Z",
+ "created_at": "2026-12-15T18:33:23Z",
+ "updated_at": "2026-12-15T18:33:24Z",
  "closed_at": null,
  "pin_order": 0,
- "content_version": 2
+ "content_version": 0
 }

@@ -1,0 +1,54 @@
+{
+ "workflow_runs": [
+  {
+   "id": 2494,
+   "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/actions/runs/2494",
+   "previous_attempt_url": null,
+   "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/actions/runs/2494",
+   "display_title": "fix(claude): Auto mode treats a disguised spelling of flow merge-asked as not routine",
+   "path": "ci.yaml@refs/pull/407/head",
+   "event": "pull_request",
+   "run_attempt": 1,
+   "run_number": 333,
+   "repository_id": 0,
+   "head_sha": "e41bcee9d0d2916ec5b829f51169bb62b1b78c21",
+   "status": "in_progress",
+   "actor": {
+    "id": 1,
+    "login": "cwchen-twn",
+    "login_name": "",
+    "full_name": "cwchen-twn",
+    "html_url": "https://git.chenantunez.com/cwchen-twn",
+    "username": "cwchen-twn"
+   },
+   "pull_requests": [
+    {
+     "id": 694,
+     "number": 407,
+     "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/pulls/407",
+     "head": {
+      "ref": "402-flow",
+      "sha": "e41bcee9d0d2916ec5b829f51169bb62b1b78c21",
+      "repo": {
+       "id": 4,
+       "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles",
+       "name": "dotfiles"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "855b15f8b04c9e6b21156c248acdd0ae95a9b28b",
+      "repo": {
+       "id": 4,
+       "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles",
+       "name": "dotfiles"
+      }
+     }
+    }
+   ],
+   "started_at": "2026-12-15T18:33:25Z",
+   "completed_at": "1970-01-01T00:00:00Z"
+  }
+ ],
+ "total_count": 1
+}

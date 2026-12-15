@@ -1,0 +1,20 @@
+{
+ "state": "pending",
+ "sha": "e41bcee9d0d2916ec5b829f51169bb62b1b78c21",
+ "total_count": 1,
+ "statuses": [
+  {
+   "id": 2,
+   "status": "pending",
+   "target_url": "/cwchen-twn/dotfiles/actions/runs/2494/jobs/3347",
+   "description": "In progress",
+   "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/statuses/e41bcee9d0d2916ec5b829f51169bb62b1b78c21",
+   "context": "ci / audit (pull_request)",
+   "creator": null,
+   "created_at": "2026-12-15T18:33:25Z",
+   "updated_at": "2026-12-15T18:33:25Z"
+  }
+ ],
+ "commit_url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/commits/e41bcee9d0d2916ec5b829f51169bb62b1b78c21",
+ "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/commits/e41bcee9d0d2916ec5b829f51169bb62b1b78c21/status"
+}

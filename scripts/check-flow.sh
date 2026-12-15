@@ -508,7 +508,7 @@ mk merge-no-ci
 mkbranch 390-harness-log
 server_merge ff 390-harness-log
 merge_routes pull-open-planned.json pull-open-planned-ready.json "GET $o/actions/runs?head_sha=$H 200 runs-empty.json"
-ROUTES=${ROUTES/$r_status/GET $o/commits/$H/status 200 status-pending.json}
+ROUTES=${ROUTES/$r_status/GET $o/commits/$H/status 200 status-nostatuses.json}
 t merge-no-ci 0 "$merged_sha" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H
@@ -522,8 +522,8 @@ merged_ok merge-no-ci
 mk merge-ci-unfinished
 ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
-GET $o/actions/runs?head_sha=$H 200 runs-pending.json"
+GET $o/commits/$H/status 200 status-nostatuses.json
+GET $o/actions/runs?head_sha=$H 200 runs-407-pending.json"
 t merge-ci-unfinished 1 "flow: PR 390: CI has not finished on $H" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
@@ -667,7 +667,7 @@ $q_status" -- merge 390
 mk merge-no-status-context
 ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-395.json"
 t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 2 run(s) succeeded: run \`flow merge-asked 390\` if the user agrees" "$q_planned
 $q_status
@@ -723,7 +723,7 @@ GET $o/pulls/27/files?limit=50&page=1" -- merge 27
 mk merge-push-ok
 ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
 t merge-push-ok 1 "flow: PR 390: no (pull_request) status on $H, though its 1 run(s) succeeded: run \`flow merge-asked 390\` if the user agrees" "$q_planned
 $q_status
@@ -733,7 +733,7 @@ mk merge-push-ok-asked
 mkbranch 390-harness-log
 server_merge ff 390-harness-log
 merge_routes pull-open-plain.json pull-open-plain-ready.json "GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
-ROUTES=${ROUTES/$r_status/GET $o/commits/$H/status 200 status-pending.json}
+ROUTES=${ROUTES/$r_status/GET $o/commits/$H/status 200 status-nostatuses.json}
 t merge-push-ok-asked 0 "$merged_sha" "$q_pull
 $q_status
 GET $o/actions/runs?head_sha=$H
@@ -764,7 +764,7 @@ done
 mk merge-push-running
 ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-running.json"
 t merge-push-running 1 "flow: PR 390: CI has not finished on $H" "$q_planned
 $q_status
@@ -773,7 +773,7 @@ GET $o/actions/runs?head_sha=$H" -- merge 390
 mk merge-push-failed
 ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-failed.json"
 t merge-push-failed 1 "flow: PR 390: CI is failure on $H: a run did not succeed" "$q_planned
 $q_status
@@ -802,8 +802,8 @@ $r_post"
 mk ready-ok
 mkbranch 388-paved-road
 ROUTES=$r_ready
-LOGHAS=('"base":"main"' '"head":"388-paved-road"' '"title":"WIP: feat(x): a change"' 'draft PR #77 opened')
-t ready-ok 0 "77" "$q_ready" -- ready 388 --body-file "$body"
+LOGHAS=('"base":"main"' '"head":"388-paved-road"' '"title":"WIP: feat(x): a change"' 'draft PR #407 opened')
+t ready-ok 0 "407" "$q_ready" -- ready 388 --body-file "$body"
 [ "$(git -C "$cbare" rev-parse 388-paved-road)" = "$(git -C "$repo/.claude/worktrees/388-paved-road" rev-parse HEAD)" ] || bad ready-ok "the branch was not pushed"
 [ -z "$(git -C "$cbare" tag)" ] || bad ready-ok "a tag was pushed"
 
@@ -811,7 +811,7 @@ mk ready-from-elsewhere
 mkbranch 388-paved-road
 ROUTES=$r_ready
 RUN_IN=$repo/.claude/worktrees/388-paved-road
-t ready-from-elsewhere 0 "77" "$q_ready" -- ready 388 --body-file "$body"
+t ready-from-elsewhere 0 "407" "$q_ready" -- ready 388 --body-file "$body"
 
 mk ready-merge-agent
 mkbranch 388-paved-road
@@ -828,7 +828,7 @@ $r_user
 $r_comments
 $r_post"
 LOGHAS=('Merge: agent (agreed in plan)')
-t ready-merge-agent-ok 0 "77" "$q_ready" -- ready 388 --body-file "$fx/pr-agent.md"
+t ready-merge-agent-ok 0 "407" "$q_ready" -- ready 388 --body-file "$fx/pr-agent.md"
 
 mk ready-marker-no-agent
 mkbranch 388-paved-road
@@ -879,8 +879,8 @@ POST $o/pulls" -- ready 388 --body-file "$body"
 # ---- ci-wait ----
 mk ci-success
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/commits/$H/status 200 status-395.json"
 EXTRA_ENV=(FLOW_CI_INTERVAL=0)
 WANT_PREV=$H
@@ -888,6 +888,39 @@ t ci-success 0 "success" "$q_pull
 $q_status
 $q_status
 $q_status" -- ci-wait 390
+
+# the real shapes of this PR's own life (#407): an open draft PR, its pending status and its run in progress
+S=e41bcee9d0d2916ec5b829f51169bb62b1b78c21
+q407="GET $o/pulls/407"
+qs407="GET $o/commits/$S/status"
+mk ci-real-pending
+ROUTES="GET $o/pulls/407 200 pull-407-open.json
+GET $o/commits/$S/status 200 status-407-pending.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0 FLOW_CI_POLLS=3)
+WANT_PREV=$S
+t ci-real-pending 0 "timeout" "$q407
+$qs407
+$qs407
+$qs407" -- ci-wait 407
+
+mk ci-real-success
+ROUTES="GET $o/pulls/407 200 pull-407-open.json
+GET $o/commits/$S/status 200 status-407-pending.json
+GET $o/commits/$S/status 200 status-407-success.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+WANT_PREV=$S
+t ci-real-success 0 "success" "$q407
+$qs407
+$qs407" -- ci-wait 407
+
+mk merge-real-pending
+mkbranch 402-flow
+ROUTES="GET $o/pulls/407 200 pull-407-open.json
+GET $o/issues/402 200 issue-402-merge-agent.json
+GET $o/commits/$S/status 200 status-407-pending.json"
+t merge-real-pending 1 "flow: PR 407: CI is pending on $S" "$q407
+GET $o/issues/402
+$qs407" -- merge 407
 
 mk ci-failure
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
@@ -899,7 +932,7 @@ $q_status" -- ci-wait 390
 
 mk ci-no-ci
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-empty.json"
 EXTRA_ENV=(FLOW_CI_INTERVAL=0)
 WANT_PREV=$H
@@ -911,8 +944,8 @@ GET $o/actions/runs?head_sha=$H" -- ci-wait 390
 
 mk ci-timeout
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
-GET $o/actions/runs?head_sha=$H 200 runs-pending.json"
+GET $o/commits/$H/status 200 status-nostatuses.json
+GET $o/actions/runs?head_sha=$H 200 runs-407-pending.json"
 EXTRA_ENV=(FLOW_CI_INTERVAL=0 FLOW_CI_POLLS=4)
 WANT_PREV=$H
 t ci-timeout 0 "timeout" "$q_pull
@@ -925,7 +958,7 @@ GET $o/actions/runs?head_sha=$H" -- ci-wait 390
 
 mk ci-push-ok
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
 EXTRA_ENV=(FLOW_CI_INTERVAL=0)
 t ci-push-ok 1 "error" "$q_pull
@@ -937,7 +970,7 @@ grep -qF "though its 1 run(s) succeeded: run \`flow merge-asked <pr>\` if the us
 
 mk ci-push-failed
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-failed.json"
 EXTRA_ENV=(FLOW_CI_INTERVAL=0)
 WANT_PREV=$H
@@ -949,7 +982,7 @@ GET $o/actions/runs?head_sha=$H" -- ci-wait 390
 
 mk ci-push-running
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-running.json"
 EXTRA_ENV=(FLOW_CI_INTERVAL=0 FLOW_CI_POLLS=4)
 WANT_PREV=$H
@@ -971,7 +1004,7 @@ $q_status" -- ci-wait 390
 
 mk ci-no-status-context
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-395.json"
 EXTRA_ENV=(FLOW_CI_INTERVAL=0)
 t ci-no-status-context 1 "error" "$q_pull
@@ -991,7 +1024,7 @@ grep -qF "flow: unexpected AttributeError" "$fx/ci-unexpected/out" || bad ci-une
 
 mk ci-malformed-runs
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
-GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-malformed.json"
 EXTRA_ENV=(FLOW_CI_INTERVAL=0)
 t ci-malformed-runs 1 "error" "$q_pull
@@ -1017,7 +1050,7 @@ $q_status" -- ci-wait 390
 
 # a TERM prints `killed` as the last word
 mk ci-killed
-printf '%s\n' "GET $o/pulls/390 200 pull-open-planned.json" "GET $o/commits/$H/status 200 status-pending.json" >"$fx/ci-killed/routes"
+printf '%s\n' "GET $o/pulls/390 200 pull-open-planned.json" "GET $o/commits/$H/status 200 status-nostatuses.json" >"$fx/ci-killed/routes"
 (cd "$repo" && exec env PATH="$fx/bin:$PATH" FAKE_TEA_ROUTES="$fx/ci-killed/routes" FAKE_TEA_LOG="$fx/ci-killed/log" \
     FLOW_CI_INTERVAL=30 python3 -I "$script" ci-wait 390) >"$fx/ci-killed/out" 2>&1 &
 pid=$!
