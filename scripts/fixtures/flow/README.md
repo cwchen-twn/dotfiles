@@ -74,6 +74,14 @@ before the PR is ready (the brief lists what is still to capture):
 | `pull-files-privateclaude.json`, `-exactskills`, `-claudelocal`, `-nestedreadme` | `pull-files-395.json` | lists of the same entry shape with other names |
 | `status-407-success.json`, `issue-402-merge-agent.json` | `status-407-pending.json`, `issue-388.json` | the one status `success`; `number` 402 and a `Merge: agent` line |
 | `user.json` | the `user` object of the comments | `GET user` was not captured |
+| `issue-388-sections.json`, `-sections-moved`, `-dup`, `-unclosed`, `-nover` | `issue-388.json` | the body replaced by one with `## Plan` (holding a fenced `## Design`), `## Design` and `## Reference` and `content_version` 5; `moved` has another edit of the Plan and version 6 (the re-read after a 409); `dup` a second `## Design`; `unclosed` an unclosed fence at the end; `nover` has no `content_version` |
+| `patch-issue-sections-201.json`, `-nover`, `-strver` | `patch-issue-201.json` | the PATCH answer (201 is real) with `content_version` 7; without it; as the string `"7"` |
+| `pull-407-sections.json` | `pull-407-open.json` | the body replaced by one with `## What` and `## Lessons`, `content_version` 3 (the real one is 0: `flow body pr` also runs on it) |
+| `patch-pull-407-201.json` | `pull-407-open.json` | the PATCH answer of a pull request, **not captured**: assumed to answer like an issue's, with `content_version` 4. To be replaced by the capture of this PR's own body edit |
+| `comment-8174.json` | `post-comment-201.json` | used as the GET of an issue comment (the GET was not captured; the shape is the POST answer's), the body replaced by one with `## Notes` and `## Other` |
+| `comment-8174-other-user.json`, `-issue-1388`, `-other-repo`, `-issue-suffix` | `comment-8174.json` | another author; `issue_url` of issue 1388, of another repository, and with a `/x` suffix |
+| `comment-9001-pr.json` | `comment-8174.json` | a comment of a pull request, **not captured**: assumed to be the mirror image of an issue's (`issue_url` empty, `pull_request_url` ending `/pulls/407`, id 9001). To be replaced by the capture of a comment on this PR |
+| `patch-comment-8174-200.json`, `patch-comment-9001-200.json` | `comment-8174.json`, `comment-9001-pr.json` | the PATCH answer of a comment (200 is real), assumed to be the comment with its new body; `flow body --comment` prints its `html_url` |
 
 The PATCH of a pull request (dropping `WIP:`, recording `Filed:`) answers like an issue's (201) in these fixtures, and
 flow tolerates 200 or 201 there until a capture says which. The merge call's answer (200, empty, assumed) and the

@@ -1,0 +1,53 @@
+{
+ "id": 1138,
+ "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/issues/388",
+ "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/issues/388",
+ "number": 388,
+ "user": {
+  "id": 1,
+  "login": "cwchen-twn",
+  "login_name": "",
+  "full_name": "cwchen-twn",
+  "html_url": "https://git.chenantunez.com/cwchen-twn",
+  "username": "cwchen-twn"
+ },
+ "original_author": "",
+ "original_author_id": 0,
+ "title": "Paved road: repeated dev-flow procedures run through tested scripts (umbrella)",
+ "body": "## Plan\n\nthe plan\n\n```md\n## Design\n```\n\n## Design\n\nold design\n\n## Reference\n\nref\n",
+ "ref": "",
+ "assets": [],
+ "labels": [],
+ "milestone": null,
+ "projects": [
+  {
+   "id": 2,
+   "title": "Workbench",
+   "description": "",
+   "owner_id": 1,
+   "repo_id": 0,
+   "creator_id": 1,
+   "is_closed": false,
+   "created_at": "2026-11-24T10:38:21Z",
+   "updated_at": "2026-11-24T10:38:21Z"
+  }
+ ],
+ "assignee": null,
+ "assignees": null,
+ "state": "open",
+ "is_locked": false,
+ "comments": 0,
+ "created_at": "2026-12-15T14:46:34Z",
+ "updated_at": "2026-12-15T16:34:30Z",
+ "closed_at": null,
+ "due_date": null,
+ "time_estimate": 0,
+ "pull_request": null,
+ "repository": {
+  "id": 4,
+  "name": "dotfiles",
+  "owner": "cwchen-twn",
+  "full_name": "cwchen-twn/dotfiles"
+ },
+ "pin_order": 0
+}

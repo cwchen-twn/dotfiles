@@ -96,12 +96,14 @@ LOGHAS=()
 EXTRA_ENV=()
 RUN_IN=
 WANT_PREV=
+EXACT=
+STDIN=
 t() {
     local name=$1 want=$2 last=$3 reqs=$4 out rc=0 got
     shift 5
     printf '%s\n' "${ROUTES:-}" >"$fx/$name/routes"
     out=$(cd "${RUN_IN:-$repo}" && env PATH="$fx/bin:$PATH" FAKE_TEA_ROUTES="$fx/$name/routes" FAKE_TEA_LOG="$fx/$name/log" \
-        FLOW_TODAY=2026-12-15 ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} python3 -I "$script" "$@" 2>&1) || rc=$?
+        FLOW_TODAY=2026-12-15 ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} python3 -I "$script" "$@" 2>&1 <"${STDIN:-/dev/null}") || rc=$?
     printf '%s\n' "$out" >"$fx/$name/out"
     got=$(cut -d' ' -f1,2 "$fx/$name/log")
     if [ "$rc" != "$want" ]; then
@@ -125,8 +127,17 @@ $reqs"
                 ok=0
             }
         done
+        if [ -n "$EXACT" ] && [ "$(cat "$fx/$name/log")" != "$EXACT" ]; then
+            bad "$name" "the request log is not exactly the expected one:
+$(cat "$fx/$name/log")
+expected:
+$EXACT"
+            ok=0
+        fi
         [ "$ok" = 1 ] && echo "ok   $name"
     fi
+    EXACT=
+    STDIN=
     LOGHAS=()
     EXTRA_ENV=()
     RUN_IN=
@@ -1098,6 +1109,277 @@ t lessons-filed-409 1 "flow: PATCH $o/pulls/390: HTTP 409: the issue is already 
 PATCH $o/pulls/390
 $q_pull
 PATCH $o/pulls/390" -- lessons 390 --filed a/b#1
+
+# ---- body ----
+# The request bodies are checked whole (EXACT): the fake tea logs them as JSON with sorted keys. Text in them is the
+# JSON form, so a newline is a backslash and n.
+infile() { printf '%b' "$2" >"$fx/$1/in.md"; } # infile <case> <text, escapes expanded>: the case's --from file
+pq="GET $o/pulls/407"
+iq="GET $o/issues/388"
+ip="PATCH $o/issues/388"
+cq="GET $o/issues/comments/8174"
+cp="PATCH $o/issues/comments/8174"
+b_head='## Plan\n\nthe plan\n\n```md\n## Design\n```\n\n'
+b_old='## Design\n\nold design\n\n'
+b_new='## Design\n\nnew design\n\n'
+b_ref='## Reference\n\nref\n'
+r_isec="GET $o/issues/388 200 issue-388-sections.json"
+r_ipatch="PATCH $o/issues/388 201 patch-issue-sections-201.json"
+
+mk body-replace
+infile body-replace '## Design\n\nnew design\n'
+ROUTES="$r_isec
+$r_ipatch"
+EXACT="$iq
+$ip {\"body\":\"$b_head$b_new$b_ref\",\"content_version\":5}"
+t body-replace 0 7 "$iq
+$ip" -- body issue 388 --section '## Design' --from "$fx/body-replace/in.md"
+
+mk body-append
+infile body-append '## Added\n\nadded text\n'
+ROUTES="$r_isec
+$r_ipatch"
+EXACT="$iq
+$ip {\"body\":\"$b_head$b_old## Added\n\nadded text\n\n$b_ref\",\"content_version\":5}"
+t body-append 0 7 "$iq
+$ip" -- body issue 388 --section '## Added' --from "$fx/body-append/in.md"
+
+mk body-fenced-heading-is-not-a-section
+infile body-fenced-heading-is-not-a-section '## Plan\n\nnew plan\n'
+ROUTES="$r_isec
+$r_ipatch"
+EXACT="$iq
+$ip {\"body\":\"## Plan\n\nnew plan\n\n$b_old$b_ref\",\"content_version\":5}"
+t body-fenced-heading-is-not-a-section 0 7 "$iq
+$ip" -- body issue 388 --section '## Plan' --from "$fx/body-fenced-heading-is-not-a-section/in.md"
+
+mk body-stdin
+printf '## Design\n\nnew design\n' >"$fx/body-stdin/in.md"
+STDIN=$fx/body-stdin/in.md
+ROUTES="$r_isec
+$r_ipatch"
+EXACT="$iq
+$ip {\"body\":\"$b_head$b_new$b_ref\",\"content_version\":5}"
+t body-stdin 0 7 "$iq
+$ip" -- body issue 388 --section '## Design' --from -
+
+mk body-nochange
+infile body-nochange '## Design\n\nold design\n'
+ROUTES="$r_isec"
+EXACT="$iq"
+t body-nochange 0 5 "$iq" -- body issue 388 --section '## Design' --from "$fx/body-nochange/in.md"
+
+mk body-pr-replace
+infile body-pr-replace '## Lessons\n\n- a lesson\n'
+ROUTES="GET $o/pulls/407 200 pull-407-sections.json
+PATCH $o/pulls/407 201 patch-pull-407-201.json"
+EXACT="$pq
+PATCH $o/pulls/407 {\"body\":\"Closes #402\n\n## What\n\nsix words changed here\n\n## Lessons\n\n- a lesson\n\",\"content_version\":3}"
+t body-pr-replace 0 4 "$pq
+PATCH $o/pulls/407" -- body pr 407 --section '## Lessons' --from "$fx/body-pr-replace/in.md"
+
+mk body-pr-append
+infile body-pr-append '## Notes\n\nnote\n'
+ROUTES="GET $o/pulls/407 200 pull-407-sections.json
+PATCH $o/pulls/407 201 patch-pull-407-201.json"
+EXACT="$pq
+PATCH $o/pulls/407 {\"body\":\"Closes #402\n\n## What\n\nsix words changed here\n\n## Lessons\n\nnone\n\n## Notes\n\nnote\n\",\"content_version\":3}"
+t body-pr-append 0 4 "$pq
+PATCH $o/pulls/407" -- body pr 407 --section '## Notes' --from "$fx/body-pr-append/in.md"
+
+mk body-pr-real
+infile body-pr-real '## What\n\nthe real capture, its body replaced\n'
+ROUTES="GET $o/pulls/407 200 pull-407-open.json
+PATCH $o/pulls/407 201 patch-pull-407-201.json"
+EXACT="$pq
+PATCH $o/pulls/407 {\"body\":\"Closes #402\n\nMerge: agent (agreed in plan)\n\n## What\n\nthe real capture, its body replaced\n\",\"content_version\":0}"
+t body-pr-real 0 4 "$pq
+PATCH $o/pulls/407" -- body pr 407 --section '## What' --from "$fx/body-pr-real/in.md"
+
+# a 409: the retry is built from the re-read body and version (the second answer for the same GET), not the first
+mk body-409-ok
+infile body-409-ok '## Design\n\nnew design\n'
+ROUTES="$r_isec
+GET $o/issues/388 200 issue-388-sections-moved.json
+PATCH $o/issues/388 409 err-409-content-version.json
+$r_ipatch"
+EXACT="$iq
+$ip {\"body\":\"$b_head$b_new$b_ref\",\"content_version\":5}
+$iq
+$ip {\"body\":\"## Plan\n\nthe plan, edited by another session\n\n\`\`\`md\n## Design\n\`\`\`\n\n$b_new$b_ref\",\"content_version\":6}"
+t body-409-ok 0 7 "$iq
+$ip
+$iq
+$ip" -- body issue 388 --section '## Design' --from "$fx/body-409-ok/in.md"
+
+mk body-409-twice
+infile body-409-twice '## Design\n\nnew design\n'
+ROUTES="$r_isec
+PATCH $o/issues/388 409 err-409-content-version.json"
+t body-409-twice 1 "flow: PATCH $o/issues/388: HTTP 409: the issue is already changed" "$iq
+$ip
+$iq
+$ip" -- body issue 388 --section '## Design' --from "$fx/body-409-twice/in.md"
+
+mk body-409-then-dup
+infile body-409-then-dup '## Design\n\nnew design\n'
+ROUTES="$r_isec
+GET $o/issues/388 200 issue-388-dup.json
+PATCH $o/issues/388 409 err-409-content-version.json"
+t body-409-then-dup 1 "flow: issue 388 has the heading '## Design' more than once" "$iq
+$ip
+$iq" -- body issue 388 --section '## Design' --from "$fx/body-409-then-dup/in.md"
+
+mk body-404
+infile body-404 '## Design\n\nnew design\n'
+ROUTES="GET $o/issues/388 404 err-404.json"
+t body-404 1 "flow: GET $o/issues/388: HTTP 404: not found" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-404/in.md"
+
+mk body-dup-heading
+infile body-dup-heading '## Design\n\nnew design\n'
+ROUTES="GET $o/issues/388 200 issue-388-dup.json"
+t body-dup-heading 1 "flow: issue 388 has the heading '## Design' more than once" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-dup-heading/in.md"
+
+mk body-unclosed-target
+infile body-unclosed-target '## Design\n\nnew design\n'
+ROUTES="GET $o/issues/388 200 issue-388-unclosed.json"
+t body-unclosed-target 1 "flow: issue 388 has an unclosed fenced block: its section ends can't be trusted" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-unclosed-target/in.md"
+
+mk body-patch-nover
+infile body-patch-nover '## Design\n\nnew design\n'
+ROUTES="$r_isec
+PATCH $o/issues/388 201 patch-issue-nover-201.json"
+t body-patch-nover 1 "flow: issue 388: the answer has no integer content_version" "$iq
+$ip" -- body issue 388 --section '## Design' --from "$fx/body-patch-nover/in.md"
+
+mk body-patch-strver
+infile body-patch-strver '## Design\n\nnew design\n'
+ROUTES="$r_isec
+PATCH $o/issues/388 201 patch-issue-strver-201.json"
+t body-patch-strver 1 "flow: issue 388: the answer has no integer content_version" "$iq
+$ip" -- body issue 388 --section '## Design' --from "$fx/body-patch-strver/in.md"
+
+mk body-read-nover
+infile body-read-nover '## Design\n\nnew design\n'
+ROUTES="GET $o/issues/388 200 issue-388-nover.json"
+t body-read-nover 1 "flow: issues/388: the answer has no integer content_version" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-read-nover/in.md"
+
+# refusals of the input: nothing is requested at all
+refuse() { # refuse <case> <message> <printf format of the input> <flow args after --section>
+    mk "$1"
+    infile "$1" "$3"
+    ROUTES=""
+    t "$1" 1 "flow: $2" "" -- body issue 388 --section '## Design' --from "$fx/$1/in.md"
+}
+refuse body-empty "the input is empty" ''
+refuse body-blank "the input is empty" ' \n\n\t\n'
+refuse body-mismatch "the first line of the input is '## Other', not the --section heading '## Design'" '## Other\n\ntext\n'
+refuse body-leading-blank "the first line of the input is '', not the --section heading '## Design'" '\n## Design\n\ntext\n'
+refuse body-prefix-heading "the first line of the input is '## Design notes', not the --section heading '## Design'" '## Design notes\n\ntext\n'
+refuse body-heading-only "the input is only the heading: there is no text under it" '## Design\n\n\n'
+refuse body-two-sections "the input holds another heading of level 1 or 2 outside a fence: one section per call" '## Design\n\ntext\n\n## Other\n\nmore\n'
+refuse body-level-one "the input holds another heading of level 1 or 2 outside a fence: one section per call" '## Design\n\ntext\n\n# Top\n'
+refuse body-unclosed-input "the input has an unclosed fenced block" '## Design\n\n```\ntext\n'
+mk body-fenced-input-ok
+infile body-fenced-input-ok '## Design\n\n```md\n## Inside\n```\n\n### Sub\n\ntext\n'
+ROUTES="$r_isec
+$r_ipatch"
+EXACT="$iq
+$ip {\"body\":\"$b_head## Design\n\n\`\`\`md\n## Inside\n\`\`\`\n\n### Sub\n\ntext\n\n$b_ref\",\"content_version\":5}"
+t body-fenced-input-ok 0 7 "$iq
+$ip" -- body issue 388 --section '## Design' --from "$fx/body-fenced-input-ok/in.md"
+
+mk body-missing-file
+ROUTES=""
+t body-missing-file 1 "flow: --from $fx/body-missing-file/nope.md: [Errno 2] No such file or directory: '$fx/body-missing-file/nope.md'" "" -- body issue 388 --section '## Design' --from "$fx/body-missing-file/nope.md"
+
+for sec in '### Design' 'Design' '## ' '##Design' '## Design ' $'## Design\n## Two'; do
+    n=body-section-$(printf '%s' "$sec" | tr -c 'A-Za-z0-9' '_')
+    mk "$n"
+    infile "$n" '## Design\n\ntext\n'
+    ROUTES=""
+    t "$n" 2 "flow: --section * is not one level 2 heading line*" "" -- body issue 388 --section "$sec" --from "$fx/$n/in.md"
+done
+
+# a comment: the user, the comment's own URL, and only the body in the PATCH (no content_version)
+r_user="GET user 200 user.json"
+r_c="GET $o/issues/comments/8174 200 comment-8174.json"
+r_cp="PATCH $o/issues/comments/8174 200 patch-comment-8174-200.json"
+curl8174=https://git.chenantunez.com/cwchen-twn/dotfiles/issues/388#issuecomment-8174
+
+mk body-comment-replace
+infile body-comment-replace '## Notes\n\nnew notes\n'
+ROUTES="$r_user
+$r_c
+$r_cp"
+EXACT="GET user
+$cq
+$cp {\"body\":\"intro\n\n## Notes\n\nnew notes\n\n## Other\n\nkeep\n\"}"
+t body-comment-replace 0 "$curl8174" "GET user
+$cq
+$cp" -- body issue 388 --comment 8174 --section '## Notes' --from "$fx/body-comment-replace/in.md"
+
+mk body-comment-append
+infile body-comment-append '## Added\n\nmore\n'
+ROUTES="$r_user
+$r_c
+$r_cp"
+EXACT="GET user
+$cq
+$cp {\"body\":\"intro\n\n## Notes\n\nold notes\n\n## Other\n\nkeep\n\n## Added\n\nmore\n\"}"
+t body-comment-append 0 "$curl8174" "GET user
+$cq
+$cp" -- body issue 388 --comment 8174 --section '## Added' --from "$fx/body-comment-append/in.md"
+
+mk body-comment-nochange
+infile body-comment-nochange '## Notes\n\nold notes\n'
+ROUTES="$r_user
+$r_c"
+t body-comment-nochange 0 "$curl8174" "GET user
+$cq" -- body issue 388 --comment 8174 --section '## Notes' --from "$fx/body-comment-nochange/in.md"
+
+mk body-comment-pr
+infile body-comment-pr '## Notes\n\nnew notes\n'
+ROUTES="$r_user
+GET $o/issues/comments/9001 200 comment-9001-pr.json
+PATCH $o/issues/comments/9001 200 patch-comment-9001-200.json"
+EXACT="GET user
+GET $o/issues/comments/9001
+PATCH $o/issues/comments/9001 {\"body\":\"intro\n\n## Notes\n\nnew notes\n\n## Other\n\nkeep\n\"}"
+t body-comment-pr 0 "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/407#issuecomment-9001" "GET user
+GET $o/issues/comments/9001
+PATCH $o/issues/comments/9001" -- body pr 407 --comment 9001 --section '## Notes' --from "$fx/body-comment-pr/in.md"
+
+refuse_comment() { # refuse_comment <case> <comment fixture> <message> <kind> <number> [id]
+    mk "$1"
+    infile "$1" '## Notes\n\nnew notes\n'
+    ROUTES="$r_user
+GET $o/issues/comments/${6:-8174} 200 $2"
+    t "$1" 1 "flow: $3" "GET user
+GET $o/issues/comments/${6:-8174}" -- body "$4" "$5" --comment "${6:-8174}" --section '## Notes' --from "$fx/$1/in.md"
+}
+refuse_comment body-comment-other-user comment-8174-other-user.json "comment 8174 was not written by cwchen-twn" issue 388
+refuse_comment body-comment-other-issue comment-8174.json "comment 8174 does not belong to issue 1388" issue 1388
+refuse_comment body-comment-longer-number comment-8174-issue-1388.json "comment 8174 does not belong to issue 388" issue 388
+refuse_comment body-comment-other-repo comment-8174-other-repo.json "comment 8174 does not belong to issue 388" issue 388
+refuse_comment body-comment-url-suffix comment-8174-issue-suffix.json "comment 8174 does not belong to issue 388" issue 388
+refuse_comment body-comment-of-a-pr-as-issue comment-9001-pr.json "comment 8174 does not belong to issue 388" issue 388
+refuse_comment body-comment-of-an-issue-as-pr comment-8174.json "comment 8174 does not belong to pr 407" pr 407
+refuse_comment body-comment-id-differs comment-8174.json "comment 8175 does not belong to issue 388" issue 388 8175
+
+# usage errors: nothing is requested
+usage() { # usage <case> <message glob> <flow args>
+    local n=$1 m=$2
+    shift 2
+    mk "$n"
+    ROUTES=""
+    t "$n" 2 "$m" "" -- "$@"
+}
+usage body-usage-zero "flow: the issue or PR number must be positive" body issue 0 --section '## Design' --from x
+usage body-usage-comment-zero "flow: the comment id must be positive" body issue 388 --comment 0 --section '## Design' --from x
+usage body-usage-kind "flow body: error: argument kind: invalid choice*" body epic 388 --section '## Design' --from x
+usage body-usage-abbrev "flow body: error: the following arguments are required: --from" body issue 388 --section '## Design' --fro x
+usage body-usage-nofrom "flow body: error: the following arguments are required: --from" body issue 388 --section '## Design'
 
 # ---- the fake tea itself fails loud ----
 : >"$fx/fake-routes"

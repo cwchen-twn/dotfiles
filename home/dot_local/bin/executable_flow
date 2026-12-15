@@ -10,6 +10,10 @@
   flow merge <pr>                                  merge an agent-class PR and clean up; last line: the merged sha
   flow merge-asked <pr>                            the same for any PR, once the user said to merge it (it asks)
   flow lessons <pr> [--filed REF]...               the PR's `## Lessons` items as JSON, or record what was filed
+  flow body issue|pr <n> --section "## X" [--comment ID] --from FILE|-
+                                                   replace or add one `##` section of an issue, PR or comment body
+                                                   under the content_version guard; last line: the new content_version
+                                                   (a comment has none: its html_url)
 
 Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md
 of the main checkout, and allowlists every name it reads from git or the API before it lands in a command.
@@ -34,6 +38,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.parse
 
 # owner -> project (board) id. The Gitea API can't list projects, so the ids live here: a new owner is one more entry.
 BOARDS = {"catopia": 1, "cwchen-twn": 2}
@@ -200,7 +205,7 @@ def patch_edit(ctx, kind, n, obj, mutate, ok):
         if edit is None:
             return obj
         try:
-            body = dict(edit, content_version=obj["content_version"])
+            body = dict(edit, content_version=content_version(obj, f"{kind}/{n}"))
             return api("PATCH", ctx.path(f"{kind}/{n}"), body, ok=ok)
         except ApiError as e:
             if e.code != 409 or attempt == 2:
@@ -842,6 +847,89 @@ def cmd_lessons(ctx, a):
     print("Filed: " + ", ".join(a.filed))
 
 
+def read_section_input(section, src):
+    """The text of --from (FILE or `-` for stdin), refused before any request unless it is exactly one `## X` section:
+    its first line is the --section heading, it has text under it, and it holds no other heading of level 1 or 2 and
+    no unclosed fence (a retry or rerun would duplicate the heading, and the fence would swallow what follows)."""
+    if "\n" in section or "\r" in section or not re.match(r"^## \S", section) or section != section.rstrip():
+        die(f"--section {section!r} is not one level 2 heading line: '## ' and its text", 2)
+    try:
+        text = sys.stdin.read() if src == "-" else pathlib.Path(src).read_text()
+    except (OSError, UnicodeDecodeError) as e:
+        die(f"--from {src}: {e}")
+    if not text.strip():
+        die("the input is empty")
+    lines = text.split("\n")
+    if lines[0] != section:
+        die(f"the first line of the input is {lines[0]!r}, not the --section heading {section!r}")
+    if not "\n".join(lines[1:]).strip():
+        die("the input is only the heading: there is no text under it")
+    if len(headings(lines)) > 1:
+        die("the input holds another heading of level 1 or 2 outside a fence: one section per call")
+    if unclosed_fence(text):
+        die("the input has an unclosed fenced block")
+    return section[3:], "\n".join(lines[1:])
+
+
+def edited_body(body, heading, text, what):
+    """The body with its section replaced; the refusals that need the body itself (also run again on a re-read)."""
+    if unclosed_fence(body):
+        die(f"{what} has an unclosed fenced block: its section ends can't be trusted")
+    if heading_count(body, heading) > 1:
+        die(f"{what} has the heading '## {heading}' more than once")
+    return replace_section(body, heading, text)
+
+
+def content_version(obj, what):
+    v = obj.get("content_version") if isinstance(obj, dict) else None
+    if not isinstance(v, int) or isinstance(v, bool):
+        die(f"{what}: the answer has no integer content_version")
+    return v
+
+
+def comment_belongs(ctx, kind, n, c, cid, login):
+    """A comment of this very issue or PR (its URL path compared exactly) written by the current user."""
+    word = "issues" if kind == "issue" else "pulls"
+    field, other = ("issue_url", "pull_request_url") if kind == "issue" else ("pull_request_url", "issue_url")
+    want = f"/{ctx.owner}/{ctx.repo}/{word}/{n}"
+    url, none = c.get(field), c.get(other)
+    if c.get("id") != cid or not isinstance(url, str) or urllib.parse.urlsplit(url).path != want or none:
+        die(f"comment {cid} does not belong to {kind} {n}")
+    if (c.get("user") or {}).get("login") != login:
+        die(f"comment {cid} was not written by {login}")
+
+
+def cmd_body(ctx, a):
+    heading, text = read_section_input(a.section, a.src)
+    what = f"{a.kind} {a.number}"
+    if a.comment is not None:
+        login = current_user()
+        c = api_get(ctx, f"issues/comments/{a.comment}")
+        if not isinstance(c, dict):
+            die(f"comment {a.comment}: the answer is not a comment")
+        comment_belongs(ctx, a.kind, a.number, c, a.comment, login)
+        what = f"comment {a.comment}"
+        new = edited_body(c.get("body") or "", heading, text, what)
+        if new != (c.get("body") or ""):  # no content_version on a comment: EditIssueCommentOption has only body
+            c = api("PATCH", ctx.path(f"issues/comments/{a.comment}"), {"body": new})
+        url = c.get("html_url") if isinstance(c, dict) else None
+        if not url:
+            die("the comment answer has no html_url")
+        print(url)
+        return
+
+    def mutate(cur):
+        old = cur.get("body") or ""
+        new = edited_body(old, heading, text, what)
+        return None if new == old else {"body": new}
+
+    if a.kind == "issue":
+        done = patch_issue(ctx, a.number, get_issue(ctx, a.number), mutate)
+    else:
+        done = patch_pull(ctx, a.number, get_pull(ctx, a.number), mutate)
+    print(content_version(done, what))
+
+
 def parser():
     ap = argparse.ArgumentParser(
         prog="flow", description="git-flow's Gitea mechanics (see the header of this file)", allow_abbrev=False
@@ -877,13 +965,22 @@ def parser():
     s.add_argument("pr", type=int)
     s.add_argument("--filed", nargs="+", metavar="REF")
     s.set_defaults(fn=cmd_lessons)
+    s = sub.add_parser("body", allow_abbrev=False, help="replace or add one ## section of an issue, PR or comment")
+    s.add_argument("kind", choices=("issue", "pr"))
+    s.add_argument("number", type=int)
+    s.add_argument("--section", required=True, metavar='"## X"')
+    s.add_argument("--comment", type=int, metavar="ID")
+    s.add_argument("--from", dest="src", required=True, metavar="FILE|-")
+    s.set_defaults(fn=cmd_body)
     return ap
 
 
 def main():
     a = parser().parse_args()
-    if getattr(a, "issue", getattr(a, "pr", 1)) < 1:
+    if next((getattr(a, k) for k in ("issue", "pr", "number") if hasattr(a, k)), 1) < 1:
         die("the issue or PR number must be positive", 2)
+    if getattr(a, "comment", None) is not None and a.comment < 1:
+        die("the comment id must be positive", 2)
     if hasattr(a, "slug") and not SLUG_RE.match(a.slug):
         die(f"slug {a.slug!r} fails the allowlist [a-z0-9-]", 2)
     ctx = Ctx()
