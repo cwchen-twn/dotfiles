@@ -24,8 +24,15 @@ compared the main checkout against "clean on main" and told the agent to `git re
 
 **Test a hook with a command fed through a file.** A test command holds the text the session's own ask rules and
 hooks watch for, so they prompt on the test itself (twice in #371). Write the command to a file with the Write tool,
-then build the hook input with `jq -n --rawfile c <file> '{tool_input:{command:$c}}'` and pipe it into the hook: the
-text never reaches a Bash call.
+then build the hook input from it and pipe that into the hook: the text never reaches a Bash call. The input carries
+every field the hook reads, or the hook exits as "not applicable" and the test passes on silence:
+
+```bash
+jq -n --rawfile c <file> --arg ev PreToolUse --arg id t1 --arg cwd "$PWD" \
+  '{hook_event_name: $ev, tool_use_id: $id, tool_name: "Bash", cwd: $cwd, tool_input: {command: $c}}'
+```
+
+A case that should report fails when the hook prints nothing. Example: `scripts/check-main-worktree-state.sh`.
 
 **After fixing review findings in a guard or hook, review the fix commit's own range** before pushing, not only the
 whole branch: `/code-review` on `<before>...<after>`, pinned to the two hashes. In #293 the branch review's fixes
