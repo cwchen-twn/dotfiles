@@ -187,7 +187,9 @@ def patch_issue(ctx, n, issue, mutate):
         if edit is None:
             return issue
         try:
-            return api("PATCH", ctx.path(f"issues/{n}"), dict(edit, content_version=issue["content_version"]))
+            # the real server answers a PATCH of an issue 201 Created (a PATCH of a comment answers 200)
+            body = dict(edit, content_version=issue["content_version"])
+            return api("PATCH", ctx.path(f"issues/{n}"), body, ok=(201,))
         except ApiError as e:
             if e.code != 409 or attempt == 2:
                 raise
@@ -277,20 +279,29 @@ def cmd_start(ctx, a):
         ids = [p["id"] for p in cur.get("projects") or []]
         return None if board in ids else {"projects": ids + [board]}
 
-    issue = patch_issue(ctx, a.issue, issue, add_board)
-
+    # Before any forge write: a worktree that is already there is a resume on its own branch, an error on another.
     wt = ctx.main / ".claude" / "worktrees" / branch
-    if wt.exists():
-        die(f"{wt} already exists")
-    git("fetch", "origin", cwd=ctx.main)
-    git("worktree", "add", "--no-track", "-b", branch, str(wt), f"origin/{ctx.default}", cwd=ctx.main)
+    resume = wt.exists()
+    if resume:
+        top = run(["git", "rev-parse", "--show-toplevel"], cwd=wt)
+        on = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=wt).stdout.strip()
+        if top.returncode or pathlib.Path(top.stdout.strip()).resolve() != wt.resolve() or on != branch:
+            die(f"{wt} exists but is not a worktree on branch {branch} (it is on {on or 'no branch'})")
+
+    issue = patch_issue(ctx, a.issue, issue, add_board)
+    if not any(p.get("id") == board for p in issue.get("projects") or []):
+        die(f"issue {a.issue}: the board PATCH answered without project {board}")
+
+    if not resume:
+        git("fetch", "origin", cwd=ctx.main)
+        git("worktree", "add", "--no-track", "-b", branch, str(wt), f"origin/{ctx.default}", cwd=ctx.main)
     if any((wt / f).is_file() for f in ("mise.toml", ".mise.toml", ".config/mise.toml")):
         if not shutil.which("mise"):
             die(f"mise is not installed: cannot trust {wt}")
         p = run(["mise", "trust"], cwd=wt)
         if p.returncode:
             die(f"mise trust failed in {wt}: {p.stderr.strip()}")
-    update_status(ctx, a.issue, [], f"worktree created at `{wt}`", issue)
+    update_status(ctx, a.issue, [], f"worktree {'resumed' if resume else 'created'} at `{wt}`", issue)
     print(wt)
 
 

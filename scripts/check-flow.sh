@@ -123,7 +123,7 @@ wt=$repo/.claude/worktrees/388-paved-road
 
 mk start-board
 ROUTES="GET $o/issues/388 200 issue-388-noboard.json
-PATCH $o/issues/388 200 issue-388.json
+PATCH $o/issues/388 201 patch-issue-201.json
 $r_user
 $r_comments
 $r_post"
@@ -175,10 +175,41 @@ mk start-bad-slug
 ROUTES=""
 t start-bad-slug 2 "flow: slug 'Bad_Slug' fails the allowlist \[a-z0-9-\]" "" -- start 388 Bad_Slug
 
-mk start-exists
+mk start-other-branch
 mkdir -p "$repo/.claude/worktrees/388-paved-road"
 ROUTES="$r_issue"
-t start-exists 1 "flow: $repo/.claude/worktrees/388-paved-road already exists" "$q_issue" -- start 388 paved-road
+t start-other-branch 1 "flow: $repo/.claude/worktrees/388-paved-road exists but is not a worktree on branch 388-paved-road (it is on main)" "$q_issue" -- start 388 paved-road
+
+mk start-resume
+git -C "$repo" worktree add -q --no-track -b 388-paved-road "$repo/.claude/worktrees/388-paved-road" origin/main
+: >"$fx/mise.log"
+ROUTES="GET $o/issues/388 200 issue-388-noboard.json
+PATCH $o/issues/388 201 patch-issue-201.json
+$r_user
+GET $o/issues/388/comments 200 comments-flow.json
+PATCH $o/issues/comments/8069 200 patch-comment-200.json"
+LOGHAS=('worktree resumed at')
+t start-resume 0 "$repo/.claude/worktrees/388-paved-road" "$q_issue
+PATCH $o/issues/388
+GET user
+$q_comments
+PATCH $o/issues/comments/8069" -- start 388 paved-road
+[ "$(cat "$fx/mise.log")" = "$repo/.claude/worktrees/388-paved-road trust" ] || bad start-resume "mise trust did not run: $(cat "$fx/mise.log")"
+[ "$(git -C "$repo" worktree list | wc -l)" = 2 ] || bad start-resume "a second worktree appeared"
+
+mk start-board-200
+ROUTES="GET $o/issues/388 200 issue-388-noboard.json
+PATCH $o/issues/388 200 patch-issue-201.json"
+t start-board-200 1 "flow: PATCH $o/issues/388: HTTP 200" "$q_issue
+PATCH $o/issues/388" -- start 388 paved-road
+[ ! -e "$repo/.claude/worktrees/388-paved-road" ] || bad start-board-200 "a worktree was created"
+
+mk start-board-missing
+ROUTES="GET $o/issues/388 200 issue-388-noboard.json
+PATCH $o/issues/388 201 patch-issue-201-noboard.json"
+t start-board-missing 1 "flow: issue 388: the board PATCH answered without project 2" "$q_issue
+PATCH $o/issues/388" -- start 388 paved-road
+[ ! -e "$repo/.claude/worktrees/388-paved-road" ] || bad start-board-missing "a worktree was created"
 
 mk start-github https://github.com/someone/proj.git
 t start-github 2 "flow: github.com is not Gitea: use forges.md" "" -- start 388 paved-road

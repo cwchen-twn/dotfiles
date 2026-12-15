@@ -16,6 +16,7 @@ PR and the runs.
 | `issue-388.json` | GET issue 388, with `projects` and `content_version`; the body is cut to its criteria |
 | `comments-390.json` | GET comments of issue 390, a status comment written by hand (no flow marker) |
 | `comments-empty.json` | GET comments of an issue with none |
+| `patch-issue-201.json` | PATCH an issue: **201 Created** (a comment PATCH answers 200), the body cut like `issue-388.json` |
 | `post-comment-201.json` | POST a comment: 201 |
 | `err-404.json` | the 404 body (`tea api` exits 0 on it) |
 | `err-409-content-version.json` | the 409 of a stale `content_version` (the swagger says 412) |
@@ -37,11 +38,6 @@ before the PR is ready (the brief lists what is still to capture):
 | `issue-388-closed.json` | `issue-388.json` | `state` set to `closed` |
 | `comments-flow.json` | `comments-390.json` | the body replaced by one in the shape flow writes (marker first line, three criteria, a log) |
 | `comments-flow-other-user.json` | `comments-flow.json` | another author |
-| `patch-comment-200.json` | `post-comment-201.json` | the PATCH answer of a comment is assumed to be the comment |
+| `patch-comment-200.json` | `post-comment-201.json` | the PATCH answer of a comment (status 200 is real) is assumed to be the comment |
+| `patch-issue-201-noboard.json` | `patch-issue-201.json` | `projects` emptied |
 | `user.json` | the `user` object of the comments | `GET user` was not captured |
-
-No fixture for a PATCH of an issue's `projects`, an open `WIP:` PR, a pending status, a PR create or a merge exists
-yet: a test that needs one routes the nearest real answer (`issue-388.json` for the PATCH) and says so here.
-
-- The PATCH of `projects` answers with `issue-388.json`, a stand-in: the real answer to a PATCH of an issue was not
-  captured.
