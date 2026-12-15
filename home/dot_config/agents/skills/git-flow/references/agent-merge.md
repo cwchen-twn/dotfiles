@@ -6,17 +6,18 @@ Moved from the top of SKILL.md. "Ready to push" and "Ask first" stay there.
 
 - The PR is in one of these classes, and the profile's `auto-merge:` doesn't leave its class out:
   - `docs`: the diff touches only Markdown, `docs/` or comments. No code, config or CI, and none of the agents'
-    own rules (`.claude/`, `CLAUDE.md`, `AGENTS.md`, skills, agents, hooks): AGENTS.md makes those `Merge: ask`,
-    even when the diff is Markdown only (hispydevelopteam/PoliciaAPI!308).
+    own config (`.claude/`, a `CLAUDE.md`'s rules, `AGENTS.md`, rules, skills, agents, hooks, permissions, settings):
+    AGENTS.md makes those `Merge: ask`, even when the diff is Markdown only (hispydevelopteam/PoliciaAPI!308). The
+    exception is a plan that adds only an example to a skill's `references/` (`planned`, `Merge: agent`): not a
+    `docs` PR, so the plan says so.
   - `deps-minor`: a Renovate PR (`renovate/*`) whose updates are all patch or minor. Never a major.
   - `planned`: the plan the user approved said **Merge: agent**, and the PR body carries the line
     `Merge: agent (agreed in plan)` from the moment the PR is opened. **Every plan that ends in a PR carries a
     `Merge:` line**, whatever the task, with its reason in parentheses. `agent` is the default, and `ask` is only
-    for the cases AGENTS.md lists (CI or deploys, infra, secrets, auth, the agents' own rules, permissions or hooks,
-    unrecoverable deletes, or the user should see it working first). Decide it while planning: approving the plan
-    is the user's confirmation, and a missing line means ask. A PreToolUse hook on ExitPlanMode
-    (`~/.claude/hooks/plan-merge-line.sh`) denies a plan without the line or without a reason. Merge in a Bash
-    call of its own, separate from marking the PR ready.
+    for the cases AGENTS.md lists (CI or deploys, infra, secrets, auth, the agents' own config, unrecoverable deletes,
+    or the user should see it working first). Decide it while planning: approving the plan is the user's confirmation,
+    and a missing line means ask. A PreToolUse hook on ExitPlanMode (`~/.claude/hooks/plan-merge-line.sh`) denies a plan
+    without the line or without a reason. Merge in a Bash call of its own, separate from marking the PR ready.
     **Say the decision in chat as well:** the message that presents the plan (and a revised plan after a rejection)
     names it, e.g. "Merge: agent, I merge after CI" or "Merge: ask, you merge". The user approves the chat as much
     as the plan file. The PR report repeats it.

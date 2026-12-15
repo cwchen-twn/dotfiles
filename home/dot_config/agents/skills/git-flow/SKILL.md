@@ -31,11 +31,12 @@ Steps: [references/openspec-archive.md](references/openspec-archive.md).
 Then report the PR link. If any condition fails, stop and report instead of pushing.
 
 **Agent-merged PRs.** Merge without asking only when CI passed on the PR's head commit, the "Ready to push" reviews left
-nothing open, and the PR is a `docs` PR (never the agents' own rules), a `deps-minor` Renovate PR or a `planned` one
-(the approved plan said **Merge: agent**, and the PR body carries `Merge: agent (agreed in plan)` from the start), as
-far as the profile's `auto-merge:` allows. Every plan that ends in a PR carries a `Merge:` line (AGENTS.md); a missing
-line means ask. Start a background wait on CI right after opening the PR, and say "not watching" when none runs. The
-class rules and the steps per outcome of the wait are in [references/agent-merge.md](references/agent-merge.md).
+nothing open, and the PR is a `docs` PR (never the agents' own config), a
+`deps-minor` Renovate PR or a `planned` one (the approved plan said **Merge: agent**, and the PR body carries
+`Merge: agent (agreed in plan)` from the start), as far as the profile's `auto-merge:` allows. Every plan that ends in
+a PR carries a `Merge:` line (AGENTS.md); a missing line means ask. Start a background wait on CI right after opening
+the PR, and say "not watching" when none runs. The class rules and the steps per outcome of the wait are in
+[references/agent-merge.md](references/agent-merge.md).
 
 **Ask first:** force-pushing anything but the issue's own branch, any push to `main` (or to the profile's default or
 maintenance branch), merging any other PR, tags, `make release … confirm=yes` and deploys. A pushed tag may **deploy**.
@@ -107,10 +108,11 @@ Every change, config, CI, docs and skills included, goes through an issue and a 
    Before filing against a file with a size budget, check its slack, and cite a commit by its hash on the target
    branch ([references/brief.md](references/brief.md), "A lesson filed against a budgeted file" and the commit hash).
 
-   Then:
-   - file each picked lesson as an issue in the repo that owns the rule (dotfiles for AGENTS.md, rules, skills, agents
-     and hooks; project-template for template files), in the brief format, on its owner's board, linking the PR.
-     Lessons picked together may share one issue. Filing is tier 2: nothing changes until that issue's own PR merges;
+   Offer only what clears the bar in lesson-placement.md. Then:
+   - append each picked lesson to the open `harness lessons YYYY-MM` issue in the repo that owns the rule (dotfiles
+     for AGENTS.md, rules, skills, agents and hooks; project-template for template files), creating it when none is
+     open, linking the PR. One PR lands them at the monthly harness review. Filing is tier 2: nothing changes until
+     that PR merges;
    - add a line under `## Lessons` naming what was filed where (`Filed: cwchen-twn/dotfiles#123`). Skipped lessons
      stay in the body as the record.
 

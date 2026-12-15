@@ -49,12 +49,13 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
     - `Merge: agent (<why it is low-risk>)` is the default when none of the `ask` cases applies: docs, comments,
       a small fix or chore, or config for one app or tool. The gate and CI still have to pass.
     - `Merge: ask (<which case>)` only when the change touches CI or deploys, infra, secrets or encryption setup,
-      auth, the agents' own rules, permissions or hooks, or deletes data or state that git can't restore, or when
-      the user should see it working before it lands. Name the case; "to be safe" is not a reason.
-  - Merge by yourself, once CI passes, only docs-only PRs (never to the agents' own rules), Renovate patch/minor PRs
-    and PRs whose approved plan said `Merge: agent`. Merge any other PR, force-push a branch other than the issue's, or
-    tag only when asked. "Once CI passes" means a background wait on CI is running (git-flow
-    `references/agent-merge.md`, "Watch CI"); if none is, say you aren't watching.
+      auth, the agents' own config (AGENTS.md, a CLAUDE.md's rules, rules, skills, agents, hooks, permissions,
+      settings; an example added to a skill's `references/` is `agent`), or deletes data or state that git can't
+      restore, or when the user should see it working before it lands. Name the case; "to be safe" is not a reason.
+  - Merge by yourself, once CI passes, only docs-only PRs (never to the agents' own config), Renovate patch/minor PRs
+    and PRs whose approved plan said `Merge: agent`. Merge any other PR,
+    force-push a branch other than the issue's, or tag only when asked. "Once CI passes" means a background wait on CI
+    is running (git-flow `references/agent-merge.md`, "Watch CI"); if none is, say you aren't watching.
   - Merges fast-forward. When `main` has moved, Gitea rebases on the server (`"Do":"rebase"`): never a local rebase
     and force-push.
 - **Releases are a tag, and CI publishes them:** `make release version=X.Y.Z` tags `main`, and the tag's CI builds the
@@ -74,7 +75,7 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   4. Review its diff and report: "Before a PR" below. Fix small findings yourself, or resume it with `SendMessage`.
      After a second `blocked`, take over.
   5. Push, and open the draft PR with its `## Lessons` (git-flow §1 step 3). When you report it, ask the user which
-     lessons to keep, and file the picked ones as issues (git-flow §1, "Pick the lessons").
+     lessons to keep, and batch the picked ones into the month's lessons issue (git-flow §1, "Pick the lessons").
 
   A change of a few lines with no iteration doesn't need the round trip; make it directly. Product docs, mockups and
   other work shaped in conversation with the user stay in the main session too.
