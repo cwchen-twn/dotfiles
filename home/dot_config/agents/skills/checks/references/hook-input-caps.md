@@ -3,7 +3,7 @@
 Moved from `rules/claude-config.md`, whose bullet keeps the rule and points here.
 
 A Claude Code hook that exits non-zero or runs past its timeout lets the call through. The main-worktree guard's timeout
-is 20 s (the `main-worktree-bash-guard.sh` entry in `home/dot_claude/settings.json.tmpl`; 10 s until #333, when other
+was 20 s (the `main-worktree-bash-guard.sh` entry in `home/dot_claude/settings.json.tmpl`; 10 s until #333, when other
 agents' gates running in parallel doubled its test times), so every path through a hook that parses the command string
 has to finish well inside it, the slowest included.
 

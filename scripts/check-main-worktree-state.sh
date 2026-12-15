@@ -30,9 +30,10 @@ mkdir -p "$fx/run"
 repo=$fx/repo wt=$fx/repo/.claude/worktrees/wt scratch=$fx/scratch
 extra_env=
 fails=0
+bg=false post_cwd=
 
 mkrepo() { # mkrepo [noprofile]
-    rm -rf "$repo" "$fx/origin.git" "$fx/other" "$scratch" "$fx/run/"*
+    rm -rf "$repo" "$fx/repoB" "$fx/origin.git" "$fx/other" "$scratch" "$fx/run/"*
     mkdir -p "$scratch"
     git init -q --bare -b main "$fx/origin.git"
     git init -q -b main "$repo"
@@ -47,8 +48,8 @@ mkrepo() { # mkrepo [noprofile]
 }
 
 hookjson() { # hookjson <event> <id> <cwd>
-    jq -n --arg ev "$1" --arg id "$2" --arg cwd "$3" \
-        '{hook_event_name: $ev, tool_use_id: $id, tool_name: "Bash", cwd: $cwd, tool_input: {command: "x"}}'
+    jq -n --arg ev "$1" --arg id "$2" --arg cwd "$3" --argjson bg "$bg" \
+        '{hook_event_name: $ev, tool_use_id: $id, tool_name: "Bash", cwd: $cwd, tool_input: {command: "x", run_in_background: $bg}}'
 }
 run_hook() { hookjson "$1" "$2" "$3" | env $extra_env "$hook"; }
 
@@ -57,7 +58,7 @@ check() {
     local name=$1 want=$2 cwd=$3 cmd=$4 event=${5:-PostToolUse} test=${6:-true} out
     run_hook PreToolUse "toolu_$name" "$cwd" >/dev/null
     (cd "$cwd" && bash -c "$cmd") >/dev/null 2>&1 || true
-    out=$(run_hook "$event" "toolu_$name" "$cwd")
+    out=$(run_hook "$event" "toolu_$name" "${post_cwd:-$cwd}")
     verdict "$name" "$want" "$out" "$event" "$test"
 }
 verdict() {
@@ -107,7 +108,41 @@ suite() {
     verdict no-snapshot-clean silent "$out" PostToolUse true
     echo x >"$repo/f"
     out=$(run_hook PostToolUse toolu_nosnap2 "$repo")
-    verdict no-snapshot-dirty reported "$out" PostToolUse 'contains("`f`")'
+    verdict no-snapshot-dirty silent "$out" PostToolUse true
+    mkrepo
+    echo x >"$repo/f"
+    mkdir -p "$fx/run/claude-main-worktree-state-$(id -u)"
+    printf '{"top": ' >"$fx/run/claude-main-worktree-state-$(id -u)/toolu_partial.json"
+    out=$(run_hook PostToolUse toolu_partial "$repo")
+    verdict partial-snapshot silent "$out" PostToolUse true
+    mkrepo
+    check commit-main reported "$repo" 'echo x > f && git add -A && git commit -qm x' PostToolUse 'contains("HEAD:")'
+    mkrepo
+    git -C "$repo" commit -q --allow-empty -m two
+    check reset-hard reported "$repo" 'git reset -q --hard HEAD~1' PostToolUse 'contains("HEAD:")'
+    mkrepo
+    mkdir "$fx/repoB"
+    git -C "$fx/repoB" init -q -b main
+    printf '## Git profile\n' >"$fx/repoB/CLAUDE.md"
+    echo dirty >"$fx/repoB/f"
+    post_cwd=$fx/repoB
+    check cwd-other-repo-silent silent "$wt" "echo x > $scratch/g"
+    check cwd-other-repo-reported reported "$wt" 'echo x > ../../../f' PostToolUse 'contains("`f`") and contains("'"$repo"'")'
+    post_cwd=
+    mkrepo
+    echo q >"$repo/\"q"
+    check quote-path reported "$repo" 'echo x > g' PostToolUse 'contains("`g`") and (contains("check failed") | not)'
+    mkrepo
+    echo mod >>"$repo/README"
+    check discard reported "$repo" 'git checkout -- README' PostToolUse 'contains("Discarded or committed: `README`")'
+    mkrepo
+    mkdir "$repo/d"
+    echo old >"$repo/d/old"
+    check untracked-dir reported "$repo" 'echo x > d/new' PostToolUse 'contains("`d/new`")'
+    mkrepo
+    bg=true
+    check background silent "$repo" 'echo x > f'
+    bg=false
     mkrepo
     check failure-event reported "$repo" 'echo x > f; false' PostToolUseFailure
     mkrepo
@@ -144,7 +179,7 @@ mut=$fx/mutant
 mkdir -p "$mut"
 cp "$hook" "$mut/executable_main-worktree-state.sh"
 cp "$(dirname "$hook")/main-worktree-lib.sh" "$mut/"
-sed 's/| select((\$paths | length) > 0 or \$moved)/| select(false)/' "$mut/executable_main-worktree-state.sh" >"$mut/m.sh"
+sed 's/| select((\$paths | length) > 0 or .*\$hm)/| select(false)/' "$mut/executable_main-worktree-state.sh" >"$mut/m.sh"
 cmp -s "$mut/m.sh" "$mut/executable_main-worktree-state.sh" && {
     echo "check-main-worktree-state: the mutant sed matched nothing" >&2
     exit 1

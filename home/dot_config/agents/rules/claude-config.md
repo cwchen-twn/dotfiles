@@ -23,8 +23,8 @@ paths:
   spelling. The push guard (#249, #371) leaked through four review rounds (a second push after `;`, a quoted `git`,
   `pushd`, a sed `e`, a heredoc in a quote) and was dropped for tag-only ask rules; #247's fnmatch rules leaked a
   glued `-qf`, an abbreviated `--del` and `'*:*'`. A guard reads every form of a flag (`--flag value`,
-  `--flag=value`, a missing value): see shell.md's flag-form bullet (`--write=/dev/sda`). #378's Bash guard gave 74
-  prompts and 0 catches: check the git state after the call, where the change can be undone.
+  `--flag=value`, a missing value): see shell.md's flag-form bullet (`--write=/dev/sda`). The Bash main-worktree guard
+  gave 74 prompts and 0 catches (#378): check the git state after the call, where the change can be undone.
 - **A hook that exits non-zero or times out lets the call through,** so a hook meant to fail toward ask sets an `EXIT`
   trap as well as an `ERR` trap (`set -u` on an empty array under bash 3.2 exits outside the `ERR` trap), and its
   timeout leaves room for its slowest path.
