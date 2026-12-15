@@ -1,0 +1,18 @@
+{
+  "session_id": "3e9e33ee-6035-46cf-a9d9-0880ca05c784",
+  "transcript_path": "/path/to/transcript.jsonl",
+  "cwd": "/path/to/repo/.claude/worktrees/wt",
+  "prompt_id": "5dad2d7c-5db7-4ccb-9778-72c138d9b8d0",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "InstructionsLoaded",
+  "file_path": "/path/to/repo/.claude/worktrees/wt/home/dot_claude/CLAUDE.md",
+  "memory_type": "Project",
+  "load_reason": "nested_traversal",
+  "trigger_file_path": "/path/to/repo/.claude/worktrees/wt/home/dot_claude/hooks/executable_plan-merge-line.sh"
+}

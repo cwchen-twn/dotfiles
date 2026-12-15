@@ -11,9 +11,12 @@ Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
    so the gate runs unchanged. A PreToolUse hook (`~/.claude/hooks/main-worktree-guard.sh`) denies Edit/Write in the
    main checkout of a repo with a Git profile, and `main-worktree-state.sh` (Bash, before and after each call)
    reports a change to that checkout's git state (new or discarded dirty files, a moved branch or HEAD) to the agent,
-   which then checks it and moves it to the issue worktree. It never asks or blocks. A command that writes starts
-   with `cd <worktree> &&` (or uses `git -C <worktree>`), because the shell's cwd can reset to the start folder
-   between calls. The push is the exception: [The push](#the-push), below.
+   which then checks it and moves it to the issue worktree. It never asks or blocks.
+   Both hooks, and `plan-merge-line.sh`, append their decision to the harness log:
+   `~/.claude/hooks/harness-log.sh` writes one JSONL line per skill, rule load, permission prompt or denial and tool
+   failure to `~/.local/state/claude-harness/YYYY-MM.jsonl`, local only, fail-open, never a tool response or a
+   prompt. A command that writes starts with `cd <worktree> &&` (or uses `git -C <worktree>`), because the shell's cwd
+   can reset to the start folder between calls. The push is the exception: [The push](#the-push), below.
 
    **Parallel agents:**
 

@@ -1,0 +1,9 @@
+{
+  "session_id": "3e9e33ee-6035-46cf-a9d9-0880ca05c784",
+  "transcript_path": "/path/to/transcript.jsonl",
+  "cwd": "/path/to/repo/.claude/worktrees/wt",
+  "hook_event_name": "InstructionsLoaded",
+  "file_path": "/path/to/repo/.claude/worktrees/wt/CLAUDE.md",
+  "memory_type": "Project",
+  "load_reason": "session_start"
+}

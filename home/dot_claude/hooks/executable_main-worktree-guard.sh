@@ -29,6 +29,9 @@ top=$(mwl_main_top "$dir") || rc=$?
 default=$(mwl_default_ref "$top")
 branch=${default#origin/}
 
+h=$(dirname "${BASH_SOURCE[0]}")/harness-log.sh
+# Logged in the background, so the log never eats into this hook's timeout.
+[[ ! -x $h ]] || { "$h" decision main-worktree-guard deny <<<"$input" >/dev/null 2>&1 & }
 jq -n --arg top "$top" --arg default "$default" --arg branch "$branch" '{hookSpecificOutput: {
 	hookEventName: "PreToolUse",
 	permissionDecision: "deny",

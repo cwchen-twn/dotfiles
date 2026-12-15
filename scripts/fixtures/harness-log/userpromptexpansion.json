@@ -1,0 +1,13 @@
+{
+  "session_id": "f6ab98f5-cd0e-4544-b1e4-146a8f4b2041",
+  "transcript_path": "/path/to/transcript.jsonl",
+  "cwd": "/path/to/probe",
+  "prompt_id": "eb89f412-bc12-4abe-8c8a-f5e4726986ef",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptExpansion",
+  "expansion_type": "slash_command",
+  "command_name": "probe-skill",
+  "command_args": "",
+  "command_source": "projectSettings",
+  "prompt": "/probe-skill"
+}

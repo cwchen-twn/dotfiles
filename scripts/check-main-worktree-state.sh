@@ -25,7 +25,7 @@ if git -C "$fx" rev-parse --git-dir >/dev/null 2>&1; then
 fi
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com
 export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
-export XDG_RUNTIME_DIR=$fx/run
+export XDG_RUNTIME_DIR=$fx/run CLAUDE_HARNESS_LOG_DIR=$fx/harness-log # the hook logs its report: never into the real state dir
 mkdir -p "$fx/run"
 repo=$fx/repo wt=$fx/repo/.claude/worktrees/wt scratch=$fx/scratch
 extra_env=

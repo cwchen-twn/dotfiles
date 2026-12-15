@@ -1,0 +1,20 @@
+{
+  "session_id": "936b4084-8ca2-4b82-9049-ffe33a70d228",
+  "transcript_path": "/path/to/transcript.jsonl",
+  "cwd": "/path/to/probe",
+  "prompt_id": "7790e106-cb55-4ad4-91e1-52fe8f2898e8",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Skill",
+  "tool_input": {
+    "skill": "probe-skill"
+  },
+  "tool_use_id": "toolu_018zBJ7Z5HjJNZjKw3U2nmQb"
+}

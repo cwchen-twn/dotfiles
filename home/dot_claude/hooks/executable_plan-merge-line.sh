@@ -26,6 +26,9 @@ if grep -Eq '^\**Merge:\**[[:space:]]+(agent|ask)[[:space:]]*\([^)[:space:]][^)]
     exit 0
 fi
 
+h=$(dirname "${BASH_SOURCE[0]}")/harness-log.sh
+# Logged in the background, so the log never eats into this hook's timeout.
+[[ ! -x $h ]] || { "$h" decision plan-merge-line deny <<<"$input" >/dev/null 2>&1 & }
 jq -n '{hookSpecificOutput: {
 	hookEventName: "PreToolUse",
 	permissionDecision: "deny",

@@ -157,7 +157,12 @@ case $event in
             + " issue worktree and restore the main checkout for those paths only. Never restore or clean a file you did"
             + " not change: it may be the user'"'"'s work.")}}')
         rm -f "$cur" "$snap"
-        [[ -z $report ]] || printf '%s\n' "$report"
+        if [[ -n $report ]]; then
+            h=$(dirname "${BASH_SOURCE[0]}")/harness-log.sh
+            # Logged in the background, so the log never eats into this hook's timeout.
+            [[ ! -x $h ]] || { "$h" decision main-worktree-state report <<<"$input" >/dev/null 2>&1 & }
+            printf '%s\n' "$report"
+        fi
         ;;
 esac
 exit 0

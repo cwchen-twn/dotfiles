@@ -209,7 +209,7 @@ IDE extensions and the desktop app ignore `CLAUDE_CONFIG_DIR` and keep using the
 | PRD, flows, sitemap, HTML mockups | `product-docs` skill | `dot_config/agents/skills/` |
 | LaTeX (`tectonic file.tex`: XeTeX, fetches only the packages a document uses; texlab for `.tex` in nvim and Claude) | Tectonic, texlab | mise (GitHub release), Mason |
 | Mermaid syntax check (`mermaid-check file.md...`: `mermaid.parse()` on every block in headless Brave; the `mermaid` package is pinned, no Puppeteer, no Chromium download) | `mermaid-check` script | `dot_local/bin/`, mise (npm) |
-| Git (issue → branch in its own worktree → draft PR → fast-forward merge, on tea, glab or gh) | `git-flow` skill + the repo's `## Git profile`; hooks deny edits in a main checkout and plans without a `Merge:` line | `dot_config/agents/skills/`, `dot_claude/hooks/` |
+| Git (issue → branch in its own worktree → draft PR → fast-forward merge, on tea, glab or gh) | `git-flow` skill + the repo's `## Git profile`; hooks deny edits in a main checkout and plans without a `Merge:` line; `harness-log.sh` logs the harness's own use to `~/.local/state/claude-harness/` (local only) | `dot_config/agents/skills/`, `dot_claude/hooks/` |
 | Task interface (`make help`, `make audit` = the gate) | `makefile` skill | `dot_config/agents/skills/` |
 | Review | built-in `/code-review`, plus pr-review-toolkit | plugin |
 | Security | built-in `/security-review`, plus security-guidance (patterns + Sonnet commit review; per-turn review off) | plugin, `env` in settings |
