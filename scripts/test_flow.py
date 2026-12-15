@@ -58,6 +58,48 @@ class ReplaceSection(unittest.TestCase):
         self.assertIsNone(flow.get_section(body, "Lesson"))
 
 
+class DocsClass(unittest.TestCase):
+    def test_accepted_paths(self):
+        for path in ("README.md", "docs/a.md", "docs/a/b.md", "CHANGELOG.MD"):
+            self.assertTrue(flow.doc_path(path), path)
+
+    def test_refused_paths(self):
+        for path in (
+            "home/README.md",
+            "docs/img.png",
+            "docs/CLAUDE.md",
+            "AGENTS.md",
+            "agents.local.md",
+            "CLAUDE.local.md",
+            "gemini.md",
+            "RTK-notes.md",
+            "home/private_dot_claude/CLAUDE.md",
+            "exact_skills/x/SKILL.md",
+            "docs/../x.md",
+            "docs//x.md",
+            "x.txt",
+        ):
+            self.assertFalse(flow.doc_path(path), path)
+
+    def test_a_rename_is_judged_by_both_names(self):
+        self.assertFalse(flow.docs_only([{"filename": "docs/y.md", "previous_filename": "home/dot_claude/y.md"}]))
+        self.assertTrue(flow.docs_only([{"filename": "docs/y.md", "previous_filename": "docs/x.md"}]))
+        self.assertFalse(flow.docs_only([]))
+
+
+class Renovate(unittest.TestCase):
+    table = "| Package | Type | Update | Change |\n|---|---|---|---|\n| [a](u) | action | minor | x |\n"
+
+    def test_reads_the_update_column(self):
+        self.assertEqual(flow.renovate_updates("intro\n\n" + self.table + "\n---\n"), ["minor"])
+
+    def test_a_table_after_the_first_rule_does_not_count(self):
+        self.assertEqual(flow.renovate_updates("intro\n\n---\n\n" + self.table), [])
+
+    def test_the_header_must_start_package_type_update(self):
+        self.assertEqual(flow.renovate_updates(self.table.replace("Type | Update", "Update | Type")), [])
+
+
 class Lessons(unittest.TestCase):
     def test_items_join_continuation_lines_and_skip_comments_and_filed(self):
         sec = "<!-- c -->\n- First,\n  continued.\n- Second\nFiled: a/b#1"

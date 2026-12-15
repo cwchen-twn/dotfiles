@@ -62,6 +62,11 @@ before the PR is ready (the brief lists what is still to capture):
 | `merge-200.txt` | none | the empty 200 answer of the merge call (assumed) |
 | `err-405-merge.json` | `err-404.json` | the 404 body shape with a message of our own, for the 405 of a moved target (not captured); a 409 reuses `err-409-content-version.json` |
 | `pull-lessons.json`, `pull-lessons-none.json`, `pull-lessons-nosection.json` | `pull-395.json` | bodies with a `## Lessons` section of two items, `none`, and no section |
+| `pull-open-planned-lbl388.json`, `-fixes`, `-fixes-ready` | `pull-open-planned.json` | head label `388-paved-road`; a body that says `Fixes #390` instead of `Closes` |
+| `issue-390-is-pr.json` | `issue-390-merge-agent.json` | a non-null `pull_request` (Gitea serves a PR under issues/<n>) |
+| `runs-push-only.json` | `runs-395.json` | only the `push` run kept |
+| `pull-renovate-27-fixes.json`, `-fixes-open`, `-notes-table` | `pull-renovate-27.json` | `Fixes #12` in the release notes; an Update table only below the first `---` |
+| `pull-files-privateclaude.json`, `-exactskills`, `-claudelocal`, `-nestedreadme` | `pull-files-395.json` | lists of the same entry shape with other names |
 | `user.json` | the `user` object of the comments | `GET user` was not captured |
 
 The PATCH of a pull request (dropping `WIP:`, recording `Filed:`) answers like an issue's (201) in these fixtures, and

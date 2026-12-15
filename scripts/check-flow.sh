@@ -572,7 +572,7 @@ t merge-planned-issue-ask 1 "flow: PR 390 is in no agent-merge class (planned, d
 $f1" -- merge 390
 
 # docs: the agents' own files, renames and non-Markdown files are not docs
-for kind in claudemd agentsmd rtkmd rename docs-png; do
+for kind in claudemd agentsmd rtkmd rename docs-png privateclaude exactskills claudelocal nestedreadme; do
     mk "merge-docs-$kind"
     pr=pull-open-plain.json
     [ "$kind" = rename ] && pr=pull-open-plain-1.json
@@ -674,9 +674,70 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-pending.json
 GET $o/actions/runs?head_sha=$H 200 runs-395.json"
-t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 2 run(s) completed" "$q_planned
+t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 1 run(s) completed" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
+
+# the PR's issue is its branch's number: a body that closes another issue changes nothing
+mk merge-branch-issue
+ROUTES="GET $o/pulls/390 200 pull-open-planned-lbl388.json
+GET $o/issues/388 200 issue-388.json
+GET $o/issues/390 200 issue-390-merge-agent.json
+$f1 200 pull-files-code.json"
+t merge-branch-issue 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+GET $o/issues/388
+$f1" -- merge 390
+
+# a planned PR whose body says Fixes (not Closes) is still planned: the issue comes from the branch
+mk merge-planned-fixes
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+merge_routes pull-open-planned-fixes.json pull-open-planned-fixes-ready.json
+t merge-planned-fixes 0 "$merged_sha" "$q_merge_all" -- merge 390
+merged_ok merge-planned-fixes
+
+# issues/<n> also serves PRs: that is no issue
+mk merge-issue-is-pr
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/issues/390 200 issue-390-is-pr.json"
+t merge-issue-is-pr 1 "flow: issue 390 is a pull request, not an issue" "$q_planned" -- merge 390
+
+# a Renovate PR has no issue, whatever its release notes say: no request touches issues/12
+mk merge-renovate-fixes
+ROUTES="GET $o/pulls/27 200 pull-renovate-27-fixes-open.json
+GET $o/pulls/27 200 pull-renovate-27-fixes-open.json
+GET $o/pulls/27 200 pull-renovate-27-fixes.json
+$r27
+POST $o/pulls/27/merge 200 merge-200.txt"
+t merge-renovate-fixes 0 "89bf4dc63ce81eff4d6da0569be08943ecd322e1" "$q27
+$q27s
+$q27
+POST $o/pulls/27/merge
+$q27" -- merge 27
+grep -q 'issues/12' "$fx/merge-renovate-fixes/log" && bad merge-renovate-fixes "a request touched issues/12"
+
+# a table in the release notes is no Update table
+mk merge-deps-notes-table
+ROUTES="GET $o/pulls/27 200 pull-renovate-27-notes-table.json
+GET $o/pulls/27/files?limit=50&page=1 200 pull-files-code.json"
+t merge-deps-notes-table 1 "flow: PR 27 is in no agent-merge class*" "$q27
+GET $o/pulls/27/files?limit=50&page=1" -- merge 27
+
+# push-only runs make no (pull_request) check: that is no-ci
+mk merge-no-ci-push-runs
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+merge_routes pull-open-planned.json pull-open-planned-ready.json "GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
+ROUTES=${ROUTES/$r_status/GET $o/commits/$H/status 200 status-pending.json}
+t merge-no-ci-push-runs 0 "$merged_sha" "$q_planned
+$q_status
+GET $o/actions/runs?head_sha=$H
+PATCH $o/pulls/390
+$q_pull
+$q_merge
+$q_pull
+$q_status_comment" -- merge 390
+merged_ok merge-no-ci-push-runs
 
 # ---- ready ----
 body=$fx/pr.md
@@ -816,6 +877,18 @@ GET $o/actions/runs?head_sha=$H
 $q_status
 GET $o/actions/runs?head_sha=$H" -- ci-wait 390
 
+mk ci-no-ci-push-runs
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+WANT_PREV=$H
+t ci-no-ci-push-runs 0 "no-ci" "$q_pull
+$q_status
+$q_status
+$q_status
+GET $o/actions/runs?head_sha=$H" -- ci-wait 390
+
 mk ci-warning
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-warning.json"
@@ -834,7 +907,7 @@ $q_status
 $q_status
 $q_status
 GET $o/actions/runs?head_sha=$H" -- ci-wait 390
-grep -qF "no (pull_request) status on $H, though its 2 run(s) completed" "$fx/ci-no-status-context/out" || bad ci-no-status-context "the message is missing"
+grep -qF "no (pull_request) status on $H, though its 1 run(s) completed" "$fx/ci-no-status-context/out" || bad ci-no-status-context "the message is missing"
 
 mk ci-unexpected
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json

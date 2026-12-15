@@ -188,6 +188,8 @@ def get_issue(ctx, n):
     issue = api_get(ctx, f"issues/{n}")
     if not isinstance(issue, dict) or issue.get("number") != n:
         die(f"issue {n}: the answer is not that issue")
+    if issue.get("pull_request"):  # Gitea serves a PR under issues/<n> too
+        die(f"issue {n} is a pull request, not an issue")
     return issue
 
 
@@ -409,10 +411,10 @@ def head_sha(pr):
     return sha
 
 
-def pr_issue(pr, branch):
-    """The issue a PR belongs to: its branch number, else the `Closes #N` of its body."""
-    m = re.match(r"^([0-9]+)-", branch or "")
-    m = m or re.search(r"\b(?:Closes|Fixes|Resolves) #([0-9]+)\b", pr.get("body") or "")
+def pr_issue(branch):
+    """The issue a PR belongs to: the number its branch starts with, never anything its body says. A branch that is
+    not <issue>-<slug> (renovate/*, the maintenance branch) has no issue."""
+    m = BRANCH_RE.match(branch or "") and re.match(r"^([0-9]+)-", branch)
     return int(m.group(1)) if m else None
 
 
@@ -435,14 +437,16 @@ def ci_state(ctx, sha):
 
 
 def runs_info(ctx, sha):
-    """(total runs, whether all of them completed) of a commit; fails loud on an answer of another shape."""
+    """(number of pull-request runs, whether all of them completed) of a commit. Runs of other events (the push
+    to the branch) are ignored: they don't make the required `(pull_request)` check. Fails loud on another shape."""
     runs = api_get(ctx, f"actions/runs?head_sha={sha}")
     if not isinstance(runs, dict) or not isinstance(runs.get("total_count"), int):
         die("actions/runs: the answer has no total_count")
     wf = runs.get("workflow_runs")
     if not isinstance(wf, list):
         die("actions/runs: the answer has no workflow_runs list")
-    return runs["total_count"], all(r.get("status") == "completed" for r in wf)
+    mine = [r for r in wf if r.get("event") in ("pull_request", "pull_request_target")]
+    return len(mine), all(r.get("status") == "completed" for r in mine)
 
 
 def pr_files(ctx, pr):
@@ -561,33 +565,46 @@ def cmd_ci_wait(ctx, a):
     print(word)
 
 
-DOCS_EXCLUDED = re.compile(
-    r"(^|/)(CLAUDE|AGENTS|RTK)\.md$|(^|/)(\.claude|dot_claude)/|(^|/)(skills|agents|hooks|rules)/"
-)
+DOCS_NAMES = re.compile(r"^(claude|agents|gemini|rtk).*\.md$")
+
+
+def doc_path(x):
+    """Allowlist: docs/**/*.md or a top-level *.md, and not an agents' file (CLAUDE*.md, AGENTS*.md, GEMINI*.md,
+    RTK*.md, any case)."""
+    parts = x.split("/")
+    if "" in parts or ".." in parts or "." in parts:
+        return False
+    base = parts[-1].lower()
+    if not base.endswith(".md") or DOCS_NAMES.match(base):
+        return False
+    return len(parts) == 1 or parts[0] == "docs"
 
 
 def docs_only(files):
-    """Every changed path (and the old path of a rename) is Markdown outside the agents' own files."""
+    """Every changed path (and the old path of a rename) is a docs path."""
     names = []
     for f in files:
         names += [x for x in (f.get("filename"), f.get("previous_filename")) if x]
-    return bool(names) and all(x.endswith(".md") and not DOCS_EXCLUDED.search(x) for x in names)
+    return bool(names) and all(doc_path(x) for x in names)
 
 
 def renovate_updates(body):
-    """The Update column of the `| Package | Type | Update | ... |` table of a Renovate PR body."""
-    lines = body.split("\n")
-    for i, ln in enumerate(lines):
-        if not ln.lstrip().startswith("|"):
-            continue
-        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
-        if "Package" in cells and "Update" in cells:
-            col, out = cells.index("Update"), []
-            for row in lines[i + 2 :]:
+    """The Update column of the `| Package | Type | Update | ... |` table that opens a Renovate PR body. Only the
+    text before the first `---` line counts: the release notes below it may hold tables of their own."""
+    head = []
+    for ln in body.split("\n"):
+        if ln.strip() == "---":
+            break
+        head.append(ln)
+    for i, ln in enumerate(head):
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")] if ln.lstrip().startswith("|") else []
+        if cells[:3] == ["Package", "Type", "Update"]:
+            out = []
+            for row in head[i + 2 :]:
                 if not row.lstrip().startswith("|"):
                     break
                 c = [x.strip() for x in row.strip().strip("|").split("|")]
-                out.append(c[col].lower() if col < len(c) else "")
+                out.append(c[2].lower() if len(c) > 2 else "")
             return out
     return []
 
@@ -596,10 +613,10 @@ def pr_class(ctx, pr, label):
     """The agent-merge class of a PR from server state (planned, deps-minor, docs), or None."""
     allowed = {c.strip() for c in ctx.profile.get("auto-merge", "docs,deps-minor,planned").split(",")}
     body = pr.get("body") or ""
-    if "planned" in allowed and "Merge: agent (agreed in plan)" in body.split("\n"):
-        m = re.search(r"^Closes #([0-9]+)\b", body, re.M)
-        # the marker is the PR's own claim: the linked issue's plan must say Merge: agent too
-        if m and re.search(r"^Merge: agent\b", get_issue(ctx, int(m.group(1))).get("body") or "", re.M):
+    issue = None if label == ctx.maintenance else pr_issue(label)
+    if "planned" in allowed and issue and "Merge: agent (agreed in plan)" in body.split("\n"):
+        # the marker is the PR's own claim: the plan of the branch's issue must say Merge: agent too
+        if re.search(r"^Merge: agent\b", get_issue(ctx, issue).get("body") or "", re.M):
             return "planned"
     if "deps-minor" in allowed and label.startswith("renovate/"):
         kinds = renovate_updates(body)
@@ -696,7 +713,7 @@ def post_merge(ctx, pr, label, base, merged, merge_back):
     status is 1 when one failed."""
     print(merged, flush=True)
     ok = True
-    issue = pr_issue(pr, label)
+    issue = None if merge_back else pr_issue(label)
     if issue:
         ok &= attempt(lambda: update_status(ctx, issue, [], f"PR #{pr['number']} merged as `{merged}`", unique=True))
     if not merge_back:
