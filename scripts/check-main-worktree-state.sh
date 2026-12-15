@@ -51,7 +51,13 @@ hookjson() { # hookjson <event> <id> <cwd>
     jq -n --arg ev "$1" --arg id "$2" --arg cwd "$3" --argjson bg "$bg" \
         '{hook_event_name: $ev, tool_use_id: $id, tool_name: "Bash", cwd: $cwd, tool_input: {command: "x", run_in_background: $bg}}'
 }
-run_hook() { hookjson "$1" "$2" "$3" | env $extra_env "$hook"; }
+# A here-string, not a pipe: the escape hatch exits before reading stdin, and a pipe's writer then dies of SIGPIPE
+# (141 under pipefail) whenever it writes after the hook has exited (#394).
+run_hook() {
+    local j
+    j=$(hookjson "$1" "$2" "$3")
+    env $extra_env "$hook" <<<"$j"
+}
 
 # check <name> <silent|reported> <cwd> <command> [post event] [jq test on the output]
 check() {
