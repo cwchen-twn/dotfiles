@@ -436,17 +436,23 @@ def ci_state(ctx, sha):
     return ("success" if all(x == "success" for x in states) else "pending"), st
 
 
-def runs_info(ctx, sha):
-    """(number of pull-request runs, whether all of them completed) of a commit. Runs of other events (the push
-    to the branch) are ignored: they don't make the required `(pull_request)` check. Fails loud on another shape."""
+def runs_verdict(ctx, sha):
+    """The Actions runs of a commit, of every event (the push run counts: it may be red or still going), as
+    (verdict, number of runs): none (no run at all), running (one is unfinished), failure (a finished run did
+    not succeed; skipped is fine) or ok (all finished and succeeded). Fails loud on another shape."""
     runs = api_get(ctx, f"actions/runs?head_sha={sha}")
     if not isinstance(runs, dict) or not isinstance(runs.get("total_count"), int):
         die("actions/runs: the answer has no total_count")
     wf = runs.get("workflow_runs")
     if not isinstance(wf, list):
         die("actions/runs: the answer has no workflow_runs list")
-    mine = [r for r in wf if r.get("event") in ("pull_request", "pull_request_target")]
-    return len(mine), all(r.get("status") == "completed" for r in mine)
+    if runs["total_count"] == 0 and not wf:
+        return "none", 0
+    if any(r.get("status") != "completed" for r in wf):
+        return "running", len(wf)
+    if any(r.get("conclusion") not in ("success", "skipped") for r in wf):
+        return "failure", len(wf)
+    return "ok", len(wf)
 
 
 def pr_files(ctx, pr):
@@ -532,14 +538,16 @@ def cmd_ci_wait(ctx, a):
             state, _ = ci_state(ctx, sha)
             if state in ("success", "failure", "error"):
                 return state
-            # Gitea creates the runs when the push lands: none by the third poll means the workflows' paths
-            # filters skipped it. Runs that all completed without a (pull_request) status never will get one.
+            # Gitea creates the runs when the push lands: none of any event by the third poll means the workflows' paths
+            # filters skipped it. The (pull_request) status decides once it exists; before that a failed run says so.
             if state is None and i >= 3:
-                total, done = runs_info(ctx, sha)
-                if total == 0 and i == 3:
+                verdict, total = runs_verdict(ctx, sha)
+                if verdict == "none" and i == 3:
                     return "no-ci"
-                if total and done:
-                    die(f"no (pull_request) status on {sha}, though its {total} run(s) completed")
+                if verdict == "failure":
+                    return "failure"
+                if verdict == "ok":
+                    die(f"no (pull_request) status on {sha}, though its {total} run(s) succeeded")
             if i < polls:
                 time.sleep(interval)
         return "timeout"
@@ -565,17 +573,21 @@ def cmd_ci_wait(ctx, a):
     print(word)
 
 
-DOCS_NAMES = re.compile(r"^(claude|agents|gemini|rtk).*\.md$")
+DOCS_NAMES = re.compile(r"^(claude|agents|gemini|rtk).*\.md$|^(skill|rules)\.md$")
+DOCS_DIRS = ("skills", "agents", "hooks", "rules", "claude")  # .claude, dot_claude, exact_skills, private_dot_claude...
 
 
 def doc_path(x):
-    """Allowlist: docs/**/*.md or a top-level *.md, and not an agents' file (CLAUDE*.md, AGENTS*.md, GEMINI*.md,
-    RTK*.md, any case)."""
+    """Allowlist: docs/**/*.md or a top-level *.md; not an agents' file (CLAUDE*.md, AGENTS*.md, GEMINI*.md, RTK*.md,
+    SKILL.md, RULES.md, any case) and not under a skills, agents, hooks, rules or .claude directory, in any chezmoi
+    spelling of them."""
     parts = x.split("/")
     if "" in parts or ".." in parts or "." in parts:
         return False
     base = parts[-1].lower()
     if not base.endswith(".md") or DOCS_NAMES.match(base):
+        return False
+    if any(re.split("_", d.lstrip(".").lower())[-1] in DOCS_DIRS for d in parts[:-1]):
         return False
     return len(parts) == 1 or parts[0] == "docs"
 
@@ -589,8 +601,8 @@ def docs_only(files):
 
 
 def renovate_updates(body):
-    """The Update column of the `| Package | Type | Update | ... |` table that opens a Renovate PR body. Only the
-    text before the first `---` line counts: the release notes below it may hold tables of their own."""
+    """The Update column (found by its name) of the table whose header starts with `Package` in a Renovate PR body.
+    Only the text before the first `---` line counts: the release notes below it may hold tables of their own."""
     head = []
     for ln in body.split("\n"):
         if ln.strip() == "---":
@@ -598,13 +610,13 @@ def renovate_updates(body):
         head.append(ln)
     for i, ln in enumerate(head):
         cells = [c.strip() for c in ln.strip().strip("|").split("|")] if ln.lstrip().startswith("|") else []
-        if cells[:3] == ["Package", "Type", "Update"]:
-            out = []
+        if cells[:1] == ["Package"] and "Update" in cells:
+            col, out = cells.index("Update"), []
             for row in head[i + 2 :]:
                 if not row.lstrip().startswith("|"):
                     break
                 c = [x.strip() for x in row.strip().strip("|").split("|")]
-                out.append(c[2].lower() if len(c) > 2 else "")
+                out.append(c[col].lower() if col < len(c) else "")
             return out
     return []
 
@@ -666,11 +678,13 @@ def cmd_merge(ctx, a):
             die(f"PR {n} is in no agent-merge class (planned, docs, deps-minor): use --asked once the user says to")
     state, _ = ci_state(ctx, sha)
     if state is None:
-        total, done = runs_info(ctx, sha)
-        if total and done:
-            die(f"PR {n}: no (pull_request) status on {sha}, though its {total} run(s) completed")
-        if total:
+        verdict, total = runs_verdict(ctx, sha)
+        if verdict == "ok":
+            die(f"PR {n}: no (pull_request) status on {sha}, though its {total} run(s) succeeded")
+        if verdict == "running":
             die(f"PR {n}: CI has not finished on {sha}")
+        if verdict == "failure":
+            die(f"PR {n}: CI is failure on {sha}: a run did not succeed")
         if cls == "deps-minor":
             die(f"PR {n}: no CI ran on {sha}, and a deps-minor PR waits for the user (--asked)")
         print(f"flow: no CI ran on {sha}: merging on the pre-push gate alone", file=sys.stderr, flush=True)

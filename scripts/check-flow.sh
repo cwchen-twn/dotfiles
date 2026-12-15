@@ -674,7 +674,7 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-pending.json
 GET $o/actions/runs?head_sha=$H 200 runs-395.json"
-t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 1 run(s) completed" "$q_planned
+t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 2 run(s) succeeded" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
 
@@ -723,21 +723,40 @@ GET $o/pulls/27/files?limit=50&page=1 200 pull-files-code.json"
 t merge-deps-notes-table 1 "flow: PR 27 is in no agent-merge class*" "$q27
 GET $o/pulls/27/files?limit=50&page=1" -- merge 27
 
-# push-only runs make no (pull_request) check: that is no-ci
-mk merge-no-ci-push-runs
-mkbranch 390-harness-log
-server_merge ff 390-harness-log
-merge_routes pull-open-planned.json pull-open-planned-ready.json "GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
-ROUTES=${ROUTES/$r_status/GET $o/commits/$H/status 200 status-pending.json}
-t merge-no-ci-push-runs 0 "$merged_sha" "$q_planned
+# runs of any event count: push-only runs that succeeded still leave no (pull_request) status, running ones wait and
+# failed ones fail
+mk merge-push-ok
+ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
+t merge-push-ok 1 "flow: PR 390: no (pull_request) status on $H, though its 1 run(s) succeeded" "$q_planned
 $q_status
-GET $o/actions/runs?head_sha=$H
-PATCH $o/pulls/390
-$q_pull
-$q_merge
-$q_pull
-$q_status_comment" -- merge 390
-merged_ok merge-no-ci-push-runs
+GET $o/actions/runs?head_sha=$H" -- merge 390
+
+mk merge-push-running
+ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-push-running.json"
+t merge-push-running 1 "flow: PR 390: CI has not finished on $H" "$q_planned
+$q_status
+GET $o/actions/runs?head_sha=$H" -- merge 390
+
+mk merge-push-failed
+ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-push-failed.json"
+t merge-push-failed 1 "flow: PR 390: CI is failure on $H: a run did not succeed" "$q_planned
+$q_status
+GET $o/actions/runs?head_sha=$H" -- merge 390
+
+mk merge-docs-rules
+ROUTES="GET $o/pulls/390 200 pull-open-plain-3.json
+$f1 200 pull-files-docsrules.json"
+t merge-docs-rules 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+$f1" -- merge 390
 
 # ---- ready ----
 body=$fx/pr.md
@@ -877,15 +896,41 @@ GET $o/actions/runs?head_sha=$H
 $q_status
 GET $o/actions/runs?head_sha=$H" -- ci-wait 390
 
-mk ci-no-ci-push-runs
+mk ci-push-ok
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-pending.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
 EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+t ci-push-ok 1 "error" "$q_pull
+$q_status
+$q_status
+$q_status
+GET $o/actions/runs?head_sha=$H" -- ci-wait 390
+grep -qF "no (pull_request) status on $H, though its 1 run(s) succeeded" "$fx/ci-push-ok/out" || bad ci-push-ok "the message is missing"
+
+mk ci-push-failed
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-push-failed.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
 WANT_PREV=$H
-t ci-no-ci-push-runs 0 "no-ci" "$q_pull
+t ci-push-failed 0 "failure" "$q_pull
 $q_status
 $q_status
+$q_status
+GET $o/actions/runs?head_sha=$H" -- ci-wait 390
+
+mk ci-push-running
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-push-running.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0 FLOW_CI_POLLS=4)
+WANT_PREV=$H
+t ci-push-running 0 "timeout" "$q_pull
+$q_status
+$q_status
+$q_status
+GET $o/actions/runs?head_sha=$H
 $q_status
 GET $o/actions/runs?head_sha=$H" -- ci-wait 390
 
@@ -907,7 +952,7 @@ $q_status
 $q_status
 $q_status
 GET $o/actions/runs?head_sha=$H" -- ci-wait 390
-grep -qF "no (pull_request) status on $H, though its 1 run(s) completed" "$fx/ci-no-status-context/out" || bad ci-no-status-context "the message is missing"
+grep -qF "no (pull_request) status on $H, though its 2 run(s) succeeded" "$fx/ci-no-status-context/out" || bad ci-no-status-context "the message is missing"
 
 mk ci-unexpected
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json

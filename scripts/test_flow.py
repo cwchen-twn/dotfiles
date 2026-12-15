@@ -75,11 +75,25 @@ class DocsClass(unittest.TestCase):
             "RTK-notes.md",
             "home/private_dot_claude/CLAUDE.md",
             "exact_skills/x/SKILL.md",
+            "docs/rules/shell.md",
+            "docs/skills/x/SKILL.md",
+            "docs/agents/implementer.md",
+            "docs/hooks/x.md",
+            "docs/.claude/x.md",
+            "docs/exact_skills/x.md",
+            "docs/dot_claude/x.md",
+            "SKILL.md",
+            "RULES.md",
+            "docs/rules.MD",
             "docs/../x.md",
             "docs//x.md",
             "x.txt",
         ):
             self.assertFalse(flow.doc_path(path), path)
+
+    def test_a_doc_about_rules_by_name_only_is_fine(self):
+        self.assertTrue(flow.doc_path("docs/rules-of-thumb.md"))
+        self.assertTrue(flow.doc_path("docs/skills-guide.md"))
 
     def test_a_rename_is_judged_by_both_names(self):
         self.assertFalse(flow.docs_only([{"filename": "docs/y.md", "previous_filename": "home/dot_claude/y.md"}]))
@@ -96,8 +110,27 @@ class Renovate(unittest.TestCase):
     def test_a_table_after_the_first_rule_does_not_count(self):
         self.assertEqual(flow.renovate_updates("intro\n\n---\n\n" + self.table), [])
 
-    def test_the_header_must_start_package_type_update(self):
-        self.assertEqual(flow.renovate_updates(self.table.replace("Type | Update", "Update | Type")), [])
+    def test_the_update_column_may_move(self):
+        self.assertEqual(flow.renovate_updates(self.table.replace("Type | Update", "Update | Type")), ["action"])
+
+
+class RealRenovateBodies(unittest.TestCase):
+    def body(self, name):
+        import json
+
+        return json.loads((path.parent.parent.parent.parent / "scripts/fixtures/flow" / name).read_text())["body"]
+
+    def test_the_captured_tables(self):
+        self.assertEqual(flow.renovate_updates(self.body("pull-renovate-27.json")), ["minor"])
+        self.assertEqual(flow.renovate_updates(self.body("pull-renovate-26.json")), ["patch"])
+
+    def test_the_update_column_is_found_by_name(self):
+        # stand-in: a header without Type
+        table = "| Package | Update | Change |\n|---|---|---|\n| [a](u) | patch | x |\n| [b](u) | major | y |\n"
+        self.assertEqual(flow.renovate_updates("intro\n\n" + table), ["patch", "major"])
+
+    def test_the_header_must_start_with_package(self):
+        self.assertEqual(flow.renovate_updates("| Type | Package | Update |\n|---|---|---|\n| a | b | patch |\n"), [])
 
 
 class Lessons(unittest.TestCase):

@@ -25,6 +25,7 @@ PR and the runs.
 | `runs-empty.json` | `actions/runs?head_sha=` of a commit without runs: `total_count` 0 and an empty `workflow_runs` |
 | `status-nostatus-404.json` | `commits/<sha>/status` of a commit the server doesn't have: 404 `object does not exist` |
 | `pull-renovate-27.json` | renovate-config #27 (merged), a real Renovate PR: no labels, the update type only in the body's table (release notes trimmed). Its tests route it under this repo's path |
+| `pull-renovate-26.json` | renovate-config #26 (merged), the mise `tools` manager: header `Package \| Type \| Update \| Change`, patch (trimmed like #27) |
 | `pull-395.json` | GET a merged PR: `head.ref` is `refs/pull/395/head`, the branch only in `head.label` |
 | `status-395.json` | the combined commit status with both `(pull_request)` and `(push)` contexts |
 | `runs-395.json` | `actions/runs?head_sha=` |
@@ -64,11 +65,15 @@ before the PR is ready (the brief lists what is still to capture):
 | `pull-lessons.json`, `pull-lessons-none.json`, `pull-lessons-nosection.json` | `pull-395.json` | bodies with a `## Lessons` section of two items, `none`, and no section |
 | `pull-open-planned-lbl388.json`, `-fixes`, `-fixes-ready` | `pull-open-planned.json` | head label `388-paved-road`; a body that says `Fixes #390` instead of `Closes` |
 | `issue-390-is-pr.json` | `issue-390-merge-agent.json` | a non-null `pull_request` (Gitea serves a PR under issues/<n>) |
-| `runs-push-only.json` | `runs-395.json` | only the `push` run kept |
+| `runs-push-only.json`, `runs-push-running.json`, `runs-push-failed.json` | `runs-395.json` | only the `push` run kept (succeeded), `in_progress`, and concluded `failure` |
 | `pull-renovate-27-fixes.json`, `-fixes-open`, `-notes-table` | `pull-renovate-27.json` | `Fixes #12` in the release notes; an Update table only below the first `---` |
+| `pull-files-docsrules.json`, `pull-open-plain-3.json` | `pull-files-395.json`, `pull-open-plain.json` | docs paths under rules, skills and agents directories; `changed_files` 3 |
 | `pull-files-privateclaude.json`, `-exactskills`, `-claudelocal`, `-nestedreadme` | `pull-files-395.json` | lists of the same entry shape with other names |
 | `user.json` | the `user` object of the comments | `GET user` was not captured |
 
 The PATCH of a pull request (dropping `WIP:`, recording `Filed:`) answers like an issue's (201) in these fixtures, and
 flow tolerates 200 or 201 there until a capture says which. The merge, the draft PR create and the pending status are
 to be captured from this PR's own life.
+
+Event names: the 50 most recent runs of this repo (2026-12-15) have only `pull_request` and `push`, fix-up pushes to
+open PRs included; no `pull_request_sync`. flow doesn't filter runs by event: any run of the commit counts.
