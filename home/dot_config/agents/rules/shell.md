@@ -47,13 +47,13 @@ paths:
   `home/dot_claude/hooks/main-worktree-lib.sh`.
 - **Under `set -u`, read an array behind its count** (`((${#arr[@]})) && ...`): bash 3.2 (macOS) errors on an empty
   array's `"${arr[@]}"`. See claude-config.md's trap bullet.
-- **A newline-delimited list of paths** (a cache or "seen" list in bash) leaves out a name holding a newline both
-  when storing and when matching: skipped only on store, `A<NL>B` still matches the stored entries A and B. Example:
-  `<hooks>/executable_main-worktree-bash-guard.sh` (d1bf29a) (#322, bc0aa0e).
-- **A stack in a bash parser or loop** (nested contexts, saved arrays) keeps its data in place and saves an index or
-  a count per level. Joining it into a string and splitting it back on every push and pop is quadratic: 23 s at
-  the hook's cap, against 0.67 s in place. Example: `push_ctx`/`pop_ctx` in
-  `<hooks>/executable_main-worktree-bash-guard.sh` (d1bf29a) (#329).
 - **A script that parses `times` or `TIMEFORMAT` output sets `LC_ALL=C`:** both follow `LC_NUMERIC` (`0m8,14s` under
   de_DE). Probe a locale without root: `localedef -i de_DE -f UTF-8 <dir>/de_DE.UTF-8`, then
-  `LOCPATH=<dir> LC_ALL=de_DE.UTF-8 <cmd>`. Example: `scripts/check-main-worktree-bash-guard.sh` (d1bf29a) (PR #355).
+  `LOCPATH=<dir> LC_ALL=de_DE.UTF-8 <cmd>` (PR #355).
+- **Test awk in the image the script runs in:** a runner image may ship mawk, not gawk (`renovate/renovate:*-full`
+  does), and a parser tested under gawk can differ there. Example: cwchen-twn/renovate-config#34.
+- **`set -e` is off for the whole body of a function called on the left of `||` or `&&`, or in an `if` condition,** so
+  its failure paths say `|| return 1`. Example: renovate-config#34, where `discover >file || die` let a failed page
+  end the listing silently.
+- **Exit codes used as signals avoid 1-3:** jq exits 2 on bad input, so a child's "skipped" as exit 2 read a parse
+  error as "skipped" under `set -e`. Example: renovate-config#34, which uses 10 and 11.

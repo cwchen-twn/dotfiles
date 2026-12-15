@@ -18,21 +18,14 @@ paths:
   the bypass forms (flag first, glued groups in both orders, `--flag=value`) against the allow and ask lists
   (`fnmatch`). No prescribed form hits an ask rule, and every bypass form does. Example:
   `home/dot_claude/settings.json.tmpl`'s `glab mr merge` ask rules.
-- **A guard over shell text, a hook or fnmatch rules, allowlists the one form the agent is told to use and asks on
-  everything else (an exemption inside it too, `checks/references/guards.md`):** a denylist can't close every
-  spelling. The push guard (#249, #371) leaked through four review rounds (a second push after `;`, a quoted `git`,
-  `pushd`, a sed `e`, a heredoc in a quote) and was dropped for tag-only ask rules; #247's fnmatch rules leaked a
-  glued `-qf`, an abbreviated `--del` and `'*:*'`. A guard reads every form of a flag (`--flag value`,
-  `--flag=value`, a missing value): see shell.md's flag-form bullet (`--write=/dev/sda`). The Bash main-worktree guard
-  gave 74 prompts and 0 catches (#378): check the git state after the call, where the change can be undone.
+- **A guard over the agent's commands, a hook or fnmatch rules, allowlists the one form the agent is told to use and
+  asks on everything else (an exemption inside it too); prefer checking the state after the call:** a denylist over
+  shell text can't close every spelling. The push guard leaked through four review rounds (#371, PR #379), #247's
+  fnmatch rules leaked a glued `-qf`, and the Bash main-worktree guard gave 74 prompts and 0 catches (#378). A guard
+  reads every form of a flag (shell.md's flag-form bullet). How: `checks/references/guards.md`.
 - **A hook that exits non-zero or times out lets the call through,** so a hook meant to fail toward ask sets an `EXIT`
   trap as well as an `ERR` trap (`set -u` on an empty array under bash 3.2 exits outside the `ERR` trap), and its
   timeout leaves room for its slowest path.
-- **A bash hook that parses the command string caps its input length and asks above the cap,** and its test times the
-  worst case at the cap: one input per shape the parser handles differently (in #329 many short segments passed while
-  one segment of `$(` took 23 s). The cap also bounds the work per finding after the parse (git lookups, #322), and a
-  per-character scan, pre-passes included, checks it first. Parse speeds, examples and how to pad a test to the cap:
-  `~/.config/agents/skills/checks/references/hook-input-caps.md`.
 - **A PreToolUse hook's `cwd` is the shell's current directory, not the session's start folder** (probe: `claude -p`
   2.1.345). `cd <worktree> && ...` run from the main checkout arrives with the main checkout as `cwd`, so a hook that
   decides by directory follows `cd`, `git -C` and subshells in the command. Example:

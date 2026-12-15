@@ -1,24 +1,32 @@
-# Review a guard that parses shell text after each fix, and stop at the known limits
+# Guards: allow the prescribed form, check the state after the call
 
-A guard or hook that parses shell text (a command string, a heredoc, quotes, substitutions) opens new gaps with each
-fix: the fix adds parsing, and the new parsing has its own holes. After fixing review findings in one, review the fix
-commit's own range before pushing, not only the whole branch: `/code-review` on `<before>...<after>`, pinned to the
-two hashes so a later commit doesn't move it.
+A guard over the agent's commands works in two layers, and neither parses shell text to guess what a command will
+do. Text guards leak: the push guard (#371) had 21 tested bypasses after four review rounds, and the Bash
+main-worktree guard gave 74 prompts and 0 catches (#378). Both were deleted.
 
-The loop ends when the gaps left are ones the guard's design accepts: an ask-not-deny guard over a list that is never
-complete (`rules/claude-config.md`, the allowlist bullet) has spellings it can't read. List them as known limits in
-the PR body, and don't start another round for them.
+**Permission rules allow exactly the prescribed form and ask on the rest** (`rules/claude-config.md`, the flag and
+guard bullets). An exemption inside a guard (a case it lets through) is a guard too, built as an allowlist from the
+start, not as a path or shape rule. In #325 the exemption "a missing dir under `.claude/worktrees/<name>/` is a
+worktree being created" fell to a failed `cd` after `;`, `git commit` in a plain directory there, and a symlink the
+command makes.
 
-On a guard over shell text, stop after 3 `/code-review` rounds that still find bypasses: list the bypass classes found
-and ask the user whether to keep narrowing or to drop or simplify the exemption, before pushing. Example: #325, where
-seven rounds on one exemption each found a narrower bypass (PR #335).
+**A check of what the call changed runs after it**, against a baseline the same call took:
 
-Example: cwchen-twn/dotfiles#293 (#282), the Bash main-worktree guard. The branch review found 9 issues, fixed in
-8a9e1a6; that commit's range review found 3 regressions (fixed in f15b922), and f15b922's range review 2 more
-(884933d). Only the range reviews caught them.
+- Pre snapshots the state, keyed by the call's id; Post compares the state with that snapshot. With no baseline the
+  check says nothing (the case doesn't apply) or "check failed", never a guess: it doesn't compare against an
+  assumed state such as "clean on main".
+- Its advice asks the agent whether its own command made the change, and to undo only that. It never tells the agent
+  to restore or clean a file it can't attribute: that may be the user's work, or another session's.
 
-**An exemption inside a guard (a case it lets through) is a guard too,** and is built as an allowlist from the start,
-not as a path or shape rule. In #325 the exemption "a missing dir under `.claude/worktrees/<name>/` is a worktree
-being created" fell to three bypasses into the main checkout: a failed `cd` after `;`, `git commit` in a plain
-directory there, and a symlink the command makes. It became an allowlisted `git worktree add -b ... &&` chain
-(PR #335).
+Example: `home/dot_claude/hooks/executable_main-worktree-state.sh` (#378). Its first version, with no snapshot,
+compared the main checkout against "clean on main" and told the agent to `git restore`/`git clean` every dirty file;
+`/code-review` caught it, and ff411fa fixed it.
+
+**Test a hook with a command fed through a file.** A test command holds the text the session's own ask rules and
+hooks watch for, so they prompt on the test itself (twice in #371). Write the command to a file with the Write tool,
+then build the hook input with `jq -n --rawfile c <file> '{tool_input:{command:$c}}'` and pipe it into the hook: the
+text never reaches a Bash call.
+
+**After fixing review findings in a guard or hook, review the fix commit's own range** before pushing, not only the
+whole branch: `/code-review` on `<before>...<after>`, pinned to the two hashes. In #293 the branch review's fixes
+(8a9e1a6) had 3 regressions that only the range review caught.
