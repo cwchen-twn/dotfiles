@@ -1,10 +1,18 @@
 [
  {
   "filename": "docs/usage.md",
-  "status": "modified"
+  "status": "changed",
+  "additions": 1,
+  "deletions": 0,
+  "changes": 1,
+  "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/src/commit/fab595344cd038c08e39af4e5c8104a68beb194e/docs/usage.md"
  },
  {
   "filename": "home/dot_config/agents/skills/x/SKILL.md",
-  "status": "modified"
+  "status": "changed",
+  "additions": 1,
+  "deletions": 0,
+  "changes": 1,
+  "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/src/commit/fab595344cd038c08e39af4e5c8104a68beb194e/home/dot_config/agents/skills/x/SKILL.md"
  }
 ]

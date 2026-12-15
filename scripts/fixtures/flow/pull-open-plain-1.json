@@ -10,8 +10,8 @@
   "html_url": "https://git.chenantunez.com/cwchen-twn",
   "username": "cwchen-twn"
  },
- "title": "chore(deps): update tool to v1.2.3 (minor)",
- "body": "update",
+ "title": "WIP: feat(claude): The harness logs its own use to a local JSONL file through documented hook events",
+ "body": "Closes #390\n\n## What\n\n- a change\n",
  "labels": [],
  "milestone": null,
  "assignee": null,
@@ -25,11 +25,11 @@
  "review_comments": 0,
  "additions": 607,
  "deletions": 7,
- "changed_files": 22,
+ "changed_files": 1,
  "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/395",
  "diff_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/395.diff",
  "patch_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/395.patch",
- "mergeable": true,
+ "mergeable": false,
  "merged": false,
  "merged_at": null,
  "merge_commit_sha": null,
@@ -42,8 +42,8 @@
   "repo_id": 4
  },
  "head": {
-  "label": "renovate/tool-1.x",
-  "ref": "renovate/tool-1.x",
+  "label": "390-harness-log",
+  "ref": "390-harness-log",
   "sha": "fab595344cd038c08e39af4e5c8104a68beb194e",
   "repo_id": 4
  },

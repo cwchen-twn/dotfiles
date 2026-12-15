@@ -102,6 +102,7 @@ t() {
     printf '%s\n' "${ROUTES:-}" >"$fx/$name/routes"
     out=$(cd "${RUN_IN:-$repo}" && env PATH="$fx/bin:$PATH" FAKE_TEA_ROUTES="$fx/$name/routes" FAKE_TEA_LOG="$fx/$name/log" \
         FLOW_TODAY=2026-12-15 ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} python3 -I "$script" "$@" 2>&1) || rc=$?
+    printf '%s\n' "$out" >"$fx/$name/out"
     got=$(cut -d' ' -f1,2 "$fx/$name/log")
     if [ "$rc" != "$want" ]; then
         bad "$name" "exit $rc, expected $want: $out"
@@ -310,6 +311,10 @@ if python3 -I "$fxdir/../../test_flow.py" >"$fx/unit.log" 2>&1; then echo "ok   
 
 H=fab595344cd038c08e39af4e5c8104a68beb194e
 q_pull="GET $o/pulls/390"
+q_issue390="GET $o/issues/390"
+q_planned="$q_pull
+$q_issue390"
+f1="GET $o/pulls/390/files?limit=50&page=1"
 q_status="GET $o/commits/$H/status"
 q_merge="POST $o/pulls/390/merge"
 q_comment="PATCH $o/issues/comments/8069"
@@ -322,7 +327,14 @@ GET $o/issues/390/comments
 $q_comment"
 merged_sha=$H
 # the requests of a merge that gets through, after the class check (and with a WIP title to drop)
-q_merge_all="$q_pull
+q_merge_asked="$q_pull
+$q_status
+PATCH $o/pulls/390
+$q_pull
+$q_merge
+$q_pull
+$q_status_comment"
+q_merge_all="$q_planned
 $q_status
 PATCH $o/pulls/390
 $q_pull
@@ -332,7 +344,8 @@ $q_status_comment"
 
 # merge_routes <first pull> <ready pull> [extra routes]: the PR as flow reads it before and after dropping WIP:
 merge_routes() {
-    ROUTES="GET $o/pulls/390 200 $1
+    ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 $1
 GET $o/pulls/390 200 $2
 GET $o/pulls/390 200 pull-390-merged.json
 $r_status
@@ -366,7 +379,7 @@ merge_routes pull-open-planned.json pull-open-planned-ready.json
 ROUTES=${ROUTES/POST $o\/pulls\/390\/merge 200 merge-200.txt/POST $o\/pulls\/390\/merge 405 err-405-merge.json
 POST $o\/pulls\/390\/merge 200 merge-200.txt}
 LOGHAS=('"Do":"fast-forward-only"' '"Do":"rebase","delete_branch_after_merge":true,"head_commit_id":"'"$H"'"')
-t merge-rebase-405 0 "$merged_sha" "$q_pull
+t merge-rebase-405 0 "$merged_sha" "$q_planned
 $q_status
 PATCH $o/pulls/390
 $q_pull
@@ -382,7 +395,7 @@ server_merge rebase 390-harness-log
 merge_routes pull-open-planned.json pull-open-planned-ready.json
 ROUTES=${ROUTES/POST $o\/pulls\/390\/merge 200 merge-200.txt/POST $o\/pulls\/390\/merge 409 err-409-content-version.json
 POST $o\/pulls\/390\/merge 200 merge-200.txt}
-t merge-rebase-409 0 "$merged_sha" "$q_pull
+t merge-rebase-409 0 "$merged_sha" "$q_planned
 $q_status
 PATCH $o/pulls/390
 $q_pull
@@ -396,7 +409,7 @@ mk merge-rebase-twice
 mkbranch 390-harness-log
 merge_routes pull-open-planned.json pull-open-planned-ready.json
 ROUTES=${ROUTES/POST $o\/pulls\/390\/merge 200 merge-200.txt/POST $o\/pulls\/390\/merge 405 err-405-merge.json}
-t merge-rebase-twice 1 "flow: POST $o/pulls/390/merge: HTTP 405: stand-in: the target branch has moved" "$q_pull
+t merge-rebase-twice 1 "flow: POST $o/pulls/390/merge: HTTP 405: stand-in: the target branch has moved" "$q_planned
 $q_status
 PATCH $o/pulls/390
 $q_pull
@@ -417,16 +430,16 @@ $q_merge" -- merge 390 --asked
 
 mk merge-no-class
 ROUTES="GET $o/pulls/390 200 pull-open-plain.json
-GET $o/pulls/390/files 200 pull-files-code.json"
+$f1 200 pull-files-code.json"
 t merge-no-class 1 "flow: PR 390 is in no agent-merge class (planned, docs, deps-minor): use --asked once the user says to" "$q_pull
-GET $o/pulls/390/files" -- merge 390
+$f1" -- merge 390
 
 mk merge-docs
 mkbranch 390-harness-log
 server_merge ff 390-harness-log
-merge_routes pull-open-plain.json pull-open-plain-ready.json "GET $o/pulls/390/files 200 pull-files-docs.json"
+merge_routes pull-open-plain.json pull-open-plain-ready.json "$f1 200 pull-files-docs.json"
 t merge-docs 0 "$merged_sha" "$q_pull
-GET $o/pulls/390/files
+$f1
 $q_status
 PATCH $o/pulls/390
 $q_pull
@@ -437,47 +450,63 @@ merged_ok merge-docs
 
 mk merge-docs-agents
 ROUTES="GET $o/pulls/390 200 pull-open-plain.json
-GET $o/pulls/390/files 200 pull-files-agents.json"
+$f1 200 pull-files-agents.json"
 t merge-docs-agents 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
-GET $o/pulls/390/files" -- merge 390
+$f1" -- merge 390
 
 mk merge-asked
 mkbranch 390-harness-log
 server_merge ff 390-harness-log
 merge_routes pull-open-plain.json pull-open-plain-ready.json
-t merge-asked 0 "$merged_sha" "$q_merge_all" -- merge 390 --asked
+t merge-asked 0 "$merged_sha" "$q_merge_asked" -- merge 390 --asked
 merged_ok merge-asked
 mk merge-asked-eq
 ROUTES="GET $o/pulls/390 200 pull-open-plain.json
-GET $o/pulls/390/files 200 pull-files-code.json"
+$f1 200 pull-files-code.json"
 t merge-asked-eq 2 "*--asked: ignored explicit argument*" "" -- merge 390 --asked=1
 
+# the real Renovate PR (renovate-config #27, routed under this repo's path), a minor update in its table
+r27="GET $o/commits/cba813c074ba435e14bacb479cf6dffeec75b235/status 200 status-renovate-27.json"
+q27="GET $o/pulls/27"
+q27s="GET $o/commits/cba813c074ba435e14bacb479cf6dffeec75b235/status"
 mk merge-deps-minor
-merge_routes pull-open-renovate.json pull-open-renovate.json
-ROUTES=${ROUTES/PATCH $o\/pulls\/390 201 pull-open-renovate.json/}
-t merge-deps-minor 0 "$merged_sha" "$q_pull
-$q_status
-$q_pull
-$q_merge
-$q_pull" -- merge 390
+ROUTES="GET $o/pulls/27 200 pull-renovate-27-open.json
+GET $o/pulls/27 200 pull-renovate-27-open.json
+GET $o/pulls/27 200 pull-renovate-27.json
+$r27
+POST $o/pulls/27/merge 200 merge-200.txt"
+LOGHAS=('"delete_branch_after_merge":true')
+t merge-deps-minor 0 "89bf4dc63ce81eff4d6da0569be08943ecd322e1" "$q27
+$q27s
+$q27
+POST $o/pulls/27/merge
+$q27" -- merge 27
 
-mk merge-deps-major
-ROUTES="GET $o/pulls/390 200 pull-open-renovate-major.json
-GET $o/pulls/390/files 200 pull-files-code.json"
-t merge-deps-major 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
-GET $o/pulls/390/files" -- merge 390
+mk merge-rerun-renovate
+ROUTES="GET $o/pulls/27 200 pull-renovate-27.json"
+t merge-rerun-renovate 0 "89bf4dc63ce81eff4d6da0569be08943ecd322e1" "$q27" -- merge 27
+
+for kind in major digest mixed notable; do
+    mk "merge-deps-$kind"
+    ROUTES="GET $o/pulls/27 200 pull-renovate-27-$kind.json
+GET $o/pulls/27/files?limit=50&page=1 200 pull-files-code.json"
+    t "merge-deps-$kind" 1 "flow: PR 27 is in no agent-merge class*" "$q27
+GET $o/pulls/27/files?limit=50&page=1" -- merge 27
+done
 
 mk merge-ci-failure
-ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-failure.json"
-t merge-ci-failure 1 "flow: PR 390: CI is failure on $H" "$q_pull
+t merge-ci-failure 1 "flow: PR 390: CI is failure on $H" "$q_planned
 $q_status" -- merge 390
 
 mk merge-head-moved
 other=0123456789abcdef0123456789abcdef01234567
-ROUTES="GET $o/pulls/390 200 pull-open-planned-moved.json
+ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned-moved.json
 GET $o/commits/$other/status 200 status-395.json"
-t merge-head-moved 1 "flow: PR 390: CI's status is for $H, not the head $other" "$q_pull
+t merge-head-moved 1 "flow: CI's status is for $H, not the head $other" "$q_planned
 GET $o/commits/$other/status" -- merge 390
 
 mk merge-no-ci
@@ -485,7 +514,7 @@ mkbranch 390-harness-log
 server_merge ff 390-harness-log
 merge_routes pull-open-planned.json pull-open-planned-ready.json "GET $o/actions/runs?head_sha=$H 200 runs-empty.json"
 ROUTES=${ROUTES/$r_status/GET $o/commits/$H/status 200 status-pending.json}
-t merge-no-ci 0 "$merged_sha" "$q_pull
+t merge-no-ci 0 "$merged_sha" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H
 PATCH $o/pulls/390
@@ -496,19 +525,21 @@ $q_status_comment" -- merge 390
 merged_ok merge-no-ci
 
 mk merge-ci-unfinished
-ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-pending.json
-GET $o/actions/runs?head_sha=$H 200 runs-395.json"
-t merge-ci-unfinished 1 "flow: PR 390: CI has not finished on $H" "$q_pull
+GET $o/actions/runs?head_sha=$H 200 runs-pending.json"
+t merge-ci-unfinished 1 "flow: PR 390: CI has not finished on $H" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
 
 mk merge-not-mergeable
-ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned.json
 GET $o/pulls/390 200 pull-open-planned-notmergeable.json
 $r_status
 PATCH $o/pulls/390 201 pull-open-planned-notmergeable.json"
-t merge-not-mergeable 1 "flow: PR 390 is not mergeable*" "$q_pull
+t merge-not-mergeable 1 "flow: PR 390 is not mergeable*" "$q_planned
 $q_status
 PATCH $o/pulls/390
 $q_pull" -- merge 390
@@ -521,8 +552,8 @@ t merge-cherry-plus 1 "flow: merged as $H, but git cherry shows 1 patch(es) of 3
 merged_kept merge-cherry-plus
 
 mk merge-closed
-ROUTES="GET $o/pulls/395 200 pull-395.json"
-t merge-closed 1 "flow: PR 395 is closed, not open" "GET $o/pulls/395" -- merge 395
+ROUTES="GET $o/pulls/390 200 pull-closed-unmerged.json"
+t merge-closed 1 "flow: PR 390 is closed, not open" "$q_pull" -- merge 390
 
 mk merge-404
 ROUTES="GET $o/pulls/390 404 err-404.json"
@@ -531,6 +562,121 @@ t merge-404 1 "flow: GET $o/pulls/390: HTTP 404: not found" "$q_pull" -- merge 3
 mk merge-bad-label
 ROUTES="GET $o/pulls/390 200 pull-open-badlabel.json"
 t merge-bad-label 1 "flow: PR 390: the head label '390-x;id' fails the allowlist" "$q_pull" -- merge 390
+
+# the PR's marker is its own claim: the linked issue's plan has to say Merge: agent too
+mk merge-planned-issue-ask
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/issues/390 200 issue-390-merge-ask.json
+$f1 200 pull-files-code.json"
+t merge-planned-issue-ask 1 "flow: PR 390 is in no agent-merge class (planned, docs, deps-minor): use --asked once the user says to" "$q_planned
+$f1" -- merge 390
+
+# docs: the agents' own files, renames and non-Markdown files are not docs
+for kind in claudemd agentsmd rtkmd rename docs-png; do
+    mk "merge-docs-$kind"
+    pr=pull-open-plain.json
+    [ "$kind" = rename ] && pr=pull-open-plain-1.json
+    ROUTES="GET $o/pulls/390 200 $pr
+$f1 200 pull-files-$kind.json"
+    t "merge-docs-$kind" 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+$f1" -- merge 390
+done
+
+mk merge-docs-real-files
+ROUTES="GET $o/pulls/390 200 pull-open-plain-22.json
+$f1 200 pull-files-395.json"
+t merge-docs-real-files 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+$f1" -- merge 390
+
+mk merge-docs-count
+ROUTES="GET $o/pulls/390 200 pull-open-plain-5.json
+$f1 200 pull-files-docs.json"
+t merge-docs-count 1 "flow: PR 390: 2 files listed, but the PR has 5 changed files" "$q_pull
+$f1" -- merge 390
+
+mk merge-docs-pages
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+merge_routes pull-open-plain-53.json pull-open-plain-53-ready.json "$f1 200 pull-files-page1.json
+GET $o/pulls/390/files?limit=50&page=2 200 pull-files-page2.json"
+t merge-docs-pages 0 "$merged_sha" "$q_pull
+$f1
+GET $o/pulls/390/files?limit=50&page=2
+$q_status
+PATCH $o/pulls/390
+$q_pull
+$q_merge
+$q_pull
+$q_status_comment" -- merge 390
+merged_ok merge-docs-pages
+
+# a merge-back PR keeps its head branch, and nothing is cleaned up locally
+mk merge-back-ok
+printf '# f\n\n## Git profile\n\n```text\ndefault-branch: main\nmaintenance-branch: release\n```\n' >"$repo/CLAUDE.md"
+mkbranch 390-harness-log
+ROUTES="GET $o/pulls/390 200 pull-open-mergeback.json
+GET $o/pulls/390 200 pull-open-mergeback.json
+GET $o/pulls/390 200 pull-mergeback-merged.json
+$r_status
+POST $o/pulls/390/merge 200 merge-200.txt"
+LOGHAS=('"delete_branch_after_merge":false')
+t merge-back-ok 0 "$merged_sha" "$q_pull
+$q_status
+$q_pull
+$q_merge
+$q_pull" -- merge 390 --asked
+merged_kept merge-back-ok
+
+# a rerun on a PR the server already merged: the status line and the cleanup, once
+mk merge-rerun
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+ROUTES="GET $o/pulls/390 200 pull-390-merged.json
+$r_status_comment"
+LOGHAS=('merged as `'"$H"'`')
+t merge-rerun 0 "$merged_sha" "$q_pull
+$q_status_comment" -- merge 390
+merged_ok merge-rerun
+mk merge-rerun-again
+ROUTES="GET $o/pulls/390 200 pull-390-merged.json
+GET user 200 user.json
+GET $o/issues/390/comments 200 comments-flow-merged.json"
+t merge-rerun-again 0 "$merged_sha" "$q_pull
+GET user
+GET $o/issues/390/comments" -- merge 390
+
+# after the merge the sha is printed first, and a failed step is reported with exit 1 (the merge isn't hidden)
+mk merge-status-fails
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+merge_routes pull-open-planned.json pull-open-planned-ready.json
+ROUTES=${ROUTES/PATCH $o\/issues\/comments\/8069 200 patch-comment-200.json/PATCH $o\/issues\/comments\/8069 404 err-404.json}
+t merge-status-fails 1 "flow: PATCH $o/issues/comments/8069: HTTP 404: not found" "$q_merge_all" -- merge 390
+merged_ok merge-status-fails
+grep -q "^$H\$" "$fx/merge-status-fails/out" || bad merge-status-fails "the merged sha was not printed first"
+
+mk merge-status-404
+ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 404 status-nostatus-404.json"
+t merge-status-404 1 "flow: GET $o/commits/$H/status: HTTP 404: object does not exist*" "$q_planned
+$q_status" -- merge 390
+
+mk merge-status-warning
+ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-warning.json"
+t merge-status-warning 1 "flow: PR 390: CI is failure on $H" "$q_planned
+$q_status" -- merge 390
+
+mk merge-no-status-context
+ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-395.json"
+t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 2 run(s) completed" "$q_planned
+$q_status
+GET $o/actions/runs?head_sha=$H" -- merge 390
 
 # ---- ready ----
 body=$fx/pr.md
@@ -576,6 +722,11 @@ $r_comments
 $r_post"
 LOGHAS=('Merge: agent (agreed in plan)')
 t ready-merge-agent-ok 0 "77" "$q_ready" -- ready 388 --body-file "$fx/pr-agent.md"
+
+mk ready-marker-no-agent
+mkbranch 388-paved-road
+ROUTES=$r_issue
+t ready-marker-no-agent 1 "flow: $fx/pr-agent.md claims 'Merge: agent (agreed in plan)', but the plan of issue 388 has no Merge: agent line" "$q_issue" -- ready 388 --body-file "$fx/pr-agent.md"
 
 mk ready-dirty
 mkbranch 388-paved-road
@@ -654,7 +805,7 @@ GET $o/actions/runs?head_sha=$H" -- ci-wait 390
 mk ci-timeout
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-pending.json
-GET $o/actions/runs?head_sha=$H 200 runs-395.json"
+GET $o/actions/runs?head_sha=$H 200 runs-pending.json"
 EXTRA_ENV=(FLOW_CI_INTERVAL=0 FLOW_CI_POLLS=4)
 WANT_PREV=$H
 t ci-timeout 0 "timeout" "$q_pull
@@ -662,7 +813,47 @@ $q_status
 $q_status
 $q_status
 GET $o/actions/runs?head_sha=$H
+$q_status
+GET $o/actions/runs?head_sha=$H" -- ci-wait 390
+
+mk ci-warning
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-warning.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+WANT_PREV=$H
+t ci-warning 0 "failure" "$q_pull
 $q_status" -- ci-wait 390
+
+mk ci-no-status-context
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-395.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+t ci-no-status-context 1 "error" "$q_pull
+$q_status
+$q_status
+$q_status
+GET $o/actions/runs?head_sha=$H" -- ci-wait 390
+grep -qF "no (pull_request) status on $H, though its 2 run(s) completed" "$fx/ci-no-status-context/out" || bad ci-no-status-context "the message is missing"
+
+mk ci-unexpected
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-weird.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+t ci-unexpected 1 "error" "$q_pull
+$q_status" -- ci-wait 390
+grep -qF "flow: unexpected AttributeError" "$fx/ci-unexpected/out" || bad ci-unexpected "no message before the word"
+
+mk ci-malformed-runs
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-malformed.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+t ci-malformed-runs 1 "error" "$q_pull
+$q_status
+$q_status
+$q_status
+GET $o/actions/runs?head_sha=$H" -- ci-wait 390
 
 mk ci-error
 ROUTES="GET $o/pulls/390 404 err-404.json"

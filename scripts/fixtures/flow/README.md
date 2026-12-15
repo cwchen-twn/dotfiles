@@ -21,6 +21,10 @@ PR and the runs.
 | `err-404.json` | the 404 body (`tea api` exits 0 on it) |
 | `err-409-content-version.json` | the 409 of a stale `content_version` (the swagger says 412) |
 | `hdr-409.txt`, `hdr-201.txt` | the `tea api -i` stderr of those two responses, headers cut to the ones without tokens |
+| `pull-files-395.json` | GET `pulls/395/files`: 200, 22 entries `{filename, status, additions, deletions, changes, html_url, contents_url, raw_url}` (`X-Total-Count: 22`, the PR's `changed_files` 22) |
+| `runs-empty.json` | `actions/runs?head_sha=` of a commit without runs: `total_count` 0 and an empty `workflow_runs` |
+| `status-nostatus-404.json` | `commits/<sha>/status` of a commit the server doesn't have: 404 `object does not exist` |
+| `pull-renovate-27.json` | renovate-config #27 (merged), a real Renovate PR: no labels, the update type only in the body's table (release notes trimmed). Its tests route it under this repo's path |
 | `pull-395.json` | GET a merged PR: `head.ref` is `refs/pull/395/head`, the branch only in `head.label` |
 | `status-395.json` | the combined commit status with both `(pull_request)` and `(push)` contexts |
 | `runs-395.json` | `actions/runs?head_sha=` |
@@ -45,12 +49,16 @@ before the PR is ready (the brief lists what is still to capture):
 | `pull-390-merged.json` | `pull-395.json` | `number` set to 390, the number the merge cases use |
 | `pull-open-planned.json`, `pull-open-planned-ready.json`, `pull-open-planned-notmergeable.json`, `pull-open-planned-moved.json` | `pull-395.json` | an open PR: `state` open, not merged, `head.label` `390-harness-log`, a body with the line `Merge: agent (agreed in plan)`; the WIP variant has `WIP:` in the title and `mergeable` false (as Gitea reads a draft), the ready one `mergeable` true; `moved` has another head sha. A real open WIP PR is still to capture |
 | `pull-open-plain.json`, `pull-open-plain-ready.json` | `pull-395.json` | the same without the `Merge:` line |
-| `pull-open-renovate.json`, `pull-open-renovate-major.json` | `pull-395.json` | `head.label` `renovate/...`, a title that says `(minor)` or `(major)`; how Renovate marks a bump here is not captured |
 | `pull-open-mergeback.json`, `pull-open-badlabel.json` | `pull-395.json` | `head.label` `release` (a merge-back PR) and `390-x;id` |
 | `post-pull-201.json`, `post-pull-201-nonumber.json` | `pull-395.json` | the answer of `POST pulls` (201 assumed; the request is not captured), with and without `number` |
-| `pull-files-docs.json`, `pull-files-agents.json`, `pull-files-code.json` | none | `GET pulls/<n>/files`: a list of `{filename, status}` written by hand; only `filename` is read |
-| `status-pending.json`, `status-failure.json` | `status-395.json` | `total_count` 0 and no statuses (runs queued), and `failure` on the `(pull_request)` context |
-| `runs-empty.json` | `runs-395.json` | `total_count` 0, no runs |
+| `pull-files-docs.json`, `-agents`, `-code`, `-claudemd`, `-agentsmd`, `-rtkmd`, `-rename`, `-docs-png`, `-page1`, `-page2` | `pull-files-395.json` | lists of the same entry shape with other names (`previous_filename` on the rename is assumed from the API's name for it); page1 holds 50 entries and page2 three |
+| `pull-open-plain-22.json`, `-1`, `-5`, `-53`, `-53-ready` | `pull-open-plain.json` | only `changed_files` changed (22 matches the real file list; 53 is page1 + page2; 5 never matches) |
+| `pull-renovate-27-open.json` and `-major`, `-digest`, `-mixed`, `-notable` | `pull-renovate-27.json` | open, not merged; the table's Update cell changed, a second row added, or no table; `changed_files` 2 |
+| `status-renovate-27.json` | `status-395.json` | `sha` set to the Renovate PR's head |
+| `issue-390-merge-agent.json`, `issue-390-merge-ask.json` | `issue-388.json` | `number` 390 and a `Merge: agent` or `Merge: ask` line |
+| `pull-mergeback-merged.json`, `pull-closed-unmerged.json`, `comments-flow-merged.json` | `pull-390-merged.json`, `pull-open-plain.json`, `comments-flow.json` | label `release`; closed and not merged; a log line `merged as` already in the comment |
+| `status-pending.json`, `status-failure.json`, `status-warning.json`, `status-weird.json` | `status-395.json` | no statuses with `sha` empty (a pushed commit without statuses is not captured, an empty sha is assumed), `failure` and `warning` on the `(pull_request)` context, and a `statuses` list holding a number |
+| `runs-pending.json`, `runs-malformed.json` | `runs-395.json` | the runs `in_progress`, and an answer without `total_count` |
 | `merge-200.txt` | none | the empty 200 answer of the merge call (assumed) |
 | `err-405-merge.json` | `err-404.json` | the 404 body shape with a message of our own, for the 405 of a moved target (not captured); a 409 reuses `err-409-content-version.json` |
 | `pull-lessons.json`, `pull-lessons-none.json`, `pull-lessons-nosection.json` | `pull-395.json` | bodies with a `## Lessons` section of two items, `none`, and no section |

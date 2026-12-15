@@ -1,0 +1,82 @@
+{
+ "workflow_runs": [
+  {
+   "id": 2476,
+   "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/actions/runs/2476",
+   "previous_attempt_url": null,
+   "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/actions/runs/2476",
+   "display_title": "feat(claude): The harness logs its own use to a local JSONL file through documented hook events",
+   "path": "ci.yaml@refs/heads/main",
+   "event": "push",
+   "run_attempt": 1,
+   "run_number": 322,
+   "repository_id": 0,
+   "head_sha": "fab595344cd038c08e39af4e5c8104a68beb194e",
+   "head_branch": "main",
+   "status": "in_progress",
+   "actor": {
+    "id": 1,
+    "login": "cwchen-twn",
+    "login_name": "",
+    "full_name": "cwchen-twn",
+    "html_url": "https://git.chenantunez.com/cwchen-twn",
+    "username": "cwchen-twn"
+   },
+   "conclusion": "success",
+   "pull_requests": [],
+   "started_at": "2026-12-15T15:40:37Z",
+   "completed_at": "2026-12-15T15:43:00Z"
+  },
+  {
+   "id": 2475,
+   "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/actions/runs/2475",
+   "previous_attempt_url": null,
+   "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/actions/runs/2475",
+   "display_title": "feat(claude): The harness logs its own use to a local JSONL file through documented hook events",
+   "path": "ci.yaml@refs/pull/395/head",
+   "event": "pull_request",
+   "run_attempt": 1,
+   "run_number": 321,
+   "repository_id": 0,
+   "head_sha": "fab595344cd038c08e39af4e5c8104a68beb194e",
+   "status": "in_progress",
+   "actor": {
+    "id": 1,
+    "login": "cwchen-twn",
+    "login_name": "",
+    "full_name": "cwchen-twn",
+    "html_url": "https://git.chenantunez.com/cwchen-twn",
+    "username": "cwchen-twn"
+   },
+   "conclusion": "success",
+   "pull_requests": [
+    {
+     "id": 686,
+     "number": 395,
+     "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/pulls/395",
+     "head": {
+      "ref": "390-harness-log",
+      "sha": "fab595344cd038c08e39af4e5c8104a68beb194e",
+      "repo": {
+       "id": 4,
+       "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles",
+       "name": "dotfiles"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "3a3a19747e4dc7a62789d13b694d7c0f89d7fd5e",
+      "repo": {
+       "id": 4,
+       "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles",
+       "name": "dotfiles"
+      }
+     }
+    }
+   ],
+   "started_at": "2026-12-15T15:37:28Z",
+   "completed_at": "2026-12-15T15:39:59Z"
+  }
+ ],
+ "total_count": 2
+}

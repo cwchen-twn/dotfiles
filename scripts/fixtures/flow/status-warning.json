@@ -1,0 +1,31 @@
+{
+ "state": "success",
+ "sha": "fab595344cd038c08e39af4e5c8104a68beb194e",
+ "total_count": 2,
+ "statuses": [
+  {
+   "id": 3,
+   "status": "warning",
+   "target_url": "/cwchen-twn/dotfiles/actions/runs/2475/jobs/3328",
+   "description": "Successful in 2m30s",
+   "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/statuses/fab595344cd038c08e39af4e5c8104a68beb194e",
+   "context": "ci / audit (pull_request)",
+   "creator": null,
+   "created_at": "2026-12-15T15:39:59Z",
+   "updated_at": "2026-12-15T15:39:59Z"
+  },
+  {
+   "id": 6,
+   "status": "success",
+   "target_url": "/cwchen-twn/dotfiles/actions/runs/2476/jobs/3329",
+   "description": "Successful in 2m23s",
+   "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/statuses/fab595344cd038c08e39af4e5c8104a68beb194e",
+   "context": "ci / audit (push)",
+   "creator": null,
+   "created_at": "2026-12-15T15:43:00Z",
+   "updated_at": "2026-12-15T15:43:00Z"
+  }
+ ],
+ "commit_url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/commits/fab595344cd038c08e39af4e5c8104a68beb194e",
+ "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/commits/fab595344cd038c08e39af4e5c8104a68beb194e/status"
+}

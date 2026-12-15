@@ -261,9 +261,11 @@ def apply_status(body, checks, line):
     return "\n".join(lines) + "\n"
 
 
-def update_status(ctx, n, checks, line, issue=None):
+def update_status(ctx, n, checks, line, issue=None, unique=False):
     login = current_user()
     comment = find_status_comment(ctx, n, login)
+    if comment and unique and any(ln.endswith(f": {line}") for ln in comment["body"].split("\n")):
+        return comment.get("html_url")  # a rerun: the log has this line already
     if comment:
         body = apply_status(comment["body"], checks, line)
         done = api("PATCH", ctx.path(f"issues/comments/{comment['id']}"), {"body": body})
@@ -415,22 +417,53 @@ def pr_issue(pr, branch):
 
 
 def ci_state(ctx, sha):
-    """The `(pull_request)` check of a commit: (state, status answer), state None when there is none yet."""
+    """The `(pull_request)` check of a commit: (state, status answer). The state is success, failure (failure, error
+    or warning), pending, or None when no such status exists yet."""
     st = api_get(ctx, f"commits/{sha}/status")
     if not isinstance(st, dict):
         die(f"commits/{sha}/status: the answer is not an object")
-    states = [c.get("status") for c in st.get("statuses") or [] if str(c.get("context", "")).endswith("(pull_request)")]
+    statuses = st.get("statuses") or []
+    # a commit the server has no statuses for may answer an empty or null sha (not captured): compare only with some
+    if statuses and st.get("sha") != sha:
+        die(f"CI's status is for {st.get('sha')}, not the head {sha}")
+    states = [c.get("status") for c in statuses if str(c.get("context", "")).endswith("(pull_request)")]
     if not states:
         return None, st
-    bad = [x for x in states if x in ("failure", "error")]
-    return (bad[0] if bad else "success" if all(x == "success" for x in states) else "pending"), st
+    if any(x in ("failure", "error", "warning") for x in states):
+        return ("error" if "error" in states and "failure" not in states else "failure"), st
+    return ("success" if all(x == "success" for x in states) else "pending"), st
 
 
-def no_runs(ctx, sha):
+def runs_info(ctx, sha):
+    """(total runs, whether all of them completed) of a commit; fails loud on an answer of another shape."""
     runs = api_get(ctx, f"actions/runs?head_sha={sha}")
     if not isinstance(runs, dict) or not isinstance(runs.get("total_count"), int):
         die("actions/runs: the answer has no total_count")
-    return runs["total_count"] == 0
+    wf = runs.get("workflow_runs")
+    if not isinstance(wf, list):
+        die("actions/runs: the answer has no workflow_runs list")
+    return runs["total_count"], all(r.get("status") == "completed" for r in wf)
+
+
+def pr_files(ctx, pr):
+    """Every changed file of a PR, page by page, checked against the PR's own changed_files count."""
+    want = pr.get("changed_files")
+    if isinstance(want, bool) or not isinstance(want, int):
+        die(f"PR {pr['number']}: the PR has no changed_files count")
+    files, page = [], 1
+    while True:
+        chunk = api_get(ctx, f"pulls/{pr['number']}/files?limit=50&page={page}")
+        if not isinstance(chunk, list):
+            die(f"PR {pr['number']}: the file list is not a list")
+        files += chunk
+        if len(chunk) < 50:
+            break
+        page += 1
+        if page > 100:
+            die(f"PR {pr['number']}: more than 100 pages of files")
+    if len(files) != want:
+        die(f"PR {pr['number']}: {len(files)} files listed, but the PR has {want} changed files")
+    return files
 
 
 def cmd_ready(ctx, a):
@@ -457,10 +490,12 @@ def cmd_ready(ctx, a):
     issue = get_issue(ctx, n)
     if issue.get("state") != "open":
         die(f"issue {n} is {issue.get('state')}, not open")
-    if re.search(
-        r"^Merge: agent\b", issue.get("body") or "", re.M
-    ) and "Merge: agent (agreed in plan)" not in body.split("\n"):
+    says_agent = bool(re.search(r"^Merge: agent\b", issue.get("body") or "", re.M))
+    marked = "Merge: agent (agreed in plan)" in body.split("\n")
+    if says_agent and not marked:
         die(f"the plan of issue {n} says Merge: agent, so {body_file} needs the line 'Merge: agent (agreed in plan)'")
+    if marked and not says_agent:
+        die(f"{body_file} claims 'Merge: agent (agreed in plan)', but the plan of issue {n} has no Merge: agent line")
     title = "WIP: " + re.sub(r"^WIP:\s*", "", subjects[0])
 
     git("push", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}", cwd=wt, timeout=1800)
@@ -486,56 +521,111 @@ def cmd_ci_wait(ctx, a):
         print("killed", flush=True)
         os._exit(143)
 
-    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(sig, killed)
-    try:
+    def wait():
         sha = head_sha(get_pull(ctx, a.pr))
         print(sha, flush=True)
         for i in range(1, polls + 1):
             state, _ = ci_state(ctx, sha)
             if state in ("success", "failure", "error"):
-                print(state)
-                return
+                return state
             # Gitea creates the runs when the push lands: none by the third poll means the workflows' paths
-            # filters skipped it
-            if state is None and i == 3 and no_runs(ctx, sha):
-                print("no-ci")
-                return
+            # filters skipped it. Runs that all completed without a (pull_request) status never will get one.
+            if state is None and i >= 3:
+                total, done = runs_info(ctx, sha)
+                if total == 0 and i == 3:
+                    return "no-ci"
+                if total and done:
+                    die(f"no (pull_request) status on {sha}, though its {total} run(s) completed")
             if i < polls:
                 time.sleep(interval)
+        return "timeout"
+
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, killed)
+    # every failure path ends on the word `error`, after its message on stderr
+    try:
+        word = wait()
+    except SystemExit as e:
+        if e.code in (0, None):
+            raise
+        print("error")
+        sys.exit(1)
     except ApiError as e:
         print(f"flow: {e}", file=sys.stderr, flush=True)
         print("error")
         sys.exit(1)
-    print("timeout")
+    except Exception as e:  # noqa: BLE001 - a bug in flow must not end the wait without its word
+        print(f"flow: unexpected {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        print("error")
+        sys.exit(1)
+    print(word)
+
+
+DOCS_EXCLUDED = re.compile(
+    r"(^|/)(CLAUDE|AGENTS|RTK)\.md$|(^|/)(\.claude|dot_claude)/|(^|/)(skills|agents|hooks|rules)/"
+)
+
+
+def docs_only(files):
+    """Every changed path (and the old path of a rename) is Markdown outside the agents' own files."""
+    names = []
+    for f in files:
+        names += [x for x in (f.get("filename"), f.get("previous_filename")) if x]
+    return bool(names) and all(x.endswith(".md") and not DOCS_EXCLUDED.search(x) for x in names)
+
+
+def renovate_updates(body):
+    """The Update column of the `| Package | Type | Update | ... |` table of a Renovate PR body."""
+    lines = body.split("\n")
+    for i, ln in enumerate(lines):
+        if not ln.lstrip().startswith("|"):
+            continue
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if "Package" in cells and "Update" in cells:
+            col, out = cells.index("Update"), []
+            for row in lines[i + 2 :]:
+                if not row.lstrip().startswith("|"):
+                    break
+                c = [x.strip() for x in row.strip().strip("|").split("|")]
+                out.append(c[col].lower() if col < len(c) else "")
+            return out
+    return []
 
 
 def pr_class(ctx, pr, label):
     """The agent-merge class of a PR from server state (planned, deps-minor, docs), or None."""
     allowed = {c.strip() for c in ctx.profile.get("auto-merge", "docs,deps-minor,planned").split(",")}
-    if "Merge: agent (agreed in plan)" in (pr.get("body") or "").split("\n") and "planned" in allowed:
-        return "planned"
+    body = pr.get("body") or ""
+    if "planned" in allowed and "Merge: agent (agreed in plan)" in body.split("\n"):
+        m = re.search(r"^Closes #([0-9]+)\b", body, re.M)
+        # the marker is the PR's own claim: the linked issue's plan must say Merge: agent too
+        if m and re.search(r"^Merge: agent\b", get_issue(ctx, int(m.group(1))).get("body") or "", re.M):
+            return "planned"
     if "deps-minor" in allowed and label.startswith("renovate/"):
-        words = " ".join([pr.get("title") or "", *[str(x.get("name", "")) for x in pr.get("labels") or []]]).lower()
-        if re.search(r"\b(patch|minor)\b", words) and not re.search(r"\bmajor\b", words):
+        kinds = renovate_updates(body)
+        if kinds and all(k in ("patch", "minor") for k in kinds):
             return "deps-minor"
-    if "docs" in allowed:
-        files = api_get(ctx, f"pulls/{pr['number']}/files")
-        names = [f.get("filename") or "" for f in files or []] if isinstance(files, list) else None
-        if not names:
-            die(f"PR {pr['number']}: the file list is empty or not a list")
-        agents = re.compile(r"^(\.claude/|CLAUDE\.md$|AGENTS\.md$)|(^|/)(skills|agents|hooks|rules)/")
-        if all((x.endswith(".md") or x.startswith("docs/")) and not agents.search(x) for x in names):
-            return "docs"
+    if "docs" in allowed and docs_only(pr_files(ctx, pr)):
+        return "docs"
     return None
+
+
+def attempt(fn):
+    """Run one step after the merge; report its failure and carry on. True when it worked."""
+    try:
+        fn()
+    except SystemExit as e:
+        return e.code in (0, None)  # die() has printed its message
+    except ApiError as e:
+        print(f"flow: {e}", file=sys.stderr, flush=True)
+        return False
+    return True
 
 
 def cmd_merge(ctx, a):
     os.chdir(ctx.main)  # the worktree removed below must not be this process's cwd
     n = a.pr
     pr = get_pull(ctx, n)
-    if pr.get("state") != "open":
-        die(f"PR {n} is {pr.get('state')}, not open")
     label = (pr.get("head") or {}).get("label") or ""
     base = (pr.get("base") or {}).get("ref") or ""
     merge_back = ctx.maintenance not in ("", "none") and label == ctx.maintenance
@@ -543,6 +633,13 @@ def cmd_merge(ctx, a):
         die(f"PR {n}: the head label {label!r} fails the allowlist")
     if not ref_ok(base):
         die(f"PR {n}: the base {base!r} fails the allowlist")
+    if pr.get("merged") is True:  # a rerun: only the steps after the merge are left
+        merged = pr.get("merge_commit_sha") or ""
+        if not SHA_RE.match(merged):
+            die(f"PR {n} is merged but has no merge sha")
+        return post_merge(ctx, pr, label, base, merged, merge_back)
+    if pr.get("state") != "open":
+        die(f"PR {n} is {pr.get('state')}, not open")
     sha = head_sha(pr)
 
     cls = None
@@ -550,11 +647,12 @@ def cmd_merge(ctx, a):
         cls = pr_class(ctx, pr, label)
         if cls is None:
             die(f"PR {n} is in no agent-merge class (planned, docs, deps-minor): use --asked once the user says to")
-    state, st = ci_state(ctx, sha)
-    if st.get("sha") != sha:
-        die(f"PR {n}: CI's status is for {st.get('sha')}, not the head {sha}")
+    state, _ = ci_state(ctx, sha)
     if state is None:
-        if not no_runs(ctx, sha):
+        total, done = runs_info(ctx, sha)
+        if total and done:
+            die(f"PR {n}: no (pull_request) status on {sha}, though its {total} run(s) completed")
+        if total:
             die(f"PR {n}: CI has not finished on {sha}")
         if cls == "deps-minor":
             die(f"PR {n}: no CI ran on {sha}, and a deps-minor PR waits for the user (--asked)")
@@ -574,7 +672,8 @@ def cmd_merge(ctx, a):
         die(f"PR {n} is not mergeable: check whether {base} moved (a conflict is the user's to resolve)")
 
     def post(do):
-        body = {"Do": do, "head_commit_id": sha, "delete_branch_after_merge": True}
+        # a merge-back PR's head is the maintenance branch: it must outlive the merge
+        body = {"Do": do, "head_commit_id": sha, "delete_branch_after_merge": not merge_back}
         return api("POST", ctx.path(f"pulls/{n}/merge"), body, ok=(200,))
 
     try:
@@ -589,19 +688,28 @@ def cmd_merge(ctx, a):
     merged = done.get("merge_commit_sha") or ""
     if done.get("merged") is not True or not SHA_RE.match(merged):
         die(f"PR {n}: the merge call answered, but the PR does not read as merged with a merge sha")
+    post_merge(ctx, done, label, base, merged, merge_back)
 
-    issue = pr_issue(done, label)
+
+def post_merge(ctx, pr, label, base, merged, merge_back):
+    """What follows a merge. The sha comes first, so a later failure can't hide it; each step is tried, and the exit
+    status is 1 when one failed."""
+    print(merged, flush=True)
+    ok = True
+    issue = pr_issue(pr, label)
     if issue:
-        update_status(ctx, issue, [], f"PR #{n} merged as `{merged}`")
-    cleanup(ctx, label, base, merged)
-    print(merged)
+        ok &= attempt(lambda: update_status(ctx, issue, [], f"PR #{pr['number']} merged as `{merged}`", unique=True))
+    if not merge_back:
+        ok &= attempt(lambda: cleanup(ctx, label, base, merged))
+    if not ok:
+        sys.exit(1)
 
 
 def cleanup(ctx, branch, base, merged):
     """After the merge: update the main checkout, prove with git cherry that every patch is on the target, then
     remove the worktree and the branch. A `+` line stops it before anything is removed."""
     if not BRANCH_RE.match(branch):
-        return  # a Renovate or merge-back branch has no local worktree here
+        return  # a Renovate branch has no local worktree here
     if run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=ctx.main).returncode:
         return
     git("fetch", "origin", cwd=ctx.main)
