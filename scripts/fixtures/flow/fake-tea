@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""A fake `tea api` for scripts/check-flow.sh: answers from fixture files and never reaches a server.
+
+  FAKE_TEA_ROUTES  file of `METHOD endpoint STATUS fixture` lines (`#` comments); STATUS `-` prints no status line
+  FAKE_TEA_LOG     file each request is appended to, `METHOD endpoint body`
+
+It fails loud (exit 99) on any request without a route, so a new API call can't pass silently. Like the real
+`tea api` (0.16.0) it exits 0 on an HTTP error, and with -i writes the status line and headers to stderr.
+"""
+
+import http
+import json
+import os
+import pathlib
+import sys
+
+here = pathlib.Path(__file__).resolve().parent
+
+
+def fail(code, msg):
+    print(f"fake-tea: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def parse(argv):
+    if argv[:1] != ["api"]:
+        fail(98, f"only `tea api` is faked, got: {' '.join(argv)}")
+    method, body, include, endpoint = "GET", None, False, None
+    it = iter(argv[1:])
+    for a in it:
+        if a in ("-X", "--method"):
+            method = next(it, None) or fail(98, "-X without a value")
+        elif a in ("-d", "--data"):
+            body = next(it, None)
+            if body is None:
+                fail(98, "-d without a value")
+        elif a in ("-i", "--include"):
+            include = True
+        elif a.startswith("-"):
+            fail(98, f"unknown option {a}")
+        elif endpoint is None:
+            endpoint = a
+        else:
+            fail(98, f"two endpoints: {endpoint} {a}")
+    if endpoint is None:
+        fail(98, "no endpoint")
+    return method, endpoint, body, include
+
+
+method, endpoint, body, include = parse(sys.argv[1:])
+if body is not None:
+    try:
+        body = json.dumps(json.loads(body), sort_keys=True, separators=(",", ":"))
+    except ValueError as e:
+        fail(98, f"the body is not JSON: {e}")
+
+log = os.environ.get("FAKE_TEA_LOG")
+if log:
+    with open(log, "a") as f:
+        f.write(f"{method} {endpoint}{' ' + body if body is not None else ''}\n")
+
+routes_file = os.environ.get("FAKE_TEA_ROUTES")
+if not routes_file:
+    fail(99, "FAKE_TEA_ROUTES is not set")
+for line in pathlib.Path(routes_file).read_text().splitlines():
+    line = line.split("#", 1)[0].split()
+    if not line:
+        continue
+    if len(line) != 4:
+        fail(98, f"bad route line: {line}")
+    m, e, status, fixture = line
+    if (m, e) == (method, endpoint):
+        break
+else:
+    fail(99, f"no fixture for {method} {endpoint}")
+
+if include and status != "-":
+    code = int(status)
+    hdr = here / f"hdr-{code}.txt"
+    if hdr.exists():
+        sys.stderr.write(hdr.read_text().rstrip("\n") + "\n\n")  # the file stops at the last header
+    else:
+        reason = http.HTTPStatus(code).phrase
+        sys.stderr.write(f"HTTP/2.0 {code} {reason}\nContent-Type: application/json;charset=utf-8\n\n")
+sys.stdout.write((here / fixture).read_text())

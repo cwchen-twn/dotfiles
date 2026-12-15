@@ -41,12 +41,17 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/flow
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
 .PHONY: test/snippets
 test/snippets:
 	scripts/check-stack-snippets.sh
+
+##test/flow: flow runs against a fake tea (fixtures from real captures) and a git fixture, and fails loud on an HTTP error tea exits 0 on
+.PHONY: test/flow
+test/flow:
+	scripts/check-flow.sh
 
 ##test/claude-next: claude-next finds fixture checkouts by origin URL and names each forge's CLI (outside tmux)
 .PHONY: test/claude-next
@@ -183,14 +188,15 @@ lua/lint:
 lua/test:
 	@:
 
-# ---- python: helper scripts shipped by ansible roles (ruff.toml) ----
+# ---- python: helper scripts shipped by ansible roles, and the extensionless flow and its fake tea (ruff.toml) ----
+PY_FILES := ansible scripts home/dot_local/bin/executable_flow scripts/fixtures/flow/fake-tea
 .PHONY: python/tidy python/lint python/test
 python/tidy:
-	ruff check --fix ansible
-	ruff format ansible
+	ruff check --fix $(PY_FILES)
+	ruff format $(PY_FILES)
 python/lint:
-	ruff check ansible
-	ruff format --check ansible
+	ruff check $(PY_FILES)
+	ruff format --check $(PY_FILES)
 python/test:
 	@:
 

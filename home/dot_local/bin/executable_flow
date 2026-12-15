@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""flow: git-flow's Gitea mechanics in one tested script (git-flow skill). Python 3, stdlib only; tea keeps the auth.
+
+  flow start <issue> <slug>                        board check, worktree, status comment; last line: the worktree path
+  flow status <issue> [--check N]... [--] <line>   tick criteria by number and append a dated log line to the status
+                                                   comment (created when there is none); last line: its URL
+
+Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md
+of the main checkout, and allowlists every name it reads from git or the API before it lands in a command.
+Gitea only: on a GitHub or GitLab origin every command exits 2. Every tea call is `tea api -i` and fails loud on
+an unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a failure, 2 a usage error or a forge that
+is not Gitea. Test: scripts/check-flow.sh (a fake tea and a git fixture); fixtures: scripts/fixtures/flow/.
+
+The owner -> board map (one project per owner on the personal Gitea) lives in BOARDS below.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+# owner -> project (board) id. The Gitea API can't list projects, so the ids live here: a new owner is one more entry.
+BOARDS = {"catopia": 1, "cwchen-twn": 2}
+MARKER = "<!-- flow:status -->"
+
+NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+HOST_RE = re.compile(r"^[A-Za-z0-9.-]+$")
+SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+BRANCH_RE = re.compile(r"^[0-9]+-[a-z0-9-]+$")
+REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def die(msg, code=1):
+    sys.stdout.flush()
+    print(f"flow: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def name_ok(s):
+    return bool(NAME_RE.match(s)) and s not in (".", "..")
+
+
+def ref_ok(s):
+    return bool(REF_RE.match(s)) and ".." not in s and not s.endswith((".lock", "/", "."))
+
+
+# ---- git ----
+
+
+def run(cmd, cwd=None, timeout=120):
+    try:
+        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        die(f"{' '.join(cmd[:3])}: {e}")
+    return p
+
+
+def git(*args, cwd):
+    p = run(["git", *args], cwd=cwd)
+    if p.returncode:
+        die(f"git {' '.join(args[:2])} failed: {(p.stderr or p.stdout).strip()}")
+    return p.stdout.strip()
+
+
+def main_checkout():
+    p = run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"])
+    if p.returncode:
+        die("not inside a git repository")
+    common = pathlib.Path(p.stdout.strip())
+    if common.name != ".git":
+        die(f"cannot find the main checkout from {common}")
+    return common.parent
+
+
+def parse_origin(main):
+    url = git("config", "--get", "remote.origin.url", cwd=main)
+    m = re.match(r"^(?:https?|ssh|git)://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+?)(?:\.git)?/?$", url) or re.match(
+        r"^(?:[^@/]+@)?([^/:]+):(.+?)(?:\.git)?/?$", url
+    )
+    if not m:
+        die(f"cannot read the origin URL {url!r}")
+    host, path = m.groups()
+    if not HOST_RE.match(host):
+        die("the origin host fails the allowlist")
+    if host == "github.com" or "gitlab" in host:
+        die(f"{host} is not Gitea: use forges.md", 2)
+    parts = path.split("/")
+    if len(parts) != 2 or not all(name_ok(p) for p in parts):
+        die(f"the origin path {path!r} is not <owner>/<repo>")
+    return host, parts[0], parts[1]
+
+
+def read_profile(main):
+    """The `## Git profile` block of CLAUDE.md or AGENTS.md as a dict (every key optional)."""
+    for name in ("CLAUDE.md", "AGENTS.md"):
+        f = main / name
+        if not f.is_file():
+            continue
+        m = re.search(r"^## Git profile[ \t]*$(.*?)(?=^## |\Z)", f.read_text(), re.M | re.S)
+        if not m:
+            continue
+        profile = {}
+        for line in m.group(1).splitlines():
+            key, sep, rest = line.partition(":")
+            if sep and re.match(r"^[a-z][a-z-]*$", key):
+                profile[key] = re.split(r"\s+#", rest)[0].strip()
+        return profile
+    return {}
+
+
+class Ctx:
+    def __init__(self):
+        self.main = main_checkout()
+        self.host, self.owner, self.repo = parse_origin(self.main)
+        self.profile = read_profile(self.main)
+        self.default = self.profile.get("default-branch", "main")
+        if not ref_ok(self.default):
+            die("default-branch fails the allowlist")
+        self.maintenance = self.profile.get("maintenance-branch", "none")
+        if self.profile.get("branch", "<issue>-<slug>") != "<issue>-<slug>":
+            die("the profile's branch: is not <issue>-<slug>, which flow assumes")
+
+    def path(self, tail):
+        return f"repos/{self.owner}/{self.repo}/{tail}"
+
+
+# ---- the forge: every call goes through api() ----
+
+
+class ApiError(Exception):
+    def __init__(self, msg, code=0):
+        super().__init__(msg)
+        self.code = code
+
+
+def api(method, endpoint, body=None, ok=(200,)):
+    """One `tea api -i` call; returns the parsed JSON body, and fails loud on any status not in ok."""
+    cmd = ["tea", "api", "-i", "-X", method, endpoint]
+    if body is not None:
+        cmd += ["-d", json.dumps(body)]
+    what = f"{method} {endpoint}"
+    p = run(cmd, timeout=60)
+    if p.returncode:
+        raise ApiError(f"{what}: tea exited {p.returncode}: {p.stderr.strip()}")
+    codes = re.findall(r"^HTTP/\S+ (\d{3})\b", p.stderr, re.M)
+    if not codes:
+        raise ApiError(f"{what}: no HTTP status line from tea -i (stderr: {p.stderr.strip()!r})")
+    code = int(codes[-1])
+    try:
+        data = json.loads(p.stdout) if p.stdout.strip() else None
+    except ValueError:
+        raise ApiError(f"{what}: HTTP {code} with a body that is not JSON", code) from None
+    if code not in ok:
+        msg = data.get("message") if isinstance(data, dict) else None
+        raise ApiError(f"{what}: HTTP {code}{': ' + msg if msg else ''}", code)
+    return data
+
+
+def api_get(ctx, tail):
+    return api("GET", ctx.path(tail))
+
+
+def current_user():
+    login = (api("GET", "user") or {}).get("login", "")
+    if not name_ok(login):
+        die("the current user's login fails the allowlist")
+    return login
+
+
+def get_issue(ctx, n):
+    issue = api_get(ctx, f"issues/{n}")
+    if not isinstance(issue, dict) or issue.get("number") != n:
+        die(f"issue {n}: the answer is not that issue")
+    return issue
+
+
+def patch_issue(ctx, n, issue, mutate):
+    """PATCH an issue with the content_version just read; on a 409 re-read once and retry, then fail loud."""
+    for attempt in (1, 2):
+        edit = mutate(issue)
+        if edit is None:
+            return issue
+        try:
+            return api("PATCH", ctx.path(f"issues/{n}"), dict(edit, content_version=issue["content_version"]))
+        except ApiError as e:
+            if e.code != 409 or attempt == 2:
+                raise
+        issue = get_issue(ctx, n)
+
+
+# ---- the status comment ----
+
+
+def criteria(issue):
+    """The acceptance criteria of an issue body: the checkbox lines under its `**Acceptance criteria` line."""
+    out, on = [], False
+    for line in (issue.get("body") or "").splitlines():
+        if re.match(r"^\*\*Acceptance criteria", line):
+            on = True
+        elif on and re.match(r"^(\*\*|## )", line):
+            break
+        elif on:
+            m = re.match(r"^\s*(?:[-*]\s+)?\[[ xX]\]\s+(.+)$", line)
+            if m:
+                out.append(m.group(1))
+    return out
+
+
+def today():
+    return os.environ.get("FLOW_TODAY") or datetime.date.today().isoformat()
+
+
+def find_status_comment(ctx, n, login):
+    for c in api_get(ctx, f"issues/{n}/comments") or []:
+        body = c.get("body") or ""
+        if body.split("\n", 1)[0].strip() == MARKER and (c.get("user") or {}).get("login") == login:
+            return c
+    return None
+
+
+def apply_status(body, checks, line):
+    """Tick the numbered criteria and append a dated log line; the pure text step of `flow status`."""
+    lines = body.rstrip("\n").split("\n")
+    boxes = [i for i, ln in enumerate(lines) if re.match(r"^- \[[ x]\] ", ln)]
+    for n in checks:
+        if not 1 <= n <= len(boxes):
+            die(f"--check {n}: the status comment has {len(boxes)} criteria")
+        i = boxes[n - 1]
+        lines[i] = "- [x] " + lines[i][6:]
+    if "Log:" not in lines:
+        lines += ["", "Log:"]
+    lines.append(f"- {today()}: {line}")
+    return "\n".join(lines) + "\n"
+
+
+def update_status(ctx, n, checks, line, issue=None):
+    login = current_user()
+    comment = find_status_comment(ctx, n, login)
+    if comment:
+        body = apply_status(comment["body"], checks, line)
+        done = api("PATCH", ctx.path(f"issues/comments/{comment['id']}"), {"body": body})
+    else:
+        issue = issue or get_issue(ctx, n)
+        crit = criteria(issue)
+        head = [MARKER, f"**Status** ({issue.get('title', '')})", ""] + [f"- [ ] {c}" for c in crit]
+        body = apply_status("\n".join(head) + "\n", checks, line)
+        done = api("POST", ctx.path(f"issues/{n}/comments"), {"body": body}, ok=(201,))
+    url = (done or {}).get("html_url")
+    if not url:
+        die("the status comment answer has no html_url")
+    return url
+
+
+# ---- commands ----
+
+
+def cmd_start(ctx, a):
+    if ctx.maintenance not in ("", "none"):
+        die("this repo has a maintenance-branch: start from it by hand (git-flow section 5)")
+    branch = f"{a.issue}-{a.slug}"
+    if not BRANCH_RE.match(branch):
+        die(f"branch {branch!r} fails the allowlist", 2)
+    issue = get_issue(ctx, a.issue)
+    if issue.get("state") != "open":
+        die(f"issue {a.issue} is {issue.get('state')}, not open")
+    board = BOARDS.get(ctx.owner)
+    if board is None:
+        die(f"no board for owner {ctx.owner}: add it to BOARDS in flow")
+
+    def add_board(cur):
+        ids = [p["id"] for p in cur.get("projects") or []]
+        return None if board in ids else {"projects": ids + [board]}
+
+    issue = patch_issue(ctx, a.issue, issue, add_board)
+
+    wt = ctx.main / ".claude" / "worktrees" / branch
+    if wt.exists():
+        die(f"{wt} already exists")
+    git("fetch", "origin", cwd=ctx.main)
+    git("worktree", "add", "--no-track", "-b", branch, str(wt), f"origin/{ctx.default}", cwd=ctx.main)
+    if any((wt / f).is_file() for f in ("mise.toml", ".mise.toml", ".config/mise.toml")):
+        if not shutil.which("mise"):
+            die(f"mise is not installed: cannot trust {wt}")
+        p = run(["mise", "trust"], cwd=wt)
+        if p.returncode:
+            die(f"mise trust failed in {wt}: {p.stderr.strip()}")
+    update_status(ctx, a.issue, [], f"worktree created at `{wt}`", issue)
+    print(wt)
+
+
+def cmd_status(ctx, a):
+    print(update_status(ctx, a.issue, a.check, " ".join(a.line)))
+
+
+def parser():
+    ap = argparse.ArgumentParser(prog="flow", description="git-flow's Gitea mechanics (see the header of this file)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("start", help="worktree and status comment for an issue")
+    s.add_argument("issue", type=int)
+    s.add_argument("slug")
+    s.set_defaults(fn=cmd_start)
+    s = sub.add_parser("status", help="tick criteria and log a line in the status comment")
+    s.add_argument("issue", type=int)
+    s.add_argument("--check", type=int, action="append", default=[], metavar="N")
+    s.add_argument("line", nargs="+")
+    s.set_defaults(fn=cmd_status)
+    return ap
+
+
+def main():
+    a = parser().parse_args()
+    if a.issue < 1:
+        die("the issue number must be positive", 2)
+    if hasattr(a, "slug") and not SLUG_RE.match(a.slug):
+        die(f"slug {a.slug!r} fails the allowlist [a-z0-9-]", 2)
+    ctx = Ctx()
+    try:
+        a.fn(ctx, a)
+    except ApiError as e:
+        die(str(e))
+
+
+if __name__ == "__main__":
+    main()

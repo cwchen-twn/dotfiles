@@ -1,0 +1,54 @@
+{
+ "id": 1138,
+ "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/issues/388",
+ "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/issues/388",
+ "number": 388,
+ "user": {
+  "id": 1,
+  "login": "cwchen-twn",
+  "login_name": "",
+  "full_name": "cwchen-twn",
+  "html_url": "https://git.chenantunez.com/cwchen-twn",
+  "username": "cwchen-twn"
+ },
+ "original_author": "",
+ "original_author_id": 0,
+ "title": "Paved road: repeated dev-flow procedures run through tested scripts (umbrella)",
+ "body": "## Plan\n\n**Goal:** the repeated procedures of the dev flow run through tested scripts (\"paved road\"), and the skills shrink to when to call them and what to judge.\n\nThis is an umbrella: each tool below gets its own issue, plan and PR, in this order.\n\n| Area | Paved road | Replaces |\n|---|---|---|\n| git-flow | `flow start`, `ready`, `status`, `ci-wait`, `merge`, `lessons` (Gitea first) | raw `tea api` calls; most of git-flow SKILL.md, worktrees.md, agent-merge.md, status-comment.md |\n| forge text | `flow body` / `flow comment`: replace a named section of an issue, PR or comment | the python text-replace edits |\n| briefs | `flow brief check`: sections, Risk tier, Merge line | brief-format prose; the plan-merge-line hook's regex |\n| probes | `probe-sandbox`: scratch HOME, XDG, TMPDIR, MISE_* dirs, cwd in scratch, read-only bwrap with marker files | #365; brief.md's mise probe bullet (927fc16, 52532d6); probe-claims' how-to |\n| chezmoi | `make chezmoi-try target=…` | the manual recipe in this repo's CLAUDE.md |\n| reviews | `review-range <before> <after>`: pinned range review | guards.md's hand-written range procedure |\n| product docs | `docs-check <stage>`: PRD sections, `mermaid-check`, mockup screenshots | the product-docs stage checklists |\n| stages | fold the checks handoff and kickoff still describe by hand into `claude-next` / `new-project` | prose in handoff and kickoff SKILL.md |\n\n**Acceptance criteria (umbrella):**\n\n- [ ] A design note for `flow`: commands, state it reads (issue body, status-comment id, PR number), forge scope (Gitea first; GitHub/GitLab later or prose), where it lives (`home/dot_local/bin`), how it is tested (`make test` against a fake `tea`/API fixture captured from real responses).\n- [ ] One sub-issue per row, each with its own Merge line, filed once the design note is approved.\n- [ ] Each landed tool deletes the prose it replaces, and its PR says how many bytes of skill text went.\n- [ ] Permissions: allow the tool; ask on the raw forms it replaces (merge, push of tags, worktree removal).\n\n**Risk tier:** 4 (changes how agents push and merge; permissions)\n",
+ "ref": "",
+ "assets": [],
+ "labels": [],
+ "milestone": null,
+ "projects": [
+  {
+   "id": 2,
+   "title": "Workbench",
+   "description": "",
+   "owner_id": 1,
+   "repo_id": 0,
+   "creator_id": 1,
+   "is_closed": false,
+   "created_at": "2026-11-24T10:38:21Z",
+   "updated_at": "2026-11-24T10:38:21Z"
+  }
+ ],
+ "assignee": null,
+ "assignees": null,
+ "state": "closed",
+ "is_locked": false,
+ "comments": 0,
+ "created_at": "2026-12-15T14:46:34Z",
+ "updated_at": "2026-12-15T16:34:30Z",
+ "closed_at": "2026-12-15T17:00:00Z",
+ "due_date": null,
+ "time_estimate": 0,
+ "pull_request": null,
+ "repository": {
+  "id": 4,
+  "name": "dotfiles",
+  "owner": "cwchen-twn",
+  "full_name": "cwchen-twn/dotfiles"
+ },
+ "pin_order": 0,
+ "content_version": 1
+}

@@ -1,0 +1,22 @@
+[
+ {
+  "id": 8069,
+  "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/issues/390#issuecomment-8069",
+  "pull_request_url": "",
+  "issue_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/issues/390",
+  "user": {
+   "id": 1,
+   "login": "cwchen-twn",
+   "login_name": "",
+   "full_name": "cwchen-twn",
+   "html_url": "https://git.chenantunez.com/cwchen-twn",
+   "username": "cwchen-twn"
+  },
+  "original_author": "",
+  "original_author_id": 0,
+  "body": "**Status** (this session's gate: steps 1–2, stop at \"Ready to push\")\n\n- [x] Probe: events captured live with `claude -p` (2.1.347), fixtures in `scripts/fixtures/harness-log/`: InstructionsLoaded (5 shapes), PreToolUse Skill, UserPromptExpansion, PostToolUse Read, PostToolUseFailure, PermissionRequest. **PermissionDenied not captured** (see log)\n- [x] `harness-log.sh`: fail-open hook appending JSONL to `~/.local/state/claude-harness/YYYY-MM.jsonl`\n- [x] Hook test fed with the captured fixtures; `make audit` passes\n- [x] Reviews, draft PR (Merge: ask): #395, merged\n\nLog:\n- 2026-12-15: worktree created at `/home/cwchen/Documents/Gitea/cwchen-twn/dotfiles/.claude/worktrees/390-harness-log` (branch `390-harness-log`)\n- 2026-12-15: probe done. Confirmed: `file_path`, `memory_type`, `load_reason` (`session_start`, `include` + `parent_file_path`, `path_glob_match` + `globs` + `trigger_file_path`, `nested_traversal` + `trigger_file_path`); `command_name`, `command_source`, `expansion_type`; PermissionRequest has `tool_name`, `tool_input`, `permission_suggestions`; PostToolUseFailure has `error`, `is_interrupt`. PermissionDenied: three auto-mode runs got no classifier denial (two allowed, the third was blocked by this session's own classifier before it ran), so its shape stays unconfirmed; the hook logs it generically.\n- 2026-12-15: implementer done (all criteria met); /code-review found 4 issues, all fixed (error output, background decision logging, BSD stat, credential masking)\n- 2026-12-15: draft PR #395 opened; Merge: ask, so the user merges. Step 3 is filed later as its own issue.\n- 2026-12-15: rebased onto main (conflict with #394's flake fix in check-main-worktree-state.sh, resolved to main's version), CI passed, #395 merged fast-forward as fab5953 at the user's request. Steps 3+ remain: file them as their own issue once a few weeks of logs exist.\n",
+  "assets": [],
+  "created_at": "2026-12-15T14:49:15Z",
+  "updated_at": "2026-12-15T15:40:39Z"
+ }
+]

@@ -1,0 +1,20 @@
+{
+ "id": 8174,
+ "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/issues/388#issuecomment-8174",
+ "pull_request_url": "",
+ "issue_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/issues/388",
+ "user": {
+  "id": 1,
+  "login": "cwchen-twn",
+  "login_name": "",
+  "full_name": "cwchen-twn",
+  "html_url": "https://git.chenantunez.com/cwchen-twn",
+  "username": "cwchen-twn"
+ },
+ "original_author": "",
+ "original_author_id": 0,
+ "body": "**Status** (this session's gate: step 1's design only, then stop for review)\n\n- [x] Real `tea api` responses captured (Gitea 1.27.0, tea 0.16.0): issue, comments, merged PR, combined status, Actions runs, 404, and a probed `content_version` 409\n- [x] `## Design` written into this issue's body\n- [ ] User review of the design (two decisions are open in it: Python or bash, and whether to split sub-issue (a))\n- [ ] Sub-issues filed (only after approval)\n\nLog:\n- 2026-12-15: design session. No worktree, code or PR: the gate is the design. Probe: a no-op PATCH of #388 with a stale `content_version` got 409 \"the issue is already changed\" and changed nothing, and `tea api` exits 0 on 404 and 409.\n- 2026-12-15: `## Design` added (issue body content_version 2). Waiting for the user's review.\n",
+ "assets": [],
+ "created_at": "2026-12-15T16:38:00Z",
+ "updated_at": "2026-12-15T16:38:00Z"
+}

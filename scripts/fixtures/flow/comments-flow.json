@@ -1,0 +1,22 @@
+[
+ {
+  "id": 8069,
+  "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/issues/390#issuecomment-8069",
+  "pull_request_url": "",
+  "issue_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/issues/390",
+  "user": {
+   "id": 1,
+   "login": "cwchen-twn",
+   "login_name": "",
+   "full_name": "cwchen-twn",
+   "html_url": "https://git.chenantunez.com/cwchen-twn",
+   "username": "cwchen-twn"
+  },
+  "original_author": "",
+  "original_author_id": 0,
+  "body": "<!-- flow:status -->\n**Status** (stand-in body)\n\n- [ ] Real `tea api` responses captured\n- [ ] `## Design` written\n- [ ] User review\n\nLog:\n- 2026-12-14: worktree created at `/work/388-x`\n",
+  "assets": [],
+  "created_at": "2026-12-15T14:49:15Z",
+  "updated_at": "2026-12-15T15:40:39Z"
+ }
+]
