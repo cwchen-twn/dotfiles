@@ -2,6 +2,17 @@
 
 Moved from the "Style" section of SKILL.md.
 
+- **A recipe that captures a pipeline checks its producer on its own line first.** `templates/Makefile.base` sets no
+  `SHELL` or `.SHELLFLAGS`, so recipes run in `/bin/sh` without `pipefail`, and in `x=$$(a | b)` only `b`'s status
+  counts: when `a` fails, `x` is empty and `test -z "$$x"` passes without checking anything. Run the step that can
+  fail by itself before the pipeline (`git rev-parse --is-inside-work-tree >/dev/null`, `test -d src`). Example:
+  `templates/go.mk`, `go/lint`, whose gofmt check passed with no `.git` until cwchen-twn/dotfiles#399 added the
+  rev-parse line.
+  - Makefile.base doesn't set `SHELL := bash` and `.SHELLFLAGS := -eo pipefail -c` (#403): `.SHELLFLAGS` is new in
+    GNU Make 3.82 (its NEWS), and macOS ships 3.81, which ignores it and runs `bash -c` with no `pipefail`. The
+    recipe would look protected and not be. The stack snippets themselves pass under bash and `pipefail` on make 4.x.
+  - A repo that requires make 4.x (mise-pinned or Linux-only) may set both itself; its capturing recipes then fail on
+    a failing producer, and partial output needs the next bullet.
 - **`pipefail` and partial output** (scripts with `set -o pipefail`, recipes with `.SHELLFLAGS := -eo pipefail -c`):
   a producer that prints and then exits non-zero fails the whole pipeline. `sed … a b | head -n1` exits 2 when `b`
   is missing, though it printed `a`'s match, and `yes | head -n1` fails on SIGPIPE. A `|| x=default` after it then
