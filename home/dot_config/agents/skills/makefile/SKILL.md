@@ -147,8 +147,9 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   repository: its index takes the fixture tree and the shared config gets `core.bare=true`, which breaks the main
   checkout. The test passes when run by hand and fails only inside the hook. A script that runs `git -C <root>` drops
   the inherited `GIT_*` variables too. Example: `cwchen-twn/career`'s `tests/test_align.py` (`Since.git`) and
-  `scripts/jobscan/align.py` (`GIT_ENV`), and `cwchen-twn/dotfiles`'s `scripts/check-claude-next.sh`, which unsets every
-  `GIT_*` before its fixtures' `git init` and `git remote add`: under the hook they hit the real repository
+  `cwchen-twn/career:scripts/jobscan/align.py` (`GIT_ENV`), and `cwchen-twn/dotfiles`'s
+  `scripts/check-claude-next.sh`, which unsets every `GIT_*` before its fixtures' `git init` and `git remote add`:
+  under the hook they hit the real repository
   (cwchen-twn/dotfiles#216). To check it, run the tests with `GIT_DIR` and `GIT_INDEX_FILE` pointed at a decoy repo
   (`git init decoy`) and confirm the decoy's index, config and refs are unchanged.
 
@@ -169,7 +170,7 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   hispydevelopteam/PoliciaAPI's `k8s/helm/gitea-runner/values-privileged.yaml` and its README (PoliciaAPI#174).
 - **The repo's CLAUDE.md** lists the main targets, with one line each, under a "Commands" heading.
 - **Git profile:** `gate: make audit` (pre-push and CI; `make lint` on commit). See the git-flow skill.
-- **Releases** (profile `tags: vX.Y.Z`): copy [templates/release.sh](templates/release.sh) to `scripts/release.sh`
+- **Releases** (profile `tags: vX.Y.Z`): copy [templates/release.sh](templates/release.sh) to `./scripts/release.sh`
   and paste [templates/release.mk](templates/release.mk). `make release` only tags; the tag push starts CI, which
   builds the image and creates the release page (git-flow, `references/release-tags.md`). Add `dist` only for
   `release: page` with files to attach.

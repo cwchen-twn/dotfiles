@@ -48,7 +48,7 @@ passes them to a script (recipe lines start with a tab in the Makefile; spaces h
 ```make
 release/snapshot:
     VERSION="$${version-}" SUMMARY="$${summary-}" COMMIT="$${commit:-HEAD}" CONFIRM="$${confirm-}" \
-        bash scripts/release-snapshot.sh
+        bash ./scripts/release-snapshot.sh
 ```
 
 ## The ask rules

@@ -19,7 +19,7 @@ Moved from the "Style" section of SKILL.md.
 - **A lint that greps for a word** (stale mentions of a retired tool): a file allowlist ends up listing nearly every
   file, which are exactly the ones the stale sentences are in. Allowlist by path only the topic's own home, add a
   per-line allowlist keyed on `(path, substring of the line)`, never line numbers, and fail on any entry that
-  matches no line, so the list can't rot. Example: `catopia/hcloud` `scripts/check-cloud-init-mentions.py`.
+  matches no line, so the list can't rot. Example: `catopia/hcloud:scripts/check-cloud-init-mentions.py`.
 - **Checks of references** (a tailored CV citing the career record, docs citing code, a generated page citing its
   data):
   - every committed artifact that cites a source or is derived from one gets a check in `make test`, so a source
@@ -62,13 +62,13 @@ Moved from `rules/shell.md`.
 - **A long child that a trap must stop runs in the background, waited on:** `cmd & pid=$!; wait "$pid"`.
   Bash defers a trapped signal until its foreground child returns, `timeout` puts the child in its own process group
   so the TTY's SIGINT never reaches it, and `wait` returns on a trapped signal. Kill the pid from the `EXIT` trap.
-  Example: cwchen-twn/catopia-disk#24, `scripts/vm-capture/lib.sh` (`ensure_base`, `cleanup`), where Ctrl-C did
-  nothing for a 20-40 minute VM install.
+  Example: cwchen-twn/catopia-disk#24, `catopia-disk:scripts/vm-capture/lib.sh` (`ensure_base`, `cleanup`), where
+  Ctrl-C did nothing for a 20-40 minute VM install.
 
 - **A unix socket path is limited to 108 bytes** (`sun_path`), and a worktree's
   `.claude/worktrees/<issue>-<slug>/build/...` can pass it. Run the program from the socket's directory and give a
-  relative path. Example: cwchen-twn/catopia-disk#19, `start_qemu` in `scripts/vm-capture/lib.sh`, where qemu
-  couldn't create its serial socket.
+  relative path. Example: cwchen-twn/catopia-disk#19, `start_qemu` in `catopia-disk:scripts/vm-capture/lib.sh`, where
+  qemu couldn't create its serial socket.
 
 - **Publish a file without replacing one that appeared meanwhile.** A check made before a long build and a `mv` after
   it replaces whatever showed up in between. Create the final name with `link`, `renameat2(RENAME_NOREPLACE)` or

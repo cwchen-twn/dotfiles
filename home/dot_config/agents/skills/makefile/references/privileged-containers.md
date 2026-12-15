@@ -2,7 +2,8 @@
 
 For `test/e2e/docker`-style targets whose tests need loop devices (udisks, mkfs, mdadm): the suite runs in a
 `docker run --privileged` container. The traps below were learned in cwchen-twn/catopia-disk#7; its
-`scripts/e2e-container.sh` is the worked example, with the `/dev/ptmx` fix of section 2 still to apply there.
+`catopia-disk:scripts/e2e-container.sh` is the worked example, with the `/dev/ptmx` fix of section 2 still to apply
+there.
 
 ## 1. The container's `/dev` is a snapshot
 

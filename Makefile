@@ -37,11 +37,11 @@ tidy: $(addsuffix /tidy,$(STACKS))
 
 ##lint: Static checks (read-only)
 .PHONY: lint
-lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/rules-index lint/hygiene
+lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/rules-index lint/hygiene
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/rules-index test/shell-files
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
 .PHONY: test/snippets
@@ -67,6 +67,11 @@ test/main-worktree-state:
 .PHONY: test/harness-log
 test/harness-log:
 	scripts/check-harness-log.sh
+
+##test/citations: The citation check fails on a missing path and accepts templates, ./ and other repos' paths and pinned historical ones
+.PHONY: test/citations
+test/citations:
+	scripts/check-citations-test.sh
 
 ##test/budgets: The budget check fails on an oversized file, a rule without paths, a missing AGENTS.md or an empty layer
 .PHONY: test/budgets
@@ -122,6 +127,11 @@ apply/dry:
 .PHONY: lint/public
 lint/public:
 	scripts/check-public.sh
+
+##lint/citations: the agent config and definitions cite no repo or target path that doesn't exist
+.PHONY: lint/citations
+lint/citations:
+	scripts/check-citations.sh
 
 ##lint/budgets: AGENTS.md, rules, skills and agent definitions stay within their size budgets, and rules carry paths
 .PHONY: lint/budgets
