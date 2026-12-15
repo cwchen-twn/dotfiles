@@ -52,6 +52,50 @@ class ReplaceSection(unittest.TestCase):
         once = flow.replace_section("## A\n\na\n\n## Lessons\n\nold\n", "Lessons", "new")
         self.assertEqual(flow.replace_section(once, "Lessons", "new"), once)
 
+    def test_a_level_one_heading_ends_a_section_but_a_level_three_does_not(self):
+        body = "## A\n\nold\n\n### Sub\n\nsub\n\n# Top\n\ntop\n"
+        out = flow.replace_section(body, "A", "new")
+        self.assertEqual(out, "## A\n\nnew\n\n# Top\n\ntop\n")
+
+    def test_the_trailing_newline_state_is_kept(self):
+        for tail in ("", "\n", "\n\n\n"):
+            body = "## A\n\na\n\n## Z\n\nz" + tail
+            out = flow.replace_section(body, "A", "new")
+            self.assertEqual(out, "## A\n\nnew\n\n## Z\n\nz" + tail)
+            self.assertEqual(flow.replace_section(out, "A", "new"), out)
+
+    def test_a_replaced_last_section_keeps_the_newline_state(self):
+        self.assertEqual(flow.replace_section("## A\n\nold", "A", "n"), "## A\n\nn")
+        self.assertEqual(flow.replace_section("## A\n\nold\n", "A", "n"), "## A\n\nn\n")
+
+    def test_an_append_keeps_every_byte_before_it(self):
+        for body in ("## A\n\na", "## A\n\na\n", "## A\n\na\n\n\n", "## A\r\n\r\na\r\n", "x\n\n"):
+            out = flow.replace_section(body, "New", "t")
+            self.assertTrue(out.startswith(body), repr(body))
+            self.assertIn("## New\n\nt", out)
+            self.assertEqual(out.endswith("\n"), body.endswith("\n"), repr(body))
+            self.assertEqual(flow.replace_section(out, "New", "t"), out)
+
+    def test_a_reference_insert_keeps_the_text_around_it(self):
+        body = "## A\n\na\n\n\n## Reference\n\nr"
+        out = flow.replace_section(body, "New", "t")
+        self.assertTrue(out.startswith("## A\n\na\n\n\n## New\n\nt\n\n## Reference\n\nr"))
+        self.assertTrue(out.endswith("## Reference\n\nr"))
+
+    def test_other_sections_survive_byte_for_byte(self):
+        before = "intro\r\n\r\n## Keep\r\n\r\ncrlf\r\n\r\n```md\r\n## Mid\r\n```\r\n\r\n"
+        after = "## Lessons learned\n\n### Sub\n\nx\n\n\n## Z\n\nz\n\n"
+        body = before + "## Mid\n\nold\n\n" + after
+        out = flow.replace_section(body, "Mid", "new")
+        self.assertTrue(out.startswith(before + "## Mid\n\nnew\n\n"))
+        self.assertTrue(out.endswith(after))
+
+    def test_unclosed_fence_and_heading_count(self):
+        self.assertTrue(flow.unclosed_fence("a\n```\nb"))
+        self.assertFalse(flow.unclosed_fence("a\n```\nb\n```\n"))
+        self.assertFalse(flow.unclosed_fence("a\n```\nb\n```"))
+        self.assertEqual(flow.heading_count("## A\n```\n## A\n```\n## A\n## AB\n", "A"), 2)
+
     def test_get_section(self):
         body = "## A\n\na\n\n## Lessons\n\n- x\n\n## C\n"
         self.assertEqual(flow.get_section(body, "Lessons"), "- x")

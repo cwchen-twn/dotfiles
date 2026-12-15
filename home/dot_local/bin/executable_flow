@@ -349,14 +349,30 @@ def _fence(line, open_):
     return open_
 
 
+HEADING_RE = re.compile(r"^#{1,2}(?=[ \t]|$)")
+
+
 def headings(lines):
-    """(index, line) of every `## ` heading outside a fenced block."""
+    """(index, line) of every level 1 or 2 heading (`# `, `## `) outside a fenced block: where a `##` section ends."""
     out, fence = [], None
     for i, ln in enumerate(lines):
-        if fence is None and re.match(r"^## ", ln):
+        if fence is None and HEADING_RE.match(ln):
             out.append((i, ln.rstrip()))
         fence = _fence(ln, fence)
     return out
+
+
+def unclosed_fence(text):
+    """True when a fenced block opens in the text and never closes (it would swallow what follows)."""
+    fence = None
+    for ln in text.split("\n"):
+        fence = _fence(ln, fence)
+    return fence is not None
+
+
+def heading_count(body, heading):
+    """How many times the exact `## <heading>` line occurs outside fenced blocks."""
+    return sum(1 for _, ln in headings(body.split("\n")) if ln == f"## {heading}")
 
 
 def get_section(body, heading):
@@ -371,27 +387,29 @@ def get_section(body, heading):
 
 
 def replace_section(body, heading, text):
-    """Replace the `## <heading>` section of a Markdown body (exact heading, outside fenced blocks); append it before
-    `## Reference`, or at the end, when there is none. The text of the other sections is untouched."""
+    """Replace the `## <heading>` section of a Markdown body (exact heading, outside fenced blocks), which runs to the
+    next level 1 or 2 heading; append it before `## Reference`, or at the end, when there is none. Every byte outside
+    the section survives: only the blank lines inside the replaced section are normalised, and a missing section is
+    added after the whole body."""
     lines = body.split("\n")
     hs = headings(lines)
     block = [f"## {heading}", "", *text.strip("\n").split("\n"), ""]
     for k, (i, ln) in enumerate(hs):
         if ln == f"## {heading}":
-            end = hs[k + 1][0] if k + 1 < len(hs) else len(lines)
-            out = lines[:i] + block + lines[end:]
-            break
-    else:
-        at = next((i for i, ln in hs if ln == "## Reference"), None)
-        if at is None:
-            while lines and not lines[-1].strip():
-                lines.pop()
-            out = lines + [""] + block if lines else block
-        else:
-            out = lines[:at] + block + lines[at:]
-    while out and not out[-1].strip():
-        out.pop()
-    return "\n".join(out) + ("\n" if body.endswith("\n") or not body else "")
+            if k + 1 < len(hs):
+                out = lines[:i] + block + lines[hs[k + 1][0] :]
+            else:  # the last section: it owns the trailing blank lines; the body's final newline (or none) is kept
+                out = lines[:i] + block[:-1] + ([""] if body.endswith("\n") else [])
+            return "\n".join(out)
+    at = next((i for i, ln in hs if ln == "## Reference"), None)
+    if at is not None:
+        return "\n".join(lines[:at] + block + lines[at:])
+    if not body:
+        return "\n".join(block)
+    head = body if body.endswith("\n") else body + "\n"
+    head += "" if head.endswith("\n\n") else "\n"
+    tail = "\n".join(block[:-1]) + ("\n" if body.endswith("\n") else "")
+    return head + tail
 
 
 # ---- pull requests ----
