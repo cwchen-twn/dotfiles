@@ -547,7 +547,10 @@ def cmd_ci_wait(ctx, a):
                 if verdict == "failure":
                     return "failure"
                 if verdict == "ok":
-                    die(f"no (pull_request) status on {sha}, though its {total} run(s) succeeded")
+                    die(
+                        f"no (pull_request) status on {sha}, though its {total} run(s) succeeded: "
+                        "run `flow merge <pr> --asked` if the user agrees"
+                    )
             if i < polls:
                 time.sleep(interval)
         return "timeout"
@@ -679,15 +682,26 @@ def cmd_merge(ctx, a):
     state, _ = ci_state(ctx, sha)
     if state is None:
         verdict, total = runs_verdict(ctx, sha)
-        if verdict == "ok":
-            die(f"PR {n}: no (pull_request) status on {sha}, though its {total} run(s) succeeded")
         if verdict == "running":
             die(f"PR {n}: CI has not finished on {sha}")
         if verdict == "failure":
             die(f"PR {n}: CI is failure on {sha}: a run did not succeed")
-        if cls == "deps-minor":
-            die(f"PR {n}: no CI ran on {sha}, and a deps-minor PR waits for the user (--asked)")
-        print(f"flow: no CI ran on {sha}: merging on the pre-push gate alone", file=sys.stderr, flush=True)
+        if verdict == "ok":
+            # every run finished green, but the required (pull_request) check never reported: only the user's word
+            if not a.asked:
+                die(
+                    f"PR {n}: no (pull_request) status on {sha}, though its {total} run(s) succeeded: "
+                    "use --asked if the user agrees"
+                )
+            print(
+                f"flow: no (pull_request) status; all {total} run(s) succeeded; merging as asked",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            if cls == "deps-minor":
+                die(f"PR {n}: no CI ran on {sha}, and a deps-minor PR waits for the user (--asked)")
+            print(f"flow: no CI ran on {sha}: merging on the pre-push gate alone", file=sys.stderr, flush=True)
     elif state != "success":
         die(f"PR {n}: CI is {state} on {sha}")
 
@@ -811,29 +825,33 @@ def cmd_lessons(ctx, a):
 
 
 def parser():
-    ap = argparse.ArgumentParser(prog="flow", description="git-flow's Gitea mechanics (see the header of this file)")
+    ap = argparse.ArgumentParser(
+        prog="flow", description="git-flow's Gitea mechanics (see the header of this file)", allow_abbrev=False
+    )
     sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("start", help="worktree and status comment for an issue")
+    s = sub.add_parser("start", allow_abbrev=False, help="worktree and status comment for an issue")
     s.add_argument("issue", type=int)
     s.add_argument("slug")
     s.set_defaults(fn=cmd_start)
-    s = sub.add_parser("status", help="tick criteria and log a line in the status comment")
+    s = sub.add_parser("status", allow_abbrev=False, help="tick criteria and log a line in the status comment")
     s.add_argument("issue", type=int)
     s.add_argument("--check", type=int, action="append", default=[], metavar="N")
     s.add_argument("line", nargs="+")
     s.set_defaults(fn=cmd_status)
-    s = sub.add_parser("ready", help="push the issue's branch and open the draft PR")
+    s = sub.add_parser("ready", allow_abbrev=False, help="push the issue's branch and open the draft PR")
     s.add_argument("issue", type=int)
     s.add_argument("--body-file", required=True)
     s.set_defaults(fn=cmd_ready)
-    s = sub.add_parser("ci-wait", help="poll the PR head's CI; last line one word")
+    s = sub.add_parser("ci-wait", allow_abbrev=False, help="poll the PR head's CI; last line one word")
     s.add_argument("pr", type=int)
     s.set_defaults(fn=cmd_ci_wait)
-    s = sub.add_parser("merge", help="merge an agent-class PR (or any, with --asked) and clean up")
+    s = sub.add_parser("merge", allow_abbrev=False, help="merge an agent-class PR (or any, with --asked) and clean up")
     s.add_argument("pr", type=int)
     s.add_argument("--asked", action="store_true", help="the user said to merge this PR")
     s.set_defaults(fn=cmd_merge)
-    s = sub.add_parser("lessons", help="the PR's ## Lessons items as JSON, or record the issues filed")
+    s = sub.add_parser(
+        "lessons", allow_abbrev=False, help="the PR's ## Lessons items as JSON, or record the issues filed"
+    )
     s.add_argument("pr", type=int)
     s.add_argument("--filed", nargs="+", metavar="REF")
     s.set_defaults(fn=cmd_lessons)

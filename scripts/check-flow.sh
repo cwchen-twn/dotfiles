@@ -674,7 +674,7 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-pending.json
 GET $o/actions/runs?head_sha=$H 200 runs-395.json"
-t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 2 run(s) succeeded" "$q_planned
+t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 2 run(s) succeeded: use --asked if the user agrees" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
 
@@ -730,9 +730,32 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-pending.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
-t merge-push-ok 1 "flow: PR 390: no (pull_request) status on $H, though its 1 run(s) succeeded" "$q_planned
+t merge-push-ok 1 "flow: PR 390: no (pull_request) status on $H, though its 1 run(s) succeeded: use --asked if the user agrees" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
+
+mk merge-push-ok-asked
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+merge_routes pull-open-plain.json pull-open-plain-ready.json "GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
+ROUTES=${ROUTES/$r_status/GET $o/commits/$H/status 200 status-pending.json}
+t merge-push-ok-asked 0 "$merged_sha" "$q_pull
+$q_status
+GET $o/actions/runs?head_sha=$H
+PATCH $o/pulls/390
+$q_pull
+$q_merge
+$q_pull
+$q_status_comment" -- merge 390 --asked
+grep -qF "flow: no (pull_request) status; all 1 run(s) succeeded; merging as asked" "$fx/merge-push-ok-asked/out" || bad merge-push-ok-asked "the stderr note is missing"
+merged_ok merge-push-ok-asked
+
+# an abbreviated flag is no flag: --ask would match only the allow rule `flow merge *`
+for flag in --ask --as --a; do
+    mk "merge-abbrev$flag"
+    ROUTES=""
+    t "merge-abbrev$flag" 2 "*unrecognized arguments: $flag*" "" -- merge 390 "$flag"
+done
 
 mk merge-push-running
 ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
@@ -906,7 +929,7 @@ $q_status
 $q_status
 $q_status
 GET $o/actions/runs?head_sha=$H" -- ci-wait 390
-grep -qF "no (pull_request) status on $H, though its 1 run(s) succeeded" "$fx/ci-push-ok/out" || bad ci-push-ok "the message is missing"
+grep -qF "though its 1 run(s) succeeded: run \`flow merge <pr> --asked\` if the user agrees" "$fx/ci-push-ok/out" || bad ci-push-ok "the message is missing"
 
 mk ci-push-failed
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
