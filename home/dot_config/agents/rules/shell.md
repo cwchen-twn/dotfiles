@@ -49,11 +49,11 @@ paths:
   array's `"${arr[@]}"`. See claude-config.md's trap bullet.
 - **A newline-delimited list of paths** (a cache or "seen" list in bash) leaves out a name holding a newline both
   when storing and when matching: skipped only on store, `A<NL>B` still matches the stored entries A and B. Example:
-  `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#322, bc0aa0e).
+  `<hooks>/executable_main-worktree-bash-guard.sh` (d1bf29a) (#322, bc0aa0e).
 - **A stack in a bash parser or loop** (nested contexts, saved arrays) keeps its data in place and saves an index or
   a count per level. Joining it into a string and splitting it back on every push and pop is quadratic: 23 s at
   the hook's cap, against 0.67 s in place. Example: `push_ctx`/`pop_ctx` in
-  `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh` (#329).
+  `<hooks>/executable_main-worktree-bash-guard.sh` (d1bf29a) (#329).
 - **A script that parses `times` or `TIMEFORMAT` output sets `LC_ALL=C`:** both follow `LC_NUMERIC` (`0m8,14s` under
   de_DE). Probe a locale without root: `localedef -i de_DE -f UTF-8 <dir>/de_DE.UTF-8`, then
-  `LOCPATH=<dir> LC_ALL=de_DE.UTF-8 <cmd>`. Example: `scripts/check-main-worktree-bash-guard.sh` (PR #355).
+  `LOCPATH=<dir> LC_ALL=de_DE.UTF-8 <cmd>`. Example: `scripts/check-main-worktree-bash-guard.sh` (d1bf29a) (PR #355).

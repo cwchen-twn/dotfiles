@@ -9,10 +9,11 @@ Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
    Then `EnterWorktree` with `path: .claude/worktrees/48-git-flow` (not `name`: that picks its own branch name) and
    `mise trust` there, since mise trusts by path. The pre-commit and pre-push hooks live in the shared `.git/hooks`,
    so the gate runs unchanged. A PreToolUse hook (`~/.claude/hooks/main-worktree-guard.sh`) denies Edit/Write in the
-   main checkout of a repo with a Git profile, and `main-worktree-bash-guard.sh` asks on known Bash writers there
-   (package managers, `make tidy` and `updatedep`, `git add`, `git commit`, `sed -i`, a redirect into a repo
-   file). A command that writes starts with `cd <worktree> &&` (or uses `git -C <worktree>`), because the shell's cwd
-   can reset to the start folder between calls. The push is the exception: [The push](#the-push), below.
+   main checkout of a repo with a Git profile, and `main-worktree-state.sh` (Bash, before and after each call)
+   reports a change to that checkout's git state (new dirty files, a changed branch) to the agent, which then moves it
+   to the issue worktree. It never asks or blocks. A command that writes starts with `cd <worktree> &&` (or uses
+   `git -C <worktree>`), because the shell's cwd can reset to the start folder between calls. The push is the
+   exception: [The push](#the-push), below.
 
    **Parallel agents:**
 

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Sourced by the main-worktree hooks (main-worktree-guard.sh for Edit/Write, main-worktree-bash-guard.sh for Bash).
+# Sourced by the main-worktree hooks (main-worktree-guard.sh for Edit/Write, main-worktree-state.sh for Bash).
 # Not executable and not a hook itself. Both hooks find it through the directory of their own script.
 
 # mwl_main_top <dir>: print the toplevel of <dir>'s repo when <dir> is in the main worktree of a repo that follows
@@ -28,4 +28,16 @@ mwl_default_ref() {
     [[ -n $default ]] || default=$(git -C "$top" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || default=
     [[ $default =~ ^origin/[A-Za-z0-9._/-]+$ ]] || default=origin/main
     printf '%s\n' "$default"
+}
+
+# mwl_repo_main_top <dir>: print the main checkout's toplevel of the repo <dir> is in, whether <dir> is in the main
+# checkout or in a linked worktree of it (found through --git-common-dir), when that repo has a `## Git profile`.
+# Returns 0 then; 1 when not applicable (not in a repo, no profile, a git dir that isn't <top>/.git).
+mwl_repo_main_top() {
+    local dir=$1 common top
+    common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+    [[ $common == */.git ]] || return 1
+    top=${common%/.git}
+    grep -qs '^## Git profile' "$top/CLAUDE.md" "$top/AGENTS.md" || return 1
+    printf '%s\n' "$top"
 }

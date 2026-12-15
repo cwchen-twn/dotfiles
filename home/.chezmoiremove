@@ -35,3 +35,6 @@
 .config/alacritty
 # push-guard hook: dropped for tag-only ask rules in settings (2026-12, #371)
 .claude/hooks/push-guard.sh
+# Bash guard hook: replaced by main-worktree-state.sh, which checks git state after the call (2026-12, #378)
+.claude/hooks/main-worktree-bash-guard.sh
+.claude/hooks/heredoc-lib.sh
