@@ -1,40 +1,42 @@
-"""Unit tests for the pure text functions of flow. scripts/check-flow.sh runs them (python3 -I scripts/test_flow.py)."""
+"""Unit tests for the pure text functions of devflow. scripts/check-devflow.sh runs them
+(python3 -I scripts/test_devflow.py).
+"""
 
 import importlib.machinery
 import importlib.util
 import pathlib
 import unittest
 
-path = pathlib.Path(__file__).resolve().parent.parent / "home/dot_local/bin/executable_flow"
-loader = importlib.machinery.SourceFileLoader("flow", str(path))
-spec = importlib.util.spec_from_loader("flow", loader)
-flow = importlib.util.module_from_spec(spec)
-loader.exec_module(flow)
+path = pathlib.Path(__file__).resolve().parent.parent / "home/dot_local/bin/executable_devflow"
+loader = importlib.machinery.SourceFileLoader("devflow", str(path))
+spec = importlib.util.spec_from_loader("devflow", loader)
+devflow = importlib.util.module_from_spec(spec)
+loader.exec_module(devflow)
 
 
 class ReplaceSection(unittest.TestCase):
     def test_replaces_the_section_and_keeps_the_rest(self):
         body = "## A\n\none\n\n## Lessons\n\nold\n\n## C\n\nthree\n"
         self.assertEqual(
-            flow.replace_section(body, "Lessons", "new\nlines"),
+            devflow.replace_section(body, "Lessons", "new\nlines"),
             "## A\n\none\n\n## Lessons\n\nnew\nlines\n\n## C\n\nthree\n",
         )
 
     def test_heading_at_the_end_of_the_file(self):
         head = "## A\n\none\n\n## Lessons"
-        self.assertEqual(flow.replace_section(head + "\n", "Lessons", "x"), head + "\n\nx\n")
-        self.assertEqual(flow.replace_section(head, "Lessons", "x"), head + "\n\nx")
+        self.assertEqual(devflow.replace_section(head + "\n", "Lessons", "x"), head + "\n\nx\n")
+        self.assertEqual(devflow.replace_section(head, "Lessons", "x"), head + "\n\nx")
 
     def test_a_heading_that_is_a_prefix_of_another_is_not_matched(self):
         body = "## Lessons learned\n\nkeep\n\n## Lesson\n\nold\n"
-        out = flow.replace_section(body, "Lessons", "new")
+        out = devflow.replace_section(body, "Lessons", "new")
         self.assertIn("## Lessons learned\n\nkeep\n", out)
         self.assertIn("## Lesson\n\nold\n", out)
         self.assertTrue(out.endswith("## Lessons\n\nnew\n"))
 
     def test_a_fenced_block_holding_a_heading_is_not_a_heading(self):
         body = "## A\n\n```md\n## Lessons\n\nfake\n```\n\n~~~\n## Lessons\n~~~\n\n## Lessons\n\nreal\n\n## Z\n\nz\n"
-        out = flow.replace_section(body, "Lessons", "new")
+        out = devflow.replace_section(body, "Lessons", "new")
         self.assertIn("```md\n## Lessons\n\nfake\n```", out)
         self.assertIn("~~~\n## Lessons\n~~~", out)
         self.assertTrue(out.endswith("## Lessons\n\nnew\n\n## Z\n\nz\n"))
@@ -42,43 +44,43 @@ class ReplaceSection(unittest.TestCase):
 
     def test_a_missing_section_goes_before_reference_or_at_the_end(self):
         self.assertEqual(
-            flow.replace_section("## A\n\na\n\n## Reference\n\nr\n", "Lessons", "x"),
+            devflow.replace_section("## A\n\na\n\n## Reference\n\nr\n", "Lessons", "x"),
             "## A\n\na\n\n## Lessons\n\nx\n\n## Reference\n\nr\n",
         )
-        self.assertEqual(flow.replace_section("## A\n\na\n", "Lessons", "x"), "## A\n\na\n\n## Lessons\n\nx\n")
-        self.assertEqual(flow.replace_section("", "Lessons", "x"), "## Lessons\n\nx\n")
+        self.assertEqual(devflow.replace_section("## A\n\na\n", "Lessons", "x"), "## A\n\na\n\n## Lessons\n\nx\n")
+        self.assertEqual(devflow.replace_section("", "Lessons", "x"), "## Lessons\n\nx\n")
 
     def test_replacing_twice_changes_nothing_more(self):
-        once = flow.replace_section("## A\n\na\n\n## Lessons\n\nold\n", "Lessons", "new")
-        self.assertEqual(flow.replace_section(once, "Lessons", "new"), once)
+        once = devflow.replace_section("## A\n\na\n\n## Lessons\n\nold\n", "Lessons", "new")
+        self.assertEqual(devflow.replace_section(once, "Lessons", "new"), once)
 
     def test_a_level_one_heading_ends_a_section_but_a_level_three_does_not(self):
         body = "## A\n\nold\n\n### Sub\n\nsub\n\n# Top\n\ntop\n"
-        out = flow.replace_section(body, "A", "new")
+        out = devflow.replace_section(body, "A", "new")
         self.assertEqual(out, "## A\n\nnew\n\n# Top\n\ntop\n")
 
     def test_the_trailing_newline_state_is_kept(self):
         for tail in ("", "\n", "\n\n\n"):
             body = "## A\n\na\n\n## Z\n\nz" + tail
-            out = flow.replace_section(body, "A", "new")
+            out = devflow.replace_section(body, "A", "new")
             self.assertEqual(out, "## A\n\nnew\n\n## Z\n\nz" + tail)
-            self.assertEqual(flow.replace_section(out, "A", "new"), out)
+            self.assertEqual(devflow.replace_section(out, "A", "new"), out)
 
     def test_a_replaced_last_section_keeps_the_newline_state(self):
-        self.assertEqual(flow.replace_section("## A\n\nold", "A", "n"), "## A\n\nn")
-        self.assertEqual(flow.replace_section("## A\n\nold\n", "A", "n"), "## A\n\nn\n")
+        self.assertEqual(devflow.replace_section("## A\n\nold", "A", "n"), "## A\n\nn")
+        self.assertEqual(devflow.replace_section("## A\n\nold\n", "A", "n"), "## A\n\nn\n")
 
     def test_an_append_keeps_every_byte_before_it(self):
         for body in ("## A\n\na", "## A\n\na\n", "## A\n\na\n\n\n", "## A\r\n\r\na\r\n", "x\n\n"):
-            out = flow.replace_section(body, "New", "t")
+            out = devflow.replace_section(body, "New", "t")
             self.assertTrue(out.startswith(body), repr(body))
             self.assertIn("## New\n\nt", out)
             self.assertEqual(out.endswith("\n"), body.endswith("\n"), repr(body))
-            self.assertEqual(flow.replace_section(out, "New", "t"), out)
+            self.assertEqual(devflow.replace_section(out, "New", "t"), out)
 
     def test_a_reference_insert_keeps_the_text_around_it(self):
         body = "## A\n\na\n\n\n## Reference\n\nr"
-        out = flow.replace_section(body, "New", "t")
+        out = devflow.replace_section(body, "New", "t")
         self.assertTrue(out.startswith("## A\n\na\n\n\n## New\n\nt\n\n## Reference\n\nr"))
         self.assertTrue(out.endswith("## Reference\n\nr"))
 
@@ -86,15 +88,15 @@ class ReplaceSection(unittest.TestCase):
         before = "intro\r\n\r\n## Keep\r\n\r\ncrlf\r\n\r\n```md\r\n## Mid\r\n```\r\n\r\n"
         after = "## Lessons learned\n\n### Sub\n\nx\n\n\n## Z\n\nz\n\n"
         body = before + "## Mid\n\nold\n\n" + after
-        out = flow.replace_section(body, "Mid", "new")
+        out = devflow.replace_section(body, "Mid", "new")
         self.assertTrue(out.startswith(before + "## Mid\n\nnew\n\n"))
         self.assertTrue(out.endswith(after))
 
     def test_heading_count(self):
-        self.assertEqual(flow.heading_count("## A\n```\n## A\n```\n## A\n## AB\n", "A"), 2)
+        self.assertEqual(devflow.heading_count("## A\n```\n## A\n```\n## A\n## AB\n", "A"), 2)
 
     def problem(self, text):
-        return flow.scan(text.split("\n"))[1]
+        return devflow.scan(text.split("\n"))[1]
 
     def test_scan_reports_what_it_cannot_follow(self):
         for text, want in (
@@ -144,7 +146,7 @@ class ReplaceSection(unittest.TestCase):
 
     def test_a_pr_edit_never_drops_a_closing_or_filed_reference(self):
         def edit(body, text):
-            return flow.edited_body(body, "Lessons", text, "pr 1", pr=True)
+            return devflow.edited_body(body, "Lessons", text, "pr 1", pr=True)
 
         for ref in (
             "Closes #388",
@@ -158,7 +160,7 @@ class ReplaceSection(unittest.TestCase):
             "Filed: a/b#1, c/d#2",
             "- rework the lexer to\n  fix #12 in the parser",
             "1. parser\n    - closes #12",
-            "- run `flow\n  body` fixes #12 and `x`",
+            "- run `devflow\n  body` fixes #12 and `x`",
             "Filed: `a/b#1`",
             "Closes\n#12",
         ):
@@ -180,15 +182,15 @@ class ReplaceSection(unittest.TestCase):
             ("Filed: a/b#1 (step 3 of #300)\nCloses #5", "Filed: a/b#1\n\nCloses #5"),
             ("This needs a fix\n\n#12 tracks it", "done"),
         ):
-            out = flow.edited_body(f"## A\n\n{old}\n", "A", new, "pr 1", pr=True)
+            out = devflow.edited_body(f"## A\n\n{old}\n", "A", new, "pr 1", pr=True)
             self.assertEqual(out, f"## A\n\n{new}\n")
-        self.assertEqual(flow.edited_body("## A\n\nFix #1\n", "A", "b", "issue 1"), "## A\n\nb\n")
+        self.assertEqual(devflow.edited_body("## A\n\nFix #1\n", "A", "b", "issue 1"), "## A\n\nb\n")
 
     def test_merge_and_attribution_lines_never_change(self):
         foot = "\n\nMerge: agent (agreed in plan)\n\n🤖 Generated with [Claude Code](u)\n"
         body = "## What\n\nw\n\n## Lessons\n\nnone" + foot
-        self.assertEqual(flow.edited_body(body, "Lessons", "- x" + foot, "pr 1"), body.replace("none", "- x"))
-        self.assertEqual(flow.edited_body(body, "What", "v", "pr 1"), body.replace("\nw\n", "\nv\n"))
+        self.assertEqual(devflow.edited_body(body, "Lessons", "- x" + foot, "pr 1"), body.replace("none", "- x"))
+        self.assertEqual(devflow.edited_body(body, "What", "v", "pr 1"), body.replace("\nw\n", "\nv\n"))
         plan = "## Plan\n\ng\n\nMerge: ask (hooks)\n\n## Z\n"
         for b, head, text in (
             (body, "Lessons", "- x"),  # dropped
@@ -198,24 +200,24 @@ class ReplaceSection(unittest.TestCase):
             ("", "Plan", "Merge: agent (x)"),
         ):
             with self.assertRaises(SystemExit):
-                flow.edited_body(b, head, text, "x 1")
+                devflow.edited_body(b, head, text, "x 1")
 
     def test_a_heading_right_under_html_still_ends_the_section(self):
         for line in ("<https://e.com>", "<b>x</b>", "<pre>x</pre>", "<details>"):
             self.assertEqual(
-                flow.get_section(f"## Lessons\n\n- x\n{line}\n## Next\n\n- y\n", "Lessons"), f"- x\n{line}"
+                devflow.get_section(f"## Lessons\n\n- x\n{line}\n## Next\n\n- y\n", "Lessons"), f"- x\n{line}"
             )
 
     def test_get_section(self):
         body = "## A\n\na\n\n## Lessons\n\n- x\n\n## C\n"
-        self.assertEqual(flow.get_section(body, "Lessons"), "- x")
-        self.assertIsNone(flow.get_section(body, "Lesson"))
+        self.assertEqual(devflow.get_section(body, "Lessons"), "- x")
+        self.assertIsNone(devflow.get_section(body, "Lesson"))
 
 
 class DocsClass(unittest.TestCase):
     def test_accepted_paths(self):
         for path in ("README.md", "docs/a.md", "docs/a/b.md", "CHANGELOG.MD"):
-            self.assertTrue(flow.doc_path(path), path)
+            self.assertTrue(devflow.doc_path(path), path)
 
     def test_refused_paths(self):
         for path in (
@@ -243,71 +245,72 @@ class DocsClass(unittest.TestCase):
             "docs//x.md",
             "x.txt",
         ):
-            self.assertFalse(flow.doc_path(path), path)
+            self.assertFalse(devflow.doc_path(path), path)
 
     def test_a_doc_about_rules_by_name_only_is_fine(self):
-        self.assertTrue(flow.doc_path("docs/rules-of-thumb.md"))
-        self.assertTrue(flow.doc_path("docs/skills-guide.md"))
+        self.assertTrue(devflow.doc_path("docs/rules-of-thumb.md"))
+        self.assertTrue(devflow.doc_path("docs/skills-guide.md"))
 
     def test_a_rename_is_judged_by_both_names(self):
-        self.assertFalse(flow.docs_only([{"filename": "docs/y.md", "previous_filename": "home/dot_claude/y.md"}]))
-        self.assertTrue(flow.docs_only([{"filename": "docs/y.md", "previous_filename": "docs/x.md"}]))
-        self.assertFalse(flow.docs_only([]))
+        self.assertFalse(devflow.docs_only([{"filename": "docs/y.md", "previous_filename": "home/dot_claude/y.md"}]))
+        self.assertTrue(devflow.docs_only([{"filename": "docs/y.md", "previous_filename": "docs/x.md"}]))
+        self.assertFalse(devflow.docs_only([]))
 
 
 class Renovate(unittest.TestCase):
     table = "| Package | Type | Update | Change |\n|---|---|---|---|\n| [a](u) | action | minor | x |\n"
 
     def test_reads_the_update_column(self):
-        self.assertEqual(flow.renovate_updates("intro\n\n" + self.table + "\n---\n"), ["minor"])
+        self.assertEqual(devflow.renovate_updates("intro\n\n" + self.table + "\n---\n"), ["minor"])
 
     def test_a_table_after_the_first_rule_does_not_count(self):
-        self.assertEqual(flow.renovate_updates("intro\n\n---\n\n" + self.table), [])
+        self.assertEqual(devflow.renovate_updates("intro\n\n---\n\n" + self.table), [])
 
     def test_the_update_column_may_move(self):
-        self.assertEqual(flow.renovate_updates(self.table.replace("Type | Update", "Update | Type")), ["action"])
+        self.assertEqual(devflow.renovate_updates(self.table.replace("Type | Update", "Update | Type")), ["action"])
 
 
 class RealRenovateBodies(unittest.TestCase):
     def body(self, name):
         import json
 
-        return json.loads((path.parent.parent.parent.parent / "scripts/fixtures/flow" / name).read_text())["body"]
+        return json.loads((path.parent.parent.parent.parent / "scripts/fixtures/devflow" / name).read_text())["body"]
 
     def test_the_captured_tables(self):
-        self.assertEqual(flow.renovate_updates(self.body("pull-renovate-27.json")), ["minor"])
-        self.assertEqual(flow.renovate_updates(self.body("pull-renovate-26.json")), ["patch"])
+        self.assertEqual(devflow.renovate_updates(self.body("pull-renovate-27.json")), ["minor"])
+        self.assertEqual(devflow.renovate_updates(self.body("pull-renovate-26.json")), ["patch"])
 
     def test_the_update_column_is_found_by_name(self):
         # stand-in: a header without Type
         table = "| Package | Update | Change |\n|---|---|---|\n| [a](u) | patch | x |\n| [b](u) | major | y |\n"
-        self.assertEqual(flow.renovate_updates("intro\n\n" + table), ["patch", "major"])
+        self.assertEqual(devflow.renovate_updates("intro\n\n" + table), ["patch", "major"])
 
     def test_the_header_must_start_with_package(self):
-        self.assertEqual(flow.renovate_updates("| Type | Package | Update |\n|---|---|---|\n| a | b | patch |\n"), [])
+        table = "| Type | Package | Update |\n|---|---|---|\n| a | b | patch |\n"
+        self.assertEqual(devflow.renovate_updates(table), [])
 
 
 class Lessons(unittest.TestCase):
     def test_items_join_continuation_lines_and_skip_comments_and_filed(self):
         sec = "<!-- c -->\n- First,\n  continued.\n- Second\nFiled: a/b#1"
-        self.assertEqual(flow.lesson_items(sec), [{"n": 1, "text": "First, continued."}, {"n": 2, "text": "Second"}])
+        self.assertEqual(devflow.lesson_items(sec), [{"n": 1, "text": "First, continued."}, {"n": 2, "text": "Second"}])
 
     def test_none_is_an_empty_list(self):
-        self.assertEqual(flow.lesson_items("none"), [])
+        self.assertEqual(devflow.lesson_items("none"), [])
 
     def test_a_body_whose_section_ends_are_unclear_fails_loud(self):
         body = "## Lessons\n\n- one\n\n<pre>\n# cmd\n</pre>\n\n- two\n\n## Z\n"
         with self.assertRaises(SystemExit):
-            flow.lessons_section({"number": 1, "body": body})
-        self.assertEqual(flow.lessons_section({"number": 1, "body": "## Lessons\n\n- one\n"}), "- one")
+            devflow.lessons_section({"number": 1, "body": body})
+        self.assertEqual(devflow.lessons_section({"number": 1, "body": "## Lessons\n\n- one\n"}), "- one")
 
     def test_prose_without_items_fails_loud(self):
         with self.assertRaises(SystemExit):
-            flow.lesson_items("some prose")
+            devflow.lesson_items("some prose")
 
     def test_add_filed_appends_or_extends(self):
-        self.assertEqual(flow.add_filed("- x", ["a/b#1"]), "- x\n\nFiled: a/b#1")
-        self.assertEqual(flow.add_filed("- x\n\nFiled: a/b#1", ["a/b#1", "c/d#2"]), "- x\n\nFiled: a/b#1, c/d#2")
+        self.assertEqual(devflow.add_filed("- x", ["a/b#1"]), "- x\n\nFiled: a/b#1")
+        self.assertEqual(devflow.add_filed("- x\n\nFiled: a/b#1", ["a/b#1", "c/d#2"]), "- x\n\nFiled: a/b#1, c/d#2")
 
 
 if __name__ == "__main__":

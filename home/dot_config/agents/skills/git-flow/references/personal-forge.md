@@ -5,10 +5,10 @@ points here.
 
 ## Gitea boards
 
-One board per owner, and the map (owner → project ID: `catopia` → Homelab, `cwchen-twn` → Workbench) lives in `flow`
-(`BOARDS` in `home/dot_local/bin/executable_flow`): `flow start` puts the issue on its owner's board. The Gitea API
-can't list projects, so a new owner's board is one more entry there. GitLab repos have no board: their issues carry no
-board entry.
+One board per owner, and the map (owner → project ID: `catopia` → Homelab, `cwchen-twn` → Workbench) lives in
+`devflow` (`BOARDS` in `home/dot_local/bin/executable_devflow`): `devflow start` puts the issue on its owner's board.
+The Gitea API can't list projects, so a new owner's board is one more entry there. GitLab repos have no board: their
+issues carry no board entry.
 
 ## Branch protection
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# flow (home/dot_local/bin/executable_flow) against a fake `tea` and a real git fixture. The fake tea
-# (scripts/fixtures/flow/fake-tea) answers from fixture files copied from real captures (README there), logs every
+# devflow (home/dot_local/bin/executable_devflow) against a fake `tea` and a real git fixture. The fake tea
+# (scripts/fixtures/devflow/fake-tea) answers from fixture files copied from real captures (README there), logs every
 # request, and fails loud on one it has no route for. The git fixture is a bare origin plus clones under
-# build/flow-fixture, whose origin URL is a Gitea one rewritten to the bare repo (insteadOf), so `start` runs git for
+# build/devflow-fixture, whose origin URL is a Gitea one rewritten to the bare repo (insteadOf), so `start` runs git for
 # real. Every case asserts the exit status, the last output line and the requests logged: a case that prints
 # nothing fails.
-#   scripts/check-flow.sh [path to flow]
+#   scripts/check-devflow.sh [path to devflow]
 # shellcheck disable=SC2016,SC2053 # the fragments hold literal backticks and $, and the expected last line is a glob
 set -euo pipefail
 
@@ -14,19 +14,19 @@ while IFS= read -r v; do unset "$v"; done < <(compgen -e | grep '^GIT_' || true)
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.org
 
-script=${1:-home/dot_local/bin/executable_flow}
+script=${1:-home/dot_local/bin/executable_devflow}
 [ -x "$script" ] || {
-    echo "check-flow: $script is not an executable file" >&2
+    echo "check-devflow: $script is not an executable file" >&2
     exit 1
 }
 script=$(cd "$(dirname "$script")" && pwd)/$(basename "$script")
-fxdir=$(cd "$(dirname "$0")" && pwd)/fixtures/flow
+fxdir=$(cd "$(dirname "$0")" && pwd)/fixtures/devflow
 [ -x "$fxdir/fake-tea" ] || {
-    echo "check-flow: $fxdir/fake-tea is not an executable file" >&2
+    echo "check-devflow: $fxdir/fake-tea is not an executable file" >&2
     exit 1
 }
 
-fx=$PWD/build/flow-fixture
+fx=$PWD/build/devflow-fixture
 rm -rf "$fx"
 mkdir -p "$fx/bin"
 ln -s "$fxdir/fake-tea" "$fx/bin/tea"
@@ -90,7 +90,7 @@ bad() {
     fail=1
 }
 
-# t <name> <want status> <want last line, a glob> <want requests, one "METHOD endpoint" per line> -- <flow args>
+# t <name> <want status> <want last line, a glob> <want requests, one "METHOD endpoint" per line> -- <devflow args>
 # Routes come from the ROUTES variable; LOGHAS lists fragments each request log must hold.
 LOGHAS=()
 EXTRA_ENV=()
@@ -103,7 +103,7 @@ t() {
     shift 5
     printf '%s\n' "${ROUTES:-}" >"$fx/$name/routes"
     out=$(cd "${RUN_IN:-$repo}" && env PATH="$fx/bin:$PATH" FAKE_TEA_ROUTES="$fx/$name/routes" FAKE_TEA_LOG="$fx/$name/log" \
-        FLOW_TODAY=2026-12-15 ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} python3 -I "$script" "$@" 2>&1 <"${STDIN:-/dev/null}") || rc=$?
+        DEVFLOW_TODAY=2026-12-15 ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} python3 -I "$script" "$@" 2>&1 <"${STDIN:-/dev/null}") || rc=$?
     printf '%s\n' "$out" >"$fx/$name/out"
     got=$(cut -d' ' -f1,2 "$fx/$name/log")
     if [ "$rc" != "$want" ]; then
@@ -197,17 +197,17 @@ PATCH $o/issues/comments/8069" -- start 388 paved-road
 
 mk start-closed
 ROUTES="GET $o/issues/388 200 issue-388-closed.json"
-t start-closed 1 "flow: issue 388 is closed, not open" "$q_issue" -- start 388 paved-road
+t start-closed 1 "devflow: issue 388 is closed, not open" "$q_issue" -- start 388 paved-road
 [ ! -e "$repo/.claude/worktrees/388-paved-road" ] || bad start-closed "a worktree was created"
 
 mk start-404
 ROUTES="GET $o/issues/388 404 err-404.json"
-t start-404 1 "flow: GET $o/issues/388: HTTP 404: not found" "$q_issue" -- start 388 paved-road
+t start-404 1 "devflow: GET $o/issues/388: HTTP 404: not found" "$q_issue" -- start 388 paved-road
 
 mk start-409
 ROUTES="GET $o/issues/388 200 issue-388-noboard.json
 PATCH $o/issues/388 409 err-409-content-version.json"
-t start-409 1 "flow: PATCH $o/issues/388: HTTP 409: the issue is already changed" "$q_issue
+t start-409 1 "devflow: PATCH $o/issues/388: HTTP 409: the issue is already changed" "$q_issue
 PATCH $o/issues/388
 $q_issue
 PATCH $o/issues/388" -- start 388 paved-road
@@ -215,7 +215,7 @@ PATCH $o/issues/388" -- start 388 paved-road
 
 mk start-no-status
 ROUTES="GET $o/issues/388 - issue-388.json"
-t start-no-status 1 "flow: GET $o/issues/388: no HTTP status line from tea -i*" "$q_issue" -- start 388 paved-road
+t start-no-status 1 "devflow: GET $o/issues/388: no HTTP status line from tea -i*" "$q_issue" -- start 388 paved-road
 
 mk start-unmapped
 ROUTES=""
@@ -223,12 +223,12 @@ t start-unmapped 1 "*fake-tea: no fixture for GET $o/issues/388*" "$q_issue" -- 
 
 mk start-bad-slug
 ROUTES=""
-t start-bad-slug 2 "flow: slug 'Bad_Slug' fails the allowlist \[a-z0-9-\]" "" -- start 388 Bad_Slug
+t start-bad-slug 2 "devflow: slug 'Bad_Slug' fails the allowlist \[a-z0-9-\]" "" -- start 388 Bad_Slug
 
 mk start-other-branch
 mkdir -p "$repo/.claude/worktrees/388-paved-road"
 ROUTES="$r_issue"
-t start-other-branch 1 "flow: $repo/.claude/worktrees/388-paved-road exists but is not a worktree on branch 388-paved-road (it is on main)" "$q_issue" -- start 388 paved-road
+t start-other-branch 1 "devflow: $repo/.claude/worktrees/388-paved-road exists but is not a worktree on branch 388-paved-road (it is on main)" "$q_issue" -- start 388 paved-road
 
 mk start-resume
 git -C "$repo" worktree add -q --no-track -b 388-paved-road "$repo/.claude/worktrees/388-paved-road" origin/main
@@ -250,23 +250,23 @@ PATCH $o/issues/comments/8069" -- start 388 paved-road
 mk start-board-200
 ROUTES="GET $o/issues/388 200 issue-388-noboard.json
 PATCH $o/issues/388 200 patch-issue-201.json"
-t start-board-200 1 "flow: PATCH $o/issues/388: HTTP 200" "$q_issue
+t start-board-200 1 "devflow: PATCH $o/issues/388: HTTP 200" "$q_issue
 PATCH $o/issues/388" -- start 388 paved-road
 [ ! -e "$repo/.claude/worktrees/388-paved-road" ] || bad start-board-200 "a worktree was created"
 
 mk start-board-missing
 ROUTES="GET $o/issues/388 200 issue-388-noboard.json
 PATCH $o/issues/388 201 patch-issue-201-noboard.json"
-t start-board-missing 1 "flow: issue 388: the board PATCH answered without project 2" "$q_issue
+t start-board-missing 1 "devflow: issue 388: the board PATCH answered without project 2" "$q_issue
 PATCH $o/issues/388" -- start 388 paved-road
 [ ! -e "$repo/.claude/worktrees/388-paved-road" ] || bad start-board-missing "a worktree was created"
 
 mk start-github https://github.com/someone/proj.git
-t start-github 2 "flow: github.com is not Gitea: use forges.md" "" -- start 388 paved-road
+t start-github 2 "devflow: github.com is not Gitea: use forges.md" "" -- start 388 paved-road
 mk status-gitlab git@gitlab.example.com:acme/sub.git
-t status-gitlab 2 "flow: gitlab.example.com is not Gitea: use forges.md" "" -- status 388 "done"
+t status-gitlab 2 "devflow: gitlab.example.com is not Gitea: use forges.md" "" -- status 388 "done"
 mk start-selfhosted-gitlab https://gitlab.corp.example.org/acme/proj.git
-t start-selfhosted-gitlab 2 "flow: gitlab.corp.example.org is not Gitea: use forges.md" "" -- start 388 paved-road
+t start-selfhosted-gitlab 2 "devflow: gitlab.corp.example.org is not Gitea: use forges.md" "" -- start 388 paved-road
 
 # ---- status ----
 mk status-update
@@ -302,14 +302,14 @@ $q_post" -- status 388 started
 mk status-check-range
 ROUTES="$r_user
 GET $o/issues/388/comments 200 comments-flow.json"
-t status-check-range 1 "flow: --check 9: the status comment has 3 criteria" "GET user
+t status-check-range 1 "devflow: --check 9: the status comment has 3 criteria" "GET user
 $q_comments" -- status 388 --check 9 -- "done"
 
 mk status-patch-404
 ROUTES="$r_user
 GET $o/issues/388/comments 200 comments-flow.json
 PATCH $o/issues/comments/8069 404 err-404.json"
-t status-patch-404 1 "flow: PATCH $o/issues/comments/8069: HTTP 404: not found" "GET user
+t status-patch-404 1 "devflow: PATCH $o/issues/comments/8069: HTTP 404: not found" "GET user
 $q_comments
 PATCH $o/issues/comments/8069" -- status 388 "done"
 
@@ -318,7 +318,7 @@ ROUTES=""
 t status-no-line 2 "*the following arguments are required: line" "" -- status 388
 
 # ---- the pure text functions ----
-if python3 -I "$fxdir/../../test_flow.py" >"$fx/unit.log" 2>&1; then echo "ok   unit tests"; else bad unit-tests "$(cat "$fx/unit.log")"; fi
+if python3 -I "$fxdir/../../test_devflow.py" >"$fx/unit.log" 2>&1; then echo "ok   unit tests"; else bad unit-tests "$(cat "$fx/unit.log")"; fi
 
 H=fab595344cd038c08e39af4e5c8104a68beb194e
 q_pull="GET $o/pulls/390"
@@ -353,7 +353,7 @@ $q_merge
 $q_pull
 $q_status_comment"
 
-# merge_routes <first pull> <ready pull> [extra routes]: the PR as flow reads it before and after dropping WIP:
+# merge_routes <first pull> <ready pull> [extra routes]: the PR as devflow reads it before and after dropping WIP:
 merge_routes() {
     ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 $1
@@ -420,7 +420,7 @@ mk merge-rebase-twice
 mkbranch 390-harness-log
 merge_routes pull-open-planned.json pull-open-planned-ready.json
 ROUTES=${ROUTES/POST $o\/pulls\/390\/merge 200 merge-200.txt/POST $o\/pulls\/390\/merge 405 err-405-merge.json}
-t merge-rebase-twice 1 "flow: POST $o/pulls/390/merge: HTTP 405: stand-in: the target branch has moved" "$q_planned
+t merge-rebase-twice 1 "devflow: POST $o/pulls/390/merge: HTTP 405: stand-in: the target branch has moved" "$q_planned
 $q_status
 PATCH $o/pulls/390
 $q_pull
@@ -442,7 +442,7 @@ $q_merge" -- merge-asked 390
 mk merge-no-class
 ROUTES="GET $o/pulls/390 200 pull-open-plain.json
 $f1 200 pull-files-code.json"
-t merge-no-class 1 "flow: PR 390 is in no class (planned, docs, deps-minor): run \`flow merge-asked 390\` if the user agrees" "$q_pull
+t merge-no-class 1 "devflow: PR 390 is in no class (planned, docs, deps-minor): run \`devflow merge-asked 390\` if the user agrees" "$q_pull
 $f1" -- merge 390
 
 mk merge-docs
@@ -462,7 +462,7 @@ merged_ok merge-docs
 mk merge-docs-agents
 ROUTES="GET $o/pulls/390 200 pull-open-plain.json
 $f1 200 pull-files-agents.json"
-t merge-docs-agents 1 "flow: PR 390 is in no class*" "$q_pull
+t merge-docs-agents 1 "devflow: PR 390 is in no class*" "$q_pull
 $f1" -- merge 390
 
 mk merge-asked
@@ -496,7 +496,7 @@ for kind in major digest mixed notable; do
     mk "merge-deps-$kind"
     ROUTES="GET $o/pulls/27 200 pull-renovate-27-$kind.json
 GET $o/pulls/27/files?limit=50&page=1 200 pull-files-code.json"
-    t "merge-deps-$kind" 1 "flow: PR 27 is in no class*" "$q27
+    t "merge-deps-$kind" 1 "devflow: PR 27 is in no class*" "$q27
 GET $o/pulls/27/files?limit=50&page=1" -- merge 27
 done
 
@@ -504,7 +504,7 @@ mk merge-ci-failure
 ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-failure.json"
-t merge-ci-failure 1 "flow: PR 390: CI is failure on $H" "$q_planned
+t merge-ci-failure 1 "devflow: PR 390: CI is failure on $H" "$q_planned
 $q_status" -- merge 390
 
 mk merge-head-moved
@@ -512,7 +512,7 @@ other=0123456789abcdef0123456789abcdef01234567
 ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned-moved.json
 GET $o/commits/$other/status 200 status-395.json"
-t merge-head-moved 1 "flow: CI's status is for $H, not the head $other" "$q_planned
+t merge-head-moved 1 "devflow: CI's status is for $H, not the head $other" "$q_planned
 GET $o/commits/$other/status" -- merge 390
 
 mk merge-no-ci
@@ -535,7 +535,7 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-407-pending.json"
-t merge-ci-unfinished 1 "flow: PR 390: CI has not finished on $H" "$q_planned
+t merge-ci-unfinished 1 "devflow: PR 390: CI has not finished on $H" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
 
@@ -545,7 +545,7 @@ GET $o/pulls/390 200 pull-open-planned.json
 GET $o/pulls/390 200 pull-open-planned-notmergeable.json
 $r_status
 PATCH $o/pulls/390 201 pull-open-planned-notmergeable.json"
-t merge-not-mergeable 1 "flow: PR 390 is not mergeable*" "$q_planned
+t merge-not-mergeable 1 "devflow: PR 390 is not mergeable*" "$q_planned
 $q_status
 PATCH $o/pulls/390
 $q_pull" -- merge 390
@@ -554,27 +554,27 @@ mk merge-cherry-plus
 mkbranch 390-harness-log
 server_merge other 390-harness-log
 merge_routes pull-open-planned.json pull-open-planned-ready.json
-t merge-cherry-plus 1 "flow: merged as $H, but git cherry shows 1 patch(es) of 390-harness-log not on origin/main (+ *): nothing was removed" "$q_merge_all" -- merge 390
+t merge-cherry-plus 1 "devflow: merged as $H, but git cherry shows 1 patch(es) of 390-harness-log not on origin/main (+ *): nothing was removed" "$q_merge_all" -- merge 390
 merged_kept merge-cherry-plus
 
 mk merge-closed
 ROUTES="GET $o/pulls/390 200 pull-closed-unmerged.json"
-t merge-closed 1 "flow: PR 390 is closed, not open" "$q_pull" -- merge 390
+t merge-closed 1 "devflow: PR 390 is closed, not open" "$q_pull" -- merge 390
 
 mk merge-404
 ROUTES="GET $o/pulls/390 404 err-404.json"
-t merge-404 1 "flow: GET $o/pulls/390: HTTP 404: not found" "$q_pull" -- merge 390
+t merge-404 1 "devflow: GET $o/pulls/390: HTTP 404: not found" "$q_pull" -- merge 390
 
 mk merge-bad-label
 ROUTES="GET $o/pulls/390 200 pull-open-badlabel.json"
-t merge-bad-label 1 "flow: PR 390: the head label '390-x;id' fails the allowlist" "$q_pull" -- merge 390
+t merge-bad-label 1 "devflow: PR 390: the head label '390-x;id' fails the allowlist" "$q_pull" -- merge 390
 
 # the PR's marker is its own claim: the linked issue's plan has to say Merge: agent too
 mk merge-planned-issue-ask
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/issues/390 200 issue-390-merge-ask.json
 $f1 200 pull-files-code.json"
-t merge-planned-issue-ask 1 "flow: PR 390 is in no class (planned, docs, deps-minor): run \`flow merge-asked 390\` if the user agrees" "$q_planned
+t merge-planned-issue-ask 1 "devflow: PR 390 is in no class (planned, docs, deps-minor): run \`devflow merge-asked 390\` if the user agrees" "$q_planned
 $f1" -- merge 390
 
 # docs: the agents' own files, renames and non-Markdown files are not docs
@@ -584,20 +584,20 @@ for kind in claudemd agentsmd rtkmd rename docs-png privateclaude exactskills cl
     [ "$kind" = rename ] && pr=pull-open-plain-1.json
     ROUTES="GET $o/pulls/390 200 $pr
 $f1 200 pull-files-$kind.json"
-    t "merge-docs-$kind" 1 "flow: PR 390 is in no class*" "$q_pull
+    t "merge-docs-$kind" 1 "devflow: PR 390 is in no class*" "$q_pull
 $f1" -- merge 390
 done
 
 mk merge-docs-real-files
 ROUTES="GET $o/pulls/390 200 pull-open-plain-22.json
 $f1 200 pull-files-395.json"
-t merge-docs-real-files 1 "flow: PR 390 is in no class*" "$q_pull
+t merge-docs-real-files 1 "devflow: PR 390 is in no class*" "$q_pull
 $f1" -- merge 390
 
 mk merge-docs-count
 ROUTES="GET $o/pulls/390 200 pull-open-plain-5.json
 $f1 200 pull-files-docs.json"
-t merge-docs-count 1 "flow: PR 390: 2 files listed, but the PR has 5 changed files" "$q_pull
+t merge-docs-count 1 "devflow: PR 390: 2 files listed, but the PR has 5 changed files" "$q_pull
 $f1" -- merge 390
 
 mk merge-docs-pages
@@ -657,7 +657,7 @@ mkbranch 390-harness-log
 server_merge ff 390-harness-log
 merge_routes pull-open-planned.json pull-open-planned-ready.json
 ROUTES=${ROUTES/PATCH $o\/issues\/comments\/8069 200 patch-comment-200.json/PATCH $o\/issues\/comments\/8069 404 err-404.json}
-t merge-status-fails 1 "flow: PATCH $o/issues/comments/8069: HTTP 404: not found" "$q_merge_all" -- merge 390
+t merge-status-fails 1 "devflow: PATCH $o/issues/comments/8069: HTTP 404: not found" "$q_merge_all" -- merge 390
 merged_ok merge-status-fails
 grep -q "^$H\$" "$fx/merge-status-fails/out" || bad merge-status-fails "the merged sha was not printed first"
 
@@ -665,14 +665,14 @@ mk merge-status-404
 ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 404 status-nostatus-404.json"
-t merge-status-404 1 "flow: GET $o/commits/$H/status: HTTP 404: object does not exist*" "$q_planned
+t merge-status-404 1 "devflow: GET $o/commits/$H/status: HTTP 404: object does not exist*" "$q_planned
 $q_status" -- merge 390
 
 mk merge-status-warning
 ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-warning.json"
-t merge-status-warning 1 "flow: PR 390: CI is failure on $H" "$q_planned
+t merge-status-warning 1 "devflow: PR 390: CI is failure on $H" "$q_planned
 $q_status" -- merge 390
 
 mk merge-no-status-context
@@ -680,7 +680,7 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-395.json"
-t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 2 run(s) succeeded: run \`flow merge-asked 390\` if the user agrees" "$q_planned
+t merge-no-status-context 1 "devflow: PR 390: no (pull_request) status on $H, though its 2 run(s) succeeded: run \`devflow merge-asked 390\` if the user agrees" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
 
@@ -690,7 +690,7 @@ ROUTES="GET $o/pulls/390 200 pull-open-planned-lbl388.json
 GET $o/issues/388 200 issue-388.json
 GET $o/issues/390 200 issue-390-merge-agent.json
 $f1 200 pull-files-code.json"
-t merge-branch-issue 1 "flow: PR 390 is in no class*" "$q_pull
+t merge-branch-issue 1 "devflow: PR 390 is in no class*" "$q_pull
 GET $o/issues/388
 $f1" -- merge 390
 
@@ -706,7 +706,7 @@ merged_ok merge-planned-fixes
 mk merge-issue-is-pr
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/issues/390 200 issue-390-is-pr.json"
-t merge-issue-is-pr 1 "flow: issue 390 is a pull request, not an issue" "$q_planned" -- merge 390
+t merge-issue-is-pr 1 "devflow: issue 390 is a pull request, not an issue" "$q_planned" -- merge 390
 
 # a Renovate PR has no issue, whatever its release notes say: no request touches issues/12
 mk merge-renovate-fixes
@@ -726,7 +726,7 @@ grep -q 'issues/12' "$fx/merge-renovate-fixes/log" && bad merge-renovate-fixes "
 mk merge-deps-notes-table
 ROUTES="GET $o/pulls/27 200 pull-renovate-27-notes-table.json
 GET $o/pulls/27/files?limit=50&page=1 200 pull-files-code.json"
-t merge-deps-notes-table 1 "flow: PR 27 is in no class*" "$q27
+t merge-deps-notes-table 1 "devflow: PR 27 is in no class*" "$q27
 GET $o/pulls/27/files?limit=50&page=1" -- merge 27
 
 # runs of any event count: push-only runs that succeeded still leave no (pull_request) status, running ones wait and
@@ -736,7 +736,7 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
-t merge-push-ok 1 "flow: PR 390: no (pull_request) status on $H, though its 1 run(s) succeeded: run \`flow merge-asked 390\` if the user agrees" "$q_planned
+t merge-push-ok 1 "devflow: PR 390: no (pull_request) status on $H, though its 1 run(s) succeeded: run \`devflow merge-asked 390\` if the user agrees" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
 
@@ -753,11 +753,11 @@ $q_pull
 $q_merge
 $q_pull
 $q_status_comment" -- merge-asked 390
-grep -qF "flow: no (pull_request) status; all 1 run(s) succeeded; merging as the user asked" "$fx/merge-push-ok-asked/out" || bad merge-push-ok-asked "the stderr note is missing"
+grep -qF "devflow: no (pull_request) status; all 1 run(s) succeeded; merging as the user asked" "$fx/merge-push-ok-asked/out" || bad merge-push-ok-asked "the stderr note is missing"
 merged_ok merge-push-ok-asked
 
-# no option widens `flow merge`, whatever its spelling (-'-asked' reaches argparse as --asked), and a subcommand name
-# is matched whole: the allow rule `flow merge *` can only ever reach plain merge
+# no option widens `devflow merge`, whatever its spelling (-'-asked' reaches argparse as --asked), and a subcommand name
+# is matched whole: the allow rule `devflow merge *` can only ever reach plain merge
 n=0
 for flag in --asked --asked=1 --ask --as --a -'-asked'; do
     n=$((n + 1))
@@ -777,7 +777,7 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-running.json"
-t merge-push-running 1 "flow: PR 390: CI has not finished on $H" "$q_planned
+t merge-push-running 1 "devflow: PR 390: CI has not finished on $H" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
 
@@ -786,14 +786,14 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-failed.json"
-t merge-push-failed 1 "flow: PR 390: CI is failure on $H: a run did not succeed" "$q_planned
+t merge-push-failed 1 "devflow: PR 390: CI is failure on $H: a run did not succeed" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
 
 mk merge-docs-rules
 ROUTES="GET $o/pulls/390 200 pull-open-plain-3.json
 $f1 200 pull-files-docsrules.json"
-t merge-docs-rules 1 "flow: PR 390 is in no class*" "$q_pull
+t merge-docs-rules 1 "devflow: PR 390 is in no class*" "$q_pull
 $f1" -- merge 390
 
 # ---- ready ----
@@ -827,7 +827,7 @@ t ready-from-elsewhere 0 "407" "$q_ready" -- ready 388 --body-file "$body"
 mk ready-merge-agent
 mkbranch 388-paved-road
 ROUTES="GET $o/issues/388 200 issue-388-merge-agent.json"
-t ready-merge-agent 1 "flow: the plan of issue 388 says Merge: agent, so $body needs the line 'Merge: agent (agreed in plan)'" "$q_issue" -- ready 388 --body-file "$body"
+t ready-merge-agent 1 "devflow: the plan of issue 388 says Merge: agent, so $body needs the line 'Merge: agent (agreed in plan)'" "$q_issue" -- ready 388 --body-file "$body"
 git -C "$cbare" rev-parse -q --verify refs/heads/388-paved-road >/dev/null && bad ready-merge-agent "the branch was pushed"
 
 mk ready-merge-agent-ok
@@ -844,47 +844,47 @@ t ready-merge-agent-ok 0 "407" "$q_ready" -- ready 388 --body-file "$fx/pr-agent
 mk ready-marker-no-agent
 mkbranch 388-paved-road
 ROUTES=$r_issue
-t ready-marker-no-agent 1 "flow: $fx/pr-agent.md claims 'Merge: agent (agreed in plan)', but the plan of issue 388 has no Merge: agent line" "$q_issue" -- ready 388 --body-file "$fx/pr-agent.md"
+t ready-marker-no-agent 1 "devflow: $fx/pr-agent.md claims 'Merge: agent (agreed in plan)', but the plan of issue 388 has no Merge: agent line" "$q_issue" -- ready 388 --body-file "$fx/pr-agent.md"
 
 mk ready-dirty
 mkbranch 388-paved-road
 echo x >"$repo/.claude/worktrees/388-paved-road/untracked.txt"
 ROUTES=""
-t ready-dirty 1 "flow: $repo/.claude/worktrees/388-paved-road has uncommitted changes" "" -- ready 388 --body-file "$body"
+t ready-dirty 1 "devflow: $repo/.claude/worktrees/388-paved-road has uncommitted changes" "" -- ready 388 --body-file "$body"
 
 mk ready-no-commits
 mkbranch 388-paved-road 0
 ROUTES=""
-t ready-no-commits 1 "flow: 388-paved-road has no commits beyond origin/main" "" -- ready 388 --body-file "$body"
+t ready-no-commits 1 "devflow: 388-paved-road has no commits beyond origin/main" "" -- ready 388 --body-file "$body"
 
 mk ready-wrong-branch
 mkdir -p "$repo/.claude/worktrees"
 git -C "$repo" worktree add -q --no-track -b other-branch "$repo/.claude/worktrees/388-x" origin/main
 ROUTES=""
-t ready-wrong-branch 1 "flow: $repo/.claude/worktrees/388-x is on branch 'other-branch', not 388-<slug>" "" -- ready 388 --body-file "$body"
+t ready-wrong-branch 1 "devflow: $repo/.claude/worktrees/388-x is on branch 'other-branch', not 388-<slug>" "" -- ready 388 --body-file "$body"
 
 mk ready-no-worktree
 ROUTES=""
-t ready-no-worktree 1 "flow: expected one worktree .claude/worktrees/388-*, found 0" "" -- ready 388 --body-file "$body"
+t ready-no-worktree 1 "devflow: expected one worktree .claude/worktrees/388-*, found 0" "" -- ready 388 --body-file "$body"
 
 mk ready-no-closes
 mkbranch 388-paved-road
 printf 'no closing line\n' >"$fx/pr-bad.md"
 ROUTES=""
-t ready-no-closes 1 "flow: $fx/pr-bad.md lacks the line 'Closes #388'" "" -- ready 388 --body-file "$fx/pr-bad.md"
+t ready-no-closes 1 "devflow: $fx/pr-bad.md lacks the line 'Closes #388'" "" -- ready 388 --body-file "$fx/pr-bad.md"
 
 mk ready-no-number
 mkbranch 388-paved-road
 ROUTES="$r_issue
 POST $o/pulls 201 post-pull-201-nonumber.json"
-t ready-no-number 1 "flow: the PR was created but the answer has no usable number (None): look it up by hand" "$q_issue
+t ready-no-number 1 "devflow: the PR was created but the answer has no usable number (None): look it up by hand" "$q_issue
 POST $o/pulls" -- ready 388 --body-file "$body"
 
 mk ready-pr-exists
 mkbranch 388-paved-road
 ROUTES="$r_issue
 POST $o/pulls 409 err-409-content-version.json"
-t ready-pr-exists 1 "flow: POST $o/pulls: HTTP 409: the issue is already changed" "$q_issue
+t ready-pr-exists 1 "devflow: POST $o/pulls: HTTP 409: the issue is already changed" "$q_issue
 POST $o/pulls" -- ready 388 --body-file "$body"
 
 # ---- ci-wait ----
@@ -893,7 +893,7 @@ ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/commits/$H/status 200 status-395.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 WANT_PREV=$H
 t ci-success 0 "success" "$q_pull
 $q_status
@@ -907,7 +907,7 @@ qs407="GET $o/commits/$S/status"
 mk ci-real-pending
 ROUTES="GET $o/pulls/407 200 pull-407-open.json
 GET $o/commits/$S/status 200 status-407-pending.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0 FLOW_CI_POLLS=3)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0 DEVFLOW_CI_POLLS=3)
 WANT_PREV=$S
 t ci-real-pending 0 "timeout" "$q407
 $qs407
@@ -918,7 +918,7 @@ mk ci-real-success
 ROUTES="GET $o/pulls/407 200 pull-407-open.json
 GET $o/commits/$S/status 200 status-407-pending.json
 GET $o/commits/$S/status 200 status-407-success.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 WANT_PREV=$S
 t ci-real-success 0 "success" "$q407
 $qs407
@@ -929,14 +929,14 @@ mkbranch 402-flow
 ROUTES="GET $o/pulls/407 200 pull-407-open.json
 GET $o/issues/402 200 issue-402-merge-agent.json
 GET $o/commits/$S/status 200 status-407-pending.json"
-t merge-real-pending 1 "flow: PR 407: CI is pending on $S" "$q407
+t merge-real-pending 1 "devflow: PR 407: CI is pending on $S" "$q407
 GET $o/issues/402
 $qs407" -- merge 407
 
 mk ci-failure
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-failure.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 WANT_PREV=$H
 t ci-failure 0 "failure" "$q_pull
 $q_status" -- ci-wait 390
@@ -945,7 +945,7 @@ mk ci-no-ci
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-empty.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 WANT_PREV=$H
 t ci-no-ci 0 "no-ci" "$q_pull
 $q_status
@@ -957,7 +957,7 @@ mk ci-timeout
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-407-pending.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0 FLOW_CI_POLLS=4)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0 DEVFLOW_CI_POLLS=4)
 WANT_PREV=$H
 t ci-timeout 0 "timeout" "$q_pull
 $q_status
@@ -971,19 +971,19 @@ mk ci-push-ok
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 t ci-push-ok 1 "error" "$q_pull
 $q_status
 $q_status
 $q_status
 GET $o/actions/runs?head_sha=$H" -- ci-wait 390
-grep -qF "though its 1 run(s) succeeded: run \`flow merge-asked <pr>\` if the user agrees" "$fx/ci-push-ok/out" || bad ci-push-ok "the message is missing"
+grep -qF "though its 1 run(s) succeeded: run \`devflow merge-asked <pr>\` if the user agrees" "$fx/ci-push-ok/out" || bad ci-push-ok "the message is missing"
 
 mk ci-push-failed
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-failed.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 WANT_PREV=$H
 t ci-push-failed 0 "failure" "$q_pull
 $q_status
@@ -995,7 +995,7 @@ mk ci-push-running
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-running.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0 FLOW_CI_POLLS=4)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0 DEVFLOW_CI_POLLS=4)
 WANT_PREV=$H
 t ci-push-running 0 "timeout" "$q_pull
 $q_status
@@ -1008,7 +1008,7 @@ GET $o/actions/runs?head_sha=$H" -- ci-wait 390
 mk ci-warning
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-warning.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 WANT_PREV=$H
 t ci-warning 0 "failure" "$q_pull
 $q_status" -- ci-wait 390
@@ -1017,7 +1017,7 @@ mk ci-no-status-context
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-395.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 t ci-no-status-context 1 "error" "$q_pull
 $q_status
 $q_status
@@ -1028,16 +1028,16 @@ grep -qF "no (pull_request) status on $H, though its 2 run(s) succeeded" "$fx/ci
 mk ci-unexpected
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-weird.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 t ci-unexpected 1 "error" "$q_pull
 $q_status" -- ci-wait 390
-grep -qF "flow: unexpected AttributeError" "$fx/ci-unexpected/out" || bad ci-unexpected "no message before the word"
+grep -qF "devflow: unexpected AttributeError" "$fx/ci-unexpected/out" || bad ci-unexpected "no message before the word"
 
 mk ci-malformed-runs
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-nostatuses.json
 GET $o/actions/runs?head_sha=$H 200 runs-malformed.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 t ci-malformed-runs 1 "error" "$q_pull
 $q_status
 $q_status
@@ -1046,14 +1046,14 @@ GET $o/actions/runs?head_sha=$H" -- ci-wait 390
 
 mk ci-error
 ROUTES="GET $o/pulls/390 404 err-404.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0)
 t ci-error 1 "error" "$q_pull" -- ci-wait 390
 
 mk ci-cwd
 mkbranch 390-harness-log 0
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-395.json"
-EXTRA_ENV=(FLOW_CI_INTERVAL=0 FAKE_TEA_CWD="$fx/ci-cwd/cwd")
+EXTRA_ENV=(DEVFLOW_CI_INTERVAL=0 FAKE_TEA_CWD="$fx/ci-cwd/cwd")
 RUN_IN=$repo/.claude/worktrees/390-harness-log
 t ci-cwd 0 "success" "$q_pull
 $q_status" -- ci-wait 390
@@ -1063,7 +1063,7 @@ $q_status" -- ci-wait 390
 mk ci-killed
 printf '%s\n' "GET $o/pulls/390 200 pull-open-planned.json" "GET $o/commits/$H/status 200 status-nostatuses.json" >"$fx/ci-killed/routes"
 (cd "$repo" && exec env PATH="$fx/bin:$PATH" FAKE_TEA_ROUTES="$fx/ci-killed/routes" FAKE_TEA_LOG="$fx/ci-killed/log" \
-    FLOW_CI_INTERVAL=30 python3 -I "$script" ci-wait 390) >"$fx/ci-killed/out" 2>&1 &
+    DEVFLOW_CI_INTERVAL=30 python3 -I "$script" ci-wait 390) >"$fx/ci-killed/out" 2>&1 &
 pid=$!
 for _ in $(seq 100); do
     [ "$(wc -l <"$fx/ci-killed/log")" -ge 2 ] && break
@@ -1089,7 +1089,7 @@ t lessons-none 0 '[]' "$q_pull" -- lessons 390
 
 mk lessons-nosection
 ROUTES="GET $o/pulls/390 200 pull-lessons-nosection.json"
-t lessons-nosection 1 "flow: PR 390 has no ## Lessons section" "$q_pull" -- lessons 390
+t lessons-nosection 1 "devflow: PR 390 has no ## Lessons section" "$q_pull" -- lessons 390
 
 mk lessons-filed
 ROUTES="GET $o/pulls/390 200 pull-lessons.json
@@ -1100,12 +1100,12 @@ PATCH $o/pulls/390" -- lessons 390 --filed cwchen-twn/dotfiles#123 cwchen-twn/do
 
 mk lessons-filed-bad
 ROUTES="GET $o/pulls/390 200 pull-lessons.json"
-t lessons-filed-bad 2 "flow: 'x;id' is not <owner>/<repo>#<n>" "$q_pull" -- lessons 390 --filed 'x;id'
+t lessons-filed-bad 2 "devflow: 'x;id' is not <owner>/<repo>#<n>" "$q_pull" -- lessons 390 --filed 'x;id'
 
 mk lessons-filed-409
 ROUTES="GET $o/pulls/390 200 pull-lessons.json
 PATCH $o/pulls/390 409 err-409-content-version.json"
-t lessons-filed-409 1 "flow: PATCH $o/pulls/390: HTTP 409: the issue is already changed" "$q_pull
+t lessons-filed-409 1 "devflow: PATCH $o/pulls/390: HTTP 409: the issue is already changed" "$q_pull
 PATCH $o/pulls/390
 $q_pull
 PATCH $o/pulls/390" -- lessons 390 --filed a/b#1
@@ -1217,7 +1217,7 @@ mk body-pr-200
 infile body-pr-200 '## Testing done\n\ntext\n'
 ROUTES="GET $o/pulls/412 200 pull-412.json
 PATCH $o/pulls/412 200 patch-pull-412-201.json"
-t body-pr-200 1 "flow: PATCH $o/pulls/412: HTTP 200" "GET $o/pulls/412
+t body-pr-200 1 "devflow: PATCH $o/pulls/412: HTTP 200" "GET $o/pulls/412
 PATCH $o/pulls/412" -- body pr 412 --section '## Testing done' --from "$fx/body-pr-200/in.md"
 
 # a 409: the retry is built from the re-read body and version (the second answer for the same GET), not the first
@@ -1240,7 +1240,7 @@ mk body-409-twice
 infile body-409-twice '## Design\n\nnew design\n'
 ROUTES="$r_isec
 PATCH $o/issues/388 409 err-409-content-version.json"
-t body-409-twice 1 "flow: PATCH $o/issues/388: HTTP 409: the issue is already changed" "$iq
+t body-409-twice 1 "devflow: PATCH $o/issues/388: HTTP 409: the issue is already changed" "$iq
 $ip
 $iq
 $ip" -- body issue 388 --section '## Design' --from "$fx/body-409-twice/in.md"
@@ -1250,56 +1250,56 @@ infile body-409-then-dup '## Design\n\nnew design\n'
 ROUTES="$r_isec
 GET $o/issues/388 200 issue-388-dup.json
 PATCH $o/issues/388 409 err-409-content-version.json"
-t body-409-then-dup 1 "flow: issue 388 has the heading '## Design' more than once" "$iq
+t body-409-then-dup 1 "devflow: issue 388 has the heading '## Design' more than once" "$iq
 $ip
 $iq" -- body issue 388 --section '## Design' --from "$fx/body-409-then-dup/in.md"
 
 mk body-404
 infile body-404 '## Design\n\nnew design\n'
 ROUTES="GET $o/issues/388 404 err-404.json"
-t body-404 1 "flow: GET $o/issues/388: HTTP 404: not found" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-404/in.md"
+t body-404 1 "devflow: GET $o/issues/388: HTTP 404: not found" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-404/in.md"
 
 mk body-dup-heading
 infile body-dup-heading '## Design\n\nnew design\n'
 ROUTES="GET $o/issues/388 200 issue-388-dup.json"
-t body-dup-heading 1 "flow: issue 388 has the heading '## Design' more than once" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-dup-heading/in.md"
+t body-dup-heading 1 "devflow: issue 388 has the heading '## Design' more than once" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-dup-heading/in.md"
 
 mk body-unclosed-target
 infile body-unclosed-target '## Design\n\nnew design\n'
 ROUTES="GET $o/issues/388 200 issue-388-unclosed.json"
-t body-unclosed-target 1 "flow: issue 388 has an unclosed fenced block: its section ends can't be trusted" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-unclosed-target/in.md"
+t body-unclosed-target 1 "devflow: issue 388 has an unclosed fenced block: its section ends can't be trusted" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-unclosed-target/in.md"
 
-# flow merge acts on the plan's Merge: line, so flow body (allowed without a prompt) never writes one
+# devflow merge acts on the plan's Merge: line, so devflow body (allowed without a prompt) never writes one
 mk body-merge-line
 infile body-merge-line '## Plan\n\nnew plan\n\nMerge: agent (low risk)\n'
 ROUTES="$r_isec"
-t body-merge-line 1 "flow: the edit would add, change or drop a 'Merge:' or attribution line of issue 388: *" "$iq" -- body issue 388 --section '## Plan' --from "$fx/body-merge-line/in.md"
+t body-merge-line 1 "devflow: the edit would add, change or drop a 'Merge:' or attribution line of issue 388: *" "$iq" -- body issue 388 --section '## Plan' --from "$fx/body-merge-line/in.md"
 
 mk body-patch-nover
 infile body-patch-nover '## Design\n\nnew design\n'
 ROUTES="$r_isec
 PATCH $o/issues/388 201 patch-issue-nover-201.json"
-t body-patch-nover 1 "flow: issue 388: the answer has no integer content_version" "$iq
+t body-patch-nover 1 "devflow: issue 388: the answer has no integer content_version" "$iq
 $ip" -- body issue 388 --section '## Design' --from "$fx/body-patch-nover/in.md"
 
 mk body-patch-strver
 infile body-patch-strver '## Design\n\nnew design\n'
 ROUTES="$r_isec
 PATCH $o/issues/388 201 patch-issue-strver-201.json"
-t body-patch-strver 1 "flow: issue 388: the answer has no integer content_version" "$iq
+t body-patch-strver 1 "devflow: issue 388: the answer has no integer content_version" "$iq
 $ip" -- body issue 388 --section '## Design' --from "$fx/body-patch-strver/in.md"
 
 mk body-read-nover
 infile body-read-nover '## Design\n\nnew design\n'
 ROUTES="GET $o/issues/388 200 issue-388-nover.json"
-t body-read-nover 1 "flow: issues/388: the answer has no integer content_version" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-read-nover/in.md"
+t body-read-nover 1 "devflow: issues/388: the answer has no integer content_version" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-read-nover/in.md"
 
 # refusals of the input: nothing is requested at all
-refuse() { # refuse <case> <message> <printf format of the input> <flow args after --section>
+refuse() { # refuse <case> <message> <printf format of the input> <devflow args after --section>
     mk "$1"
     infile "$1" "$3"
     ROUTES=""
-    t "$1" 1 "flow: $2" "" -- body issue 388 --section '## Design' --from "$fx/$1/in.md"
+    t "$1" 1 "devflow: $2" "" -- body issue 388 --section '## Design' --from "$fx/$1/in.md"
 }
 refuse body-empty "the input is empty" ''
 refuse body-blank "the input is empty" ' \n\n\t\n'
@@ -1321,14 +1321,14 @@ $ip" -- body issue 388 --section '## Design' --from "$fx/body-fenced-input-ok/in
 
 mk body-missing-file
 ROUTES=""
-t body-missing-file 1 "flow: --from $fx/body-missing-file/nope.md: [Errno 2] No such file or directory: '$fx/body-missing-file/nope.md'" "" -- body issue 388 --section '## Design' --from "$fx/body-missing-file/nope.md"
+t body-missing-file 1 "devflow: --from $fx/body-missing-file/nope.md: [Errno 2] No such file or directory: '$fx/body-missing-file/nope.md'" "" -- body issue 388 --section '## Design' --from "$fx/body-missing-file/nope.md"
 
 for sec in '### Design' 'Design' '## ' '##Design' '## Design ' $'## Design\n## Two'; do
     n=body-section-$(printf '%s' "$sec" | tr -c 'A-Za-z0-9' '_')
     mk "$n"
     infile "$n" '## Design\n\ntext\n'
     ROUTES=""
-    t "$n" 2 "flow: --section * is not one level 2 heading line*" "" -- body issue 388 --section "$sec" --from "$fx/$n/in.md"
+    t "$n" 2 "devflow: --section * is not one level 2 heading line*" "" -- body issue 388 --section "$sec" --from "$fx/$n/in.md"
 done
 
 # a comment: the user, the comment's own URL, and only the body in the PATCH (no content_version)
@@ -1371,7 +1371,7 @@ infile body-comment-moved '## Notes\n\nnew notes\n'
 ROUTES="$r_user
 $r_c
 GET $o/issues/comments/8174 200 comment-8174-moved.json"
-t body-comment-moved 1 "flow: comment 8174 changed while it was being edited: run it again" "GET user
+t body-comment-moved 1 "devflow: comment 8174 changed while it was being edited: run it again" "GET user
 $cq
 $cq" -- body issue 388 --comment 8174 --section '## Notes' --from "$fx/body-comment-moved/in.md"
 
@@ -1398,7 +1398,7 @@ refuse_comment() { # refuse_comment <case> <comment fixture> <message> <kind> <n
     infile "$1" '## Notes\n\nnew notes\n'
     ROUTES="$r_user
 GET $o/issues/comments/${6:-8174} 200 $2"
-    t "$1" 1 "flow: $3" "GET user
+    t "$1" 1 "devflow: $3" "GET user
 GET $o/issues/comments/${6:-8174}" -- body "$4" "$5" --comment "${6:-8174}" --section '## Notes' --from "$fx/$1/in.md"
 }
 refuse_comment body-comment-other-user comment-8174-other-user.json "comment 8174 was not written by cwchen-twn" issue 388
@@ -1411,18 +1411,18 @@ refuse_comment body-comment-of-an-issue-as-pr comment-8174.json "comment 8174 do
 refuse_comment body-comment-id-differs comment-8174.json "comment 8175 does not belong to issue 388" issue 388 8175
 
 # usage errors: nothing is requested
-usage() { # usage <case> <message glob> <flow args>
+usage() { # usage <case> <message glob> <devflow args>
     local n=$1 m=$2
     shift 2
     mk "$n"
     ROUTES=""
     t "$n" 2 "$m" "" -- "$@"
 }
-usage body-usage-zero "flow: the issue or PR number must be positive" body issue 0 --section '## Design' --from x
-usage body-usage-comment-zero "flow: the comment id must be positive" body issue 388 --comment 0 --section '## Design' --from x
-usage body-usage-kind "flow body: error: argument kind: invalid choice*" body epic 388 --section '## Design' --from x
-usage body-usage-abbrev "flow body: error: the following arguments are required: --from" body issue 388 --section '## Design' --fro x
-usage body-usage-nofrom "flow body: error: the following arguments are required: --from" body issue 388 --section '## Design'
+usage body-usage-zero "devflow: the issue or PR number must be positive" body issue 0 --section '## Design' --from x
+usage body-usage-comment-zero "devflow: the comment id must be positive" body issue 388 --comment 0 --section '## Design' --from x
+usage body-usage-kind "devflow body: error: argument kind: invalid choice*" body epic 388 --section '## Design' --from x
+usage body-usage-abbrev "devflow body: error: the following arguments are required: --from" body issue 388 --section '## Design' --fro x
+usage body-usage-nofrom "devflow body: error: the following arguments are required: --from" body issue 388 --section '## Design'
 
 # ---- the fake tea itself fails loud ----
 : >"$fx/fake-routes"

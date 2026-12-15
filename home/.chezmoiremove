@@ -40,3 +40,5 @@
 .claude/hooks/heredoc-lib.sh
 # checks reference for the retired shell-text guard's input caps (2026-12, #386)
 .config/agents/skills/checks/references/hook-input-caps.md
+# flow was renamed devflow: mise's pipx:gflow-cli installs its own `flow` ahead of ~/.local/bin on PATH (2026-12, #409)
+.local/bin/flow

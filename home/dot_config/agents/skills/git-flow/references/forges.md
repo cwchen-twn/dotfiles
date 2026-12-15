@@ -17,7 +17,7 @@ When in doubt, `glab repo view` / `tea repos ls` / `gh repo view` tells which lo
 
 ## Commands
 
-Same flow, three CLIs. `flow` (home/dot_local/bin) is Gitea-only: the Gitea column's `flow` cells are what to run
+Same flow, three CLIs. `devflow` (home/dot_local/bin) is Gitea-only: the Gitea column's `devflow` cells are what to run
 there, and GitLab and GitHub keep their columns. `<n>` is the issue or PR number, and `<target>` the branch the change
 merges into (git-flow §0: the default branch, or the maintenance branch). Bodies are files written first (`issue.md`,
 `pr.md`), so quoting never breaks.
@@ -26,15 +26,15 @@ merges into (git-flow §0: the default branch, or the maintenance branch). Bodie
 |---|---|---|---|
 | Find issue | `tea issues ls --keyword "<words>" --state all` | `glab issue list --search "<words>" --all` | `gh issue list --search "<words>" --state all` |
 | Create issue | `tea issues create -t "<title>" --description-file issue.md -a <me>` | `glab issue create --assignee @me -t "<title>" -d "$(cat issue.md)"` | `gh issue create --assignee @me -t "<title>" -F issue.md` |
-| Add to board | `flow start <issue> <slug>` adds the issue to its owner's board (the map lives in `flow`) | none: GitLab repos have no board | `gh issue edit <n> --add-project "<title>"` |
-| Status comment (post, then edit in place) | `flow status <issue> [--check N]… <line>` (`flow start` posts it) | `glab api -X POST "projects/:id/issues/<n>/notes" -f body="$(cat status.md)"` (keep `.id`), then `-X PUT "projects/:id/issues/<n>/notes/<id>"` | `gh api "repos/{owner}/{repo}/issues/<n>/comments" -F body=@status.md` (keep `.id`), then `gh api -X PATCH "repos/{owner}/{repo}/issues/comments/<id>" -F body=@status.md` (not `--edit-last`: that edits your latest comment, whichever it is) |
-| Draft PR/MR | `flow ready <issue> --body-file pr.md` (pushes, opens the `WIP:` draft) | `glab mr create --draft --source-branch <branch> --target-branch <target> --assignee @me --remove-source-branch -t "<type>: <Subject>" -d "$(cat pr.md)"` | `gh pr create --draft --base <target> -t "<type>: <Subject>" -F pr.md` |
-| Mark ready | `flow merge <pr>` drops `WIP:` itself | `glab mr update <n> --ready` | `gh pr ready <n>` |
-| Update body | `flow body pr <n> --section "## X" --from FILE` replaces one `##` section under a version guard (a whole-body rewrite: `tea pulls edit <n> --description-file pr.md`) | `glab mr update <n> -d "$(cat pr.md)"` | `gh pr edit <n> -F pr.md` |
-| CI status | `flow ci-wait <pr>` · logs: `tea actions runs logs <id>` | `glab ci list` · `glab ci trace <job-id>` | `gh pr checks <n> --watch` · `gh run view <id> --log-failed` |
-| **Wait for CI** (background) | `flow ci-wait <pr>`, with `run_in_background` | a bounded loop on `glab mr view <n> -F json` (Notes, "Waiting for CI") | `gh pr checks <n> --watch --fail-fast` |
-| **FF merge** | `flow merge <pr>` (outside the agent classes, once the user said to merge: `flow merge-asked <pr>`) | `glab mr update <n> --ready` (a draft can't merge), then `glab mr merge <n> --yes` (project `merge_method: ff`; auto-merge is on by default: it merges when the pipeline passes) | `gh pr merge <n> --rebase --delete-branch` |
-| **Rebase+FF merge** (the target moved; never a merge-back PR, git-flow §5) | `flow merge <pr>` retries once with `Do: rebase` on a 405 or 409, never for a merge-back PR | `glab mr merge <n> --rebase --yes` (server-side rebase, no force-push) | ask the user (local rebase + `--force-with-lease`) |
+| Add to board | `devflow start <issue> <slug>` adds the issue to its owner's board (the map lives in `devflow`) | none: GitLab repos have no board | `gh issue edit <n> --add-project "<title>"` |
+| Status comment (post, then edit in place) | `devflow status <issue> [--check N]… <line>` (`devflow start` posts it) | `glab api -X POST "projects/:id/issues/<n>/notes" -f body="$(cat status.md)"` (keep `.id`), then `-X PUT "projects/:id/issues/<n>/notes/<id>"` | `gh api "repos/{owner}/{repo}/issues/<n>/comments" -F body=@status.md` (keep `.id`), then `gh api -X PATCH "repos/{owner}/{repo}/issues/comments/<id>" -F body=@status.md` (not `--edit-last`: that edits your latest comment, whichever it is) |
+| Draft PR/MR | `devflow ready <issue> --body-file pr.md` (pushes, opens the `WIP:` draft) | `glab mr create --draft --source-branch <branch> --target-branch <target> --assignee @me --remove-source-branch -t "<type>: <Subject>" -d "$(cat pr.md)"` | `gh pr create --draft --base <target> -t "<type>: <Subject>" -F pr.md` |
+| Mark ready | `devflow merge <pr>` drops `WIP:` itself | `glab mr update <n> --ready` | `gh pr ready <n>` |
+| Update body | `devflow body pr <n> --section "## X" --from FILE` replaces one `##` section under a version guard (a whole-body rewrite: `tea pulls edit <n> --description-file pr.md`) | `glab mr update <n> -d "$(cat pr.md)"` | `gh pr edit <n> -F pr.md` |
+| CI status | `devflow ci-wait <pr>` · logs: `tea actions runs logs <id>` | `glab ci list` · `glab ci trace <job-id>` | `gh pr checks <n> --watch` · `gh run view <id> --log-failed` |
+| **Wait for CI** (background) | `devflow ci-wait <pr>`, with `run_in_background` | a bounded loop on `glab mr view <n> -F json` (Notes, "Waiting for CI") | `gh pr checks <n> --watch --fail-fast` |
+| **FF merge** | `devflow merge <pr>` (outside the agent classes, once the user said to merge: `devflow merge-asked <pr>`) | `glab mr update <n> --ready` (a draft can't merge), then `glab mr merge <n> --yes` (project `merge_method: ff`; auto-merge is on by default: it merges when the pipeline passes) | `gh pr merge <n> --rebase --delete-branch` |
+| **Rebase+FF merge** (the target moved; never a merge-back PR, git-flow §5) | `devflow merge <pr>` retries once with `Do: rebase` on a 405 or 409, never for a merge-back PR | `glab mr merge <n> --rebase --yes` (server-side rebase, no force-push) | ask the user (local rebase + `--force-with-lease`) |
 | Clean up | `tea pulls clean <n>` | `--remove-source-branch` above | `--delete-branch` above |
 | Tag pipeline | `tea actions runs ls` | `glab ci list --ref <tag>` | `gh run list --branch <tag>` |
 | Open in browser | `tea open pulls <n>` | `glab mr view <n> --web` | `gh pr view <n> --web` |
@@ -43,13 +43,13 @@ merges into (git-flow §0: the default branch, or the maintenance branch). Bodie
 
 - **Waiting for CI** runs in a Bash call of its own with `run_in_background`, so the harness notifies the session when
   it exits. It never merges: the merge is a separate call afterwards. Its last line is always one word: `success`,
-  `failure`, `error`, `no-ci`, `timeout` or `killed` (and `rebase` on GitLab). On Gitea that is `flow ci-wait <pr>`;
+  `failure`, `error`, `no-ci`, `timeout` or `killed` (and `rebase` on GitLab). On Gitea that is `devflow ci-wait <pr>`;
   the loop below is GitLab's. A SIGKILL can't be trapped, so the reliable signal is the missing word: a notification
   whose output doesn't end in one of them means the wait didn't finish, even with exit code 0 (git-flow
   `references/agent-merge.md`, "Watch CI").
-- **`tea pulls merge`** defaults to a merge commit whatever the repo's default is: use `flow merge`.
+- **`tea pulls merge`** defaults to a merge commit whatever the repo's default is: use `devflow merge`.
 - **Waiting for CI on GitLab.** `glab mr merge <n> --yes` has auto-merge on by default (it merges when the pipeline
-  succeeds), so the background wait only has to notice the merge or a failure. Same rules as `flow ci-wait` (a Bash
+  succeeds), so the background wait only has to notice the merge or a failure. Same rules as `devflow ci-wait` (a Bash
   call of its own with `run_in_background`, last line one of the usual words); `.state` is `merged`, `closed` or
   `opened`, and `.head_pipeline.status` is `failed` on a failed pipeline (~30 min cap). A failed `glab` call prints
   `error`, never `no-ci`. On an ff-only project, an MR whose target moved can't merge: `.detailed_merge_status` turns
@@ -79,7 +79,7 @@ merges into (git-flow §0: the default branch, or the maintenance branch). Bodie
   board (personal-forge.md).
 - **GitHub** `--rebase` replays the commits onto the target. With a branch already rebased, the result is the
   fast-forward equivalent.
-- **Gitea boards.** The owner → board map lives in `flow` (`BOARDS`). The 1.27 API can't list projects or move a card
+- **Gitea boards.** The owner → board map lives in `devflow` (`BOARDS`). The 1.27 API can't list projects or move a card
   between columns: closing the issue marks the card done, and moving columns is manual in the UI.
 - **Push mirrors.** If a repo's GitHub copy is a push mirror of Gitea, all issue, PR and merge work happens on Gitea;
   the mirror follows by itself.

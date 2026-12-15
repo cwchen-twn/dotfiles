@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A fake `tea api` for scripts/check-flow.sh: answers from fixture files and never reaches a server.
+"""A fake `tea api` for scripts/check-devflow.sh: answers from fixture files and never reaches a server.
 
   FAKE_TEA_ROUTES  file of `METHOD endpoint STATUS fixture` lines (`#` comments); STATUS `-` prints no status line.
                    A request listed several times answers from its Nth line the Nth time (the last line repeats).

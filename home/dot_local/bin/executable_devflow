@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""flow: git-flow's Gitea mechanics in one tested script (git-flow skill). Python 3, stdlib only; tea keeps the auth.
+"""devflow: git-flow's Gitea mechanics in one tested script (git-flow skill). Python 3, stdlib only; tea keeps the auth.
 
-  flow start <issue> <slug>                        board check, worktree, status comment; last line: the worktree path
-  flow status <issue> [--check N]... [--] <line>   tick criteria by number and append a dated log line to the status
+  devflow start <issue> <slug>                     board check, worktree, status comment; last line: the worktree path
+  devflow status <issue> [--check N]... [--] <line>   tick criteria by number and append a dated log line to the status
                                                    comment (created when there is none); last line: its URL
-  flow ready <issue> --body-file FILE              push the issue's branch and open the draft PR; last line: its number
-  flow ci-wait <pr>                                poll the head commit's CI; last two lines: the sha, then one word:
+  devflow ready <issue> --body-file FILE           push the issue's branch and open the draft PR; last line: its number
+  devflow ci-wait <pr>                             poll the head commit's CI; last two lines: the sha, then one word:
                                                    success failure error no-ci timeout killed
-  flow merge <pr>                                  merge an agent-class PR and clean up; last line: the merged sha
-  flow merge-asked <pr>                            the same for any PR, once the user said to merge it (it asks)
-  flow lessons <pr> [--filed REF]...               the PR's `## Lessons` items as JSON, or record what was filed
-  flow body issue|pr <n> --section "## X" [--comment ID] --from FILE|-
+  devflow merge <pr>                               merge an agent-class PR and clean up; last line: the merged sha
+  devflow merge-asked <pr>                         the same for any PR, once the user said to merge it (it asks)
+  devflow lessons <pr> [--filed REF]...            the PR's `## Lessons` items as JSON, or record what was filed
+  devflow body issue|pr <n> --section "## X" [--comment ID] --from FILE|-
                                                    replace or add one `##` section of an issue, PR or comment body
                                                    under the content_version guard; last line: the new content_version
                                                    (a comment has none: it is re-read before the write, and the
@@ -20,9 +20,9 @@ Run from anywhere inside the repo. It reads the forge from `origin` and the Git 
 of the main checkout, and allowlists every name it reads from git or the API before it lands in a command.
 Gitea only: on a GitHub or GitLab origin every command exits 2. Every tea call is `tea api -i` and fails loud on
 an unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a failure, 2 a usage error or a forge that
-is not Gitea. Test: scripts/check-flow.sh (a fake tea and a git fixture); fixtures: scripts/fixtures/flow/.
+is not Gitea. Test: scripts/check-devflow.sh (a fake tea and a git fixture); fixtures: scripts/fixtures/devflow/.
 
-ci-wait reads FLOW_CI_INTERVAL (seconds between polls, default 20) and FLOW_CI_POLLS (default 90), so a test can
+ci-wait reads DEVFLOW_CI_INTERVAL (seconds between polls, default 20) and DEVFLOW_CI_POLLS (default 90), so a test can
 shorten them.
 
 The owner -> board map (one project per owner on the personal Gitea) lives in BOARDS below.
@@ -43,6 +43,7 @@ import urllib.parse
 
 # owner -> project (board) id. The Gitea API can't list projects, so the ids live here: a new owner is one more entry.
 BOARDS = {"catopia": 1, "cwchen-twn": 2}
+# The stored marker keeps its old name: status comments on open issues carry it, and a new one would orphan them.
 MARKER = "<!-- flow:status -->"
 
 NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -55,7 +56,7 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 def die(msg, code=1):
     sys.stdout.flush()
-    print(f"flow: {msg}", file=sys.stderr)
+    print(f"devflow: {msg}", file=sys.stderr)
     sys.exit(code)
 
 
@@ -141,7 +142,7 @@ class Ctx:
             die("default-branch fails the allowlist")
         self.maintenance = self.profile.get("maintenance-branch", "none")
         if self.profile.get("branch", "<issue>-<slug>") != "<issue>-<slug>":
-            die("the profile's branch: is not <issue>-<slug>, which flow assumes")
+            die("the profile's branch: is not <issue>-<slug>, which devflow assumes")
 
     def path(self, tail):
         return f"repos/{self.owner}/{self.repo}/{tail}"
@@ -243,7 +244,7 @@ def criteria(issue):
 
 
 def today():
-    return os.environ.get("FLOW_TODAY") or datetime.date.today().isoformat()
+    return os.environ.get("DEVFLOW_TODAY") or datetime.date.today().isoformat()
 
 
 def find_status_comment(ctx, n, login):
@@ -255,7 +256,7 @@ def find_status_comment(ctx, n, login):
 
 
 def apply_status(body, checks, line):
-    """Tick the numbered criteria and append a dated log line; the pure text step of `flow status`."""
+    """Tick the numbered criteria and append a dated log line; the pure text step of `devflow status`."""
     lines = body.rstrip("\n").split("\n")
     boxes = [i for i, ln in enumerate(lines) if re.match(r"^- \[[ x]\] ", ln)]
     for n in checks:
@@ -303,7 +304,7 @@ def cmd_start(ctx, a):
         die(f"issue {a.issue} is {issue.get('state')}, not open")
     board = BOARDS.get(ctx.owner)
     if board is None:
-        die(f"no board for owner {ctx.owner}: add it to BOARDS in flow")
+        die(f"no board for owner {ctx.owner}: add it to BOARDS in devflow")
 
     def add_board(cur):
         ids = [p["id"] for p in cur.get("projects") or []]
@@ -590,8 +591,8 @@ def cmd_ready(ctx, a):
 
 def cmd_ci_wait(ctx, a):
     os.chdir(ctx.main)  # removing a worktree after another PR's merge must not take this process's cwd with it
-    interval = float(os.environ.get("FLOW_CI_INTERVAL", "20"))
-    polls = int(os.environ.get("FLOW_CI_POLLS", "90"))
+    interval = float(os.environ.get("DEVFLOW_CI_INTERVAL", "20"))
+    polls = int(os.environ.get("DEVFLOW_CI_POLLS", "90"))
 
     def killed(*_):
         print("killed", flush=True)
@@ -615,7 +616,7 @@ def cmd_ci_wait(ctx, a):
                 if verdict == "ok":
                     die(
                         f"no (pull_request) status on {sha}, though its {total} run(s) succeeded: "
-                        "run `flow merge-asked <pr>` if the user agrees"
+                        "run `devflow merge-asked <pr>` if the user agrees"
                     )
             if i < polls:
                 time.sleep(interval)
@@ -632,11 +633,11 @@ def cmd_ci_wait(ctx, a):
         print("error")
         sys.exit(1)
     except ApiError as e:
-        print(f"flow: {e}", file=sys.stderr, flush=True)
+        print(f"devflow: {e}", file=sys.stderr, flush=True)
         print("error")
         sys.exit(1)
-    except Exception as e:  # noqa: BLE001 - a bug in flow must not end the wait without its word
-        print(f"flow: unexpected {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+    except Exception as e:  # noqa: BLE001 - a bug in devflow must not end the wait without its word
+        print(f"devflow: unexpected {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         print("error")
         sys.exit(1)
     print(word)
@@ -715,7 +716,7 @@ def attempt(fn):
     except SystemExit as e:
         return e.code in (0, None)  # die() has printed its message
     except ApiError as e:
-        print(f"flow: {e}", file=sys.stderr, flush=True)
+        print(f"devflow: {e}", file=sys.stderr, flush=True)
         return False
     return True
 
@@ -744,7 +745,7 @@ def cmd_merge(ctx, a):
     if not a.asked:
         cls = pr_class(ctx, pr, label)
         if cls is None:
-            die(f"PR {n} is in no class (planned, docs, deps-minor): run `flow merge-asked {n}` if the user agrees")
+            die(f"PR {n} is in no class (planned, docs, deps-minor): run `devflow merge-asked {n}` if the user agrees")
     state, _ = ci_state(ctx, sha)
     if state is None:
         verdict, total = runs_verdict(ctx, sha)
@@ -757,17 +758,17 @@ def cmd_merge(ctx, a):
             if not a.asked:
                 die(
                     f"PR {n}: no (pull_request) status on {sha}, though its {total} run(s) succeeded: "
-                    f"run `flow merge-asked {n}` if the user agrees"
+                    f"run `devflow merge-asked {n}` if the user agrees"
                 )
             print(
-                f"flow: no (pull_request) status; all {total} run(s) succeeded; merging as the user asked",
+                f"devflow: no (pull_request) status; all {total} run(s) succeeded; merging as the user asked",
                 file=sys.stderr,
                 flush=True,
             )
         else:
             if cls == "deps-minor":
-                die(f"PR {n}: no CI ran on {sha}, and a deps-minor PR waits for the user (`flow merge-asked {n}`)")
-            print(f"flow: no CI ran on {sha}: merging on the pre-push gate alone", file=sys.stderr, flush=True)
+                die(f"PR {n}: no CI ran on {sha}, and a deps-minor PR waits for the user (`devflow merge-asked {n}`)")
+            print(f"devflow: no CI ran on {sha}: merging on the pre-push gate alone", file=sys.stderr, flush=True)
     elif state != "success":
         die(f"PR {n}: CI is {state} on {sha}")
 
@@ -924,8 +925,8 @@ def read_section_input(section, src):
 
 
 def kept_lines(body):
-    """The lines an edit must leave as they are: `Merge:` is the user's consent, which `flow merge` acts on, and it and
-    the attribution stand at the end of a PR body under no heading of their own."""
+    """The lines an edit must leave as they are: `Merge:` is the user's consent, which `devflow merge` acts on, and it
+    and the attribution stand at the end of a PR body under no heading of their own."""
     return sorted(ln.rstrip() for ln in body.split("\n") if re.match(r"^(Merge:|🤖 Generated with)", ln))
 
 
@@ -933,7 +934,7 @@ CLOSES_RE = re.compile(
     r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?(?:[ \t]+|[ \t]*\r?\n[ \t]*)((?:[\w.-]+/[\w.-]+)?#[0-9]+|https?://[^\s)>\]]+)",
     re.I,
 )
-FILED_LINE_RE = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?Filed:(.*)$", re.M)  # the line `flow lessons --filed` writes
+FILED_LINE_RE = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?Filed:(.*)$", re.M)  # the line `devflow lessons --filed` writes
 
 
 def pr_records(section):
@@ -1021,7 +1022,7 @@ def cmd_body(ctx, a):
 
 def parser():
     ap = argparse.ArgumentParser(
-        prog="flow", description="git-flow's Gitea mechanics (see the header of this file)", allow_abbrev=False
+        prog="devflow", description="git-flow's Gitea mechanics (see the header of this file)", allow_abbrev=False
     )
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start", allow_abbrev=False, help="worktree and status comment for an issue")

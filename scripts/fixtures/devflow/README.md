@@ -1,6 +1,6 @@
-# flow fixtures
+# devflow fixtures
 
-Fixtures for `scripts/check-flow.sh`, which runs `home/dot_local/bin/executable_flow` against `fake-tea` (a fake
+Fixtures for `scripts/check-devflow.sh`, which runs `home/dot_local/bin/executable_devflow` against `fake-tea` (a fake
 `tea api` that answers from these files, logs each request and fails with exit 99 on one it has no route for).
 
 ## Real captures
@@ -8,17 +8,17 @@ Fixtures for `scripts/check-flow.sh`, which runs `home/dot_local/bin/executable_
 Captured on 2026-12-15 from the self-hosted Gitea 1.27.0 with tea 0.16.0 (`tea api`, with `-i` where a header file
 exists), then trimmed. Field names and values are the server's. Trimming: the user objects keep only `id`, `login`,
 `login_name`, `full_name`, `html_url` and `username` (the email, avatar, location, website and login times are
-dropped, because this repo is public); a body is cut to the part flow reads; repository objects are dropped from the
+dropped, because this repo is public); a body is cut to the part devflow reads; repository objects are dropped from the
 PR and the runs.
 
 | File | Capture |
 |---|---|
 | `issue-388.json` | GET issue 388, with `projects` and `content_version`; the body is cut to its criteria |
-| `comments-390.json` | GET comments of issue 390, a status comment written by hand (no flow marker) |
+| `comments-390.json` | GET comments of issue 390, a status comment written by hand (no devflow marker) |
 | `comments-empty.json` | GET comments of an issue with none |
 | `patch-issue-201.json` | PATCH an issue: **201 Created** (a comment PATCH answers 200), the body cut like `issue-388.json` |
-| `issue-408.json`, `patch-issue-408-201.json` | `flow body issue 408 --section "## Details"` on the real issue: its GET (`content_version` 0) and its PATCH (**201**, `content_version` 1); the body is cut to `## Details` and what follows |
-| `pull-412.json`, `patch-pull-412-201.json` | `flow body pr 412 --section "## Testing done"` on the real PR: its GET (`content_version` 0) and its PATCH (**201**, `content_version` 1); the body is cut to `## Testing done` and what follows |
+| `issue-408.json`, `patch-issue-408-201.json` | `devflow body issue 408 --section "## Details"` on the real issue: its GET (`content_version` 0) and its PATCH (**201**, `content_version` 1); the body is cut to `## Details` and what follows |
+| `pull-412.json`, `patch-pull-412-201.json` | `devflow body pr 412 --section "## Testing done"` on the real PR: its GET (`content_version` 0) and its PATCH (**201**, `content_version` 1); the body is cut to `## Testing done` and what follows |
 | `comment-1508-pr.json` | GET a comment of PR 22: `issue_url` empty, `pull_request_url` set (the mirror image of an issue's comment) |
 | `post-comment-201.json` | POST a comment: 201 |
 | `err-404.json` | the 404 body (`tea api` exits 0 on it) |
@@ -49,7 +49,7 @@ before the PR is ready (the brief lists what is still to capture):
 |---|---|---|
 | `issue-388-noboard.json` | `issue-388.json` | `projects` emptied |
 | `issue-388-closed.json` | `issue-388.json` | `state` set to `closed` |
-| `comments-flow.json` | `comments-390.json` | the body replaced by one in the shape flow writes (marker first line, three criteria, a log) |
+| `comments-flow.json` | `comments-390.json` | the body replaced by one in the shape devflow writes (marker first line, three criteria, a log) |
 | `comments-flow-other-user.json` | `comments-flow.json` | another author |
 | `patch-comment-200.json` | `post-comment-201.json` | the PATCH answer of a comment (status 200 is real) is assumed to be the comment |
 | `patch-issue-201-noboard.json` | `patch-issue-201.json` | `projects` emptied |
@@ -79,13 +79,13 @@ before the PR is ready (the brief lists what is still to capture):
 | `user.json` | the `user` object of the comments | `GET user` was not captured |
 | `issue-388-sections.json`, `-sections-moved`, `-dup`, `-unclosed`, `-nover` | `issue-388.json` | the body replaced by one with `## Plan` (holding a fenced `## Design`), `## Design` and `## Reference` and `content_version` 5; `moved` has another edit of the Plan and version 6 (the re-read after a 409); `dup` a second `## Design`; `unclosed` an unclosed fence at the end; `nover` has no `content_version` |
 | `patch-issue-sections-201.json`, `-nover`, `-strver` | `patch-issue-201.json` | the PATCH answer (201 is real) with `content_version` 7; without it; as the string `"7"` |
-| `pull-407-sections.json` | `pull-407-open.json` | the body replaced by one with `## What` and `## Lessons`, `content_version` 3 (the real one is 0: `flow body pr` also runs on it) |
+| `pull-407-sections.json` | `pull-407-open.json` | the body replaced by one with `## What` and `## Lessons`, `content_version` 3 (the real one is 0: `devflow body pr` also runs on it) |
 | `comment-8174.json` | `post-comment-201.json` | used as the GET of an issue comment (the real GET has the same keys), the body replaced by one with `## Notes` and `## Other` |
 | `comment-8174-other-user.json`, `-issue-1388`, `-other-repo`, `-issue-suffix`, `-moved` | `comment-8174.json` | another author; `issue_url` of issue 1388, of another repository, and with a `/x` suffix; `moved` has another edit of `## Other` (the re-read before the PATCH) |
-| `patch-comment-8174-200.json`, `patch-comment-1508-200.json` | `comment-8174.json`, `comment-1508-pr.json` | the PATCH answer of a comment (200 is real), assumed to be the comment with its new body; `flow body --comment` prints its `html_url` |
+| `patch-comment-8174-200.json`, `patch-comment-1508-200.json` | `comment-8174.json`, `comment-1508-pr.json` | the PATCH answer of a comment (200 is real), assumed to be the comment with its new body; `devflow body --comment` prints its `html_url` |
 
-The PATCH of a pull request answers 201, like an issue's (captured on PR 412), and flow takes nothing else. The merge
+The PATCH of a pull request answers 201, like an issue's (captured on PR 412), and devflow takes nothing else. The merge
 call's answer (200, empty, assumed) is still to be captured when a PR merges.
 
 Event names: the 50 most recent runs of this repo (2026-12-15) have only `pull_request` and `push`, fix-up pushes to
-open PRs included; no `pull_request_sync`. flow doesn't filter runs by event: any run of the commit counts.
+open PRs included; no `pull_request_sync`. devflow doesn't filter runs by event: any run of the commit counts.
