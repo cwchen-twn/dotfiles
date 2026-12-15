@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/rules-index lin
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/rules-index
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/rules-index test/shell-files
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
 .PHONY: test/snippets
@@ -77,6 +77,11 @@ test/budgets:
 .PHONY: test/rules-index
 test/rules-index:
 	scripts/check-rules-index-test.sh
+
+##test/shell-files: The shell lint list holds tracked and new untracked scripts, and skips ignored, deleted and template files
+.PHONY: test/shell-files
+test/shell-files:
+	scripts/shell-files-test.sh
 
 ##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
 .PHONY: audit
