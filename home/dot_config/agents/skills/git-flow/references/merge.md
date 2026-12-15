@@ -1,25 +1,18 @@
-# After the merge, stacked PRs, Renovate PRs
+# Merge fallbacks, stacked PRs, Renovate PRs
 
 Moved from §3 of SKILL.md.
 
-  1. **The target moved** (Gitea answers 405 or 409): **don't rebase locally and don't force-push.** Merge with
-     `"Do":"rebase"`: Gitea rebases the branch onto the target on the server and fast-forwards. History stays linear;
-     only the committer is rewritten. Never on a merge-back PR (§5): build a new merge-back branch instead.
-  2. **The server rebase conflicts:** stop and report. Never resolve it with a force-push.
+  On Gitea `flow merge <pr>` does both of these: when the target moved (405 or 409) it retries once with the server
+  rebase (`"Do":"rebase"`, never on a merge-back PR (§5): build a new merge-back branch instead; a conflict there stops
+  it and is reported), and after the merge it pulls, checks `git cherry origin/<target> <branch>` and only then
+  removes the worktree and branch (a `+` line stops it).
 
   On GitLab the same fallback is `glab mr merge <n> --rebase --yes` (forges.md), with the same merge-back exception.
   GitHub has no server-side fallback here: a local `git rebase origin/<target>` and `git push --force-with-lease` of
-  the branch run only when the user asks.
+  the branch run only when the user asks. After a GitLab or GitHub merge: `ExitWorktree` with `action: keep`,
+  `git pull --ff-only`, `git cherry origin/<target> <branch>` (all `-`: a server rebase gives new hashes, so
+  `merge-base --is-ancestor` lies), then `git worktree remove` and `git branch -D <branch>`.
 
-- After the merge: `ExitWorktree` with `action: keep` (back to the main checkout; in a session that started inside
-  the worktree it is a no-op, so prefix each command with `git -C <main checkout>`; a session that only cd'd into
-  the worktree to push, as in [worktrees.md, "The push"](worktrees.md#the-push), runs `cd <main checkout>` first, or
-  `git worktree remove` deletes its cwd), then
-  `git pull --ff-only`, then check the branch is on the target: `git cherry origin/<target> <branch>`. A server
-  rebase gives its commits new hashes, so `git merge-base --is-ancestor` says "not on the target" although the PR
-  merged; `git cherry` compares patches. When every line starts with `-`, run
-  `git worktree remove .claude/worktrees/<branch>` and `git branch -D <branch>` (`-D`: `-d` refuses after a
-  rebase). A line starting with `+` is a patch that isn't on the target: stop and report.
 - When the merged PR ends a stage (its OpenSpec change archived), the **handoff** skill files the next proposal's issue
   and launches its session.
 

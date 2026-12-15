@@ -2,12 +2,14 @@
 
 Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
 
-   `--no-track` keeps the branch from tracking `origin/<target>`: the first push sets its own upstream, and a stray
-   `git push` can't aim at the target. `.claude/` is gitignored globally, so a file tracked there (a repo skill) is
-   added with `git add -f` after `git ls-files --error-unmatch <file>` shows it is already tracked.
+   On Gitea `flow start <issue> <slug>` makes the worktree (a `--no-track` branch from `origin/<target>`, `mise trust`,
+   the status comment) and prints its path. On GitLab and GitHub:
+   `git fetch origin && git worktree add --no-track -b <issue>-<slug> .claude/worktrees/<issue>-<slug> origin/<target>`,
+   then `mise trust` there. `.claude/` is gitignored globally, so a file tracked there (a repo skill)
+   is added with `git add -f` after `git ls-files --error-unmatch <file>` shows it is already tracked.
 
-   Then `EnterWorktree` with `path: .claude/worktrees/48-git-flow` (not `name`: that picks its own branch name) and
-   `mise trust` there, since mise trusts by path. The pre-commit and pre-push hooks live in the shared `.git/hooks`,
+   Then `EnterWorktree` with `path: .claude/worktrees/48-git-flow` (not `name`: that picks its own branch name). The
+   pre-commit and pre-push hooks live in the shared `.git/hooks`,
    so the gate runs unchanged. A PreToolUse hook (`~/.claude/hooks/main-worktree-guard.sh`) denies Edit/Write in the
    main checkout of a repo with a Git profile, and `main-worktree-state.sh` (Bash, before and after each call)
    reports a change to that checkout's git state (new or discarded dirty files, a moved branch or HEAD) to the agent,
@@ -35,8 +37,8 @@ Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
      too. Seen once (hispydevelopteam/PoliciaAPI#181): a `git rm` of `.claude/skills/git-skill`, and an MR title
      naming the git skill and git-flow; the same forms passed in a dotfiles#229 probe, so the trigger is unknown.
      Seen in hispydevelopteam/his_internacion!596: a git command whose pattern or pathspec names git again
-     (`git grep g?t-skill -- ':!…'`), and a forge CLI call whose body is a `$(cat …)` substitution (`mkdir`, a
-     heredoc and `glab api … -f body="$(cat …)"` in one call; which part tripped it is unknown).
+     (`git grep g?t-skill -- ':!…'`), and a `glab api … -f body="$(cat …)"` call (with a `mkdir` and a heredoc in
+     one call; which part tripped it is unknown).
      What works:
   - Write multi-step work to a script in the worktree's gitignored `build/` with Write, and run it as
        `bash build/<script>.sh` or `python3 -I build/<script>.py`.
@@ -46,18 +48,14 @@ Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
   - When an argument names git again (a path, a pathspec, a search pattern, a PR title), keep it to one git
        call per command and spell the name another way: a glob for a path (`g?t-skill`), a regex dot for a
        `git grep` or `grep` pattern (`g.t-skill`). Otherwise put the command in a `build/` script.
-  - Put a forge call whose body comes from a file (a status comment, a PR body) in a `build/` script, as
-       his_internacion#404 did with `build/status.sh`, rather than a `$(cat …)` in the Bash call.
 
 ## The push
 
-SKILL.md "Ready to push", item 4. Push from inside the issue's worktree: first a Bash call of its own, `cd <worktree>`
-(in the main session, `cd` carries to the next call when it ends inside the working directories), then `git branch
---show-current` in its own call to confirm the cwd carried (it doesn't for a worktree outside the working directories,
-or after a reset to the start folder: then stop and say so), then `git push -u origin <branch>` alone (or, from
-outside the worktree, `git -C <worktree> push -u origin <branch>`). A session that entered with `EnterWorktree` is
-there already. After the merge, a session that only `cd`'d in goes back with `cd <main checkout>` before `git worktree
-remove`, since `ExitWorktree` doesn't move it (merge.md, "After the merge"). Two things to know:
+SKILL.md "Ready to push", item 4. On Gitea `flow ready` pushes (an explicit refspec, from the issue's worktree
+whatever the cwd). On GitLab and GitHub push from inside the issue's worktree as a Bash call of its own:
+`git -C <worktree> push -u origin <branch>`, or `cd <worktree>` first and then `git branch --show-current` in its own
+call to confirm the cwd carried (it doesn't for a worktree outside the working directories: then stop and say so). Two
+things to know:
 
 - The server protects the default branch and the profile's maintenance branch on Gitea (renovate-config's CLAUDE.md,
   "Branch protection"), so a push needs no hook: `-C` and `cd … &&` are both fine. Only a push that can carry a tag

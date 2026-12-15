@@ -5,10 +5,10 @@ points here.
 
 ## Gitea boards
 
-One board per owner (owner → project ID): `catopia` → Homelab (1), `cwchen-twn` → Workbench (2). Every new issue goes
-on its owner's board (git-flow §1; the call is in forges.md, "Add to board"). The Gitea API can't list projects, so
-the IDs live here; a new owner's board is one more entry. GitLab repos have no board: their issues carry no board
-entry.
+One board per owner, and the map (owner → project ID: `catopia` → Homelab, `cwchen-twn` → Workbench) lives in `flow`
+(`BOARDS` in `home/dot_local/bin/executable_flow`): `flow start` puts the issue on its owner's board. The Gitea API
+can't list projects, so a new owner's board is one more entry there. GitLab repos have no board: their issues carry no
+board entry.
 
 ## Branch protection
 
