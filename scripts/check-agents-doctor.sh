@@ -5,6 +5,10 @@
 # targets, Renovate config). The drifting repos are that copy with one thing removed, added or padded; the work repos'
 # shape (a Makefile without the contract targets, an oversized CLAUDE.md with no profile, a `git-skill`) is rebuilt with
 # example names, since this repo is public. Dead `paths:` globs (repo and user-level rules, an unreadable item, no repo scanned) have their own fixtures. Every case asserts the exit status and a fragment of the output.
+# A root scan also runs the PATH-shadow check, which calls chezmoi and reads PATH: every case runs with a stand-in
+# `chezmoi` (it prints absolute paths, one per line, as `chezmoi managed --include files --path-style absolute` does and
+# fails on any other arguments), a fixture HOME whose .local/bin holds the scripts it lists, and a PATH of the fixture
+# dirs first, so a machine's deployed ~/.local/bin and CI's missing one change nothing.
 #   scripts/check-agents-doctor.sh [path to agents-doctor]
 # shellcheck disable=SC2016 # the Makefile fixtures hold literal $(...)
 set -euo pipefail
@@ -145,8 +149,39 @@ git -C "$fx/group/sub/nested" init -q
 printf 'x\n' >"$fx/group/sub/nested/CLAUDE.md"
 mkdir -p "$fx/empty"
 
+# PATH-shadow check: a fixture HOME with three managed scripts, stand-in chezmoi variants, a dir that shadows one script.
+home=$fx/home
+mkdir -p "$home/.local/bin" "$fx/bin-ok" "$fx/bin-fail" "$fx/bin-empty" "$fx/shadow"
+for n in tool-a tool-b tool-c; do
+    printf '#!/bin/sh\n' >"$home/.local/bin/$n"
+    chmod +x "$home/.local/bin/$n"
+done
+printf '#!/bin/sh\n' >"$fx/shadow/tool-b"
+chmod +x "$fx/shadow/tool-b"
+# unmanaged tool in the directory: never checked, even though another dir shadows it
+printf '#!/bin/sh\n' >"$home/.local/bin/unmanaged"
+chmod +x "$home/.local/bin/unmanaged"
+printf '#!/bin/sh\n' >"$fx/shadow/unmanaged"
+chmod +x "$fx/shadow/unmanaged"
+cat >"$fx/bin-ok/chezmoi" <<'EOS'
+#!/bin/sh
+# the real command prints the absolute target path of each managed file, one per line
+[ "$*" = "managed --include files --path-style absolute $HOME/.local/bin" ] || { echo "stand-in chezmoi: unexpected arguments: $*" >&2; exit 64; }
+printf '%s\n' "$HOME/.local/bin/tool-a" "$HOME/.local/bin/tool-b" "$HOME/.local/bin/tool-c"
+EOS
+printf '#!/bin/sh\necho "chezmoi: source directory is not readable" >&2\nexit 1\n' >"$fx/bin-fail/chezmoi"
+printf '#!/bin/sh\nexit 0\n' >"$fx/bin-empty/chezmoi"
+chmod +x "$fx/bin-ok/chezmoi" "$fx/bin-fail/chezmoi" "$fx/bin-empty/chezmoi"
+# a PATH with the tools the script needs and no chezmoi
+mkdir -p "$fx/bin-nochezmoi"
+for n in env bash awk git find sort mktemp rm dirname basename wc tr head grep cat sed mkdir; do
+    ln -s "$(type -P "$n")" "$fx/bin-nochezmoi/$n"
+done
+# a root with one repo, so a root scan runs the machine-level checks and not only "no git checkout found"
+base=$home/.local/bin:$fx/bin-ok:$PATH
+
 fail=0
-# t <name> <expected status> <expected output fragment> [VAR=value...] <args...>
+# t <name> <expected status> <expected output fragment> [VAR=value...] <args...> (HOME and PATH are the fixture's unless a VAR=value overrides)
 t() {
     local name=$1 want=$2 frag=$3 out rc=0 envs=()
     shift 3
@@ -154,7 +189,7 @@ t() {
         envs+=("$1")
         shift
     done
-    out=$(env AGENTS_DOCTOR_SKILLS="$fx/skills" AGENTS_DOCTOR_ROOT="$fx/empty" AGENTS_DOCTOR_RULES="$fx/empty" ${envs[@]+"${envs[@]}"} "$script" "$@" 2>&1) || rc=$?
+    out=$(env HOME="$home" PATH="$base" AGENTS_DOCTOR_SKILLS="$fx/skills" AGENTS_DOCTOR_ROOT="$fx/empty" AGENTS_DOCTOR_RULES="$fx/empty" ${envs[@]+"${envs[@]}"} "$script" "$@" 2>&1) || rc=$?
     CASE_OUT=$out
     if [ "$rc" != "$want" ]; then
         echo "FAIL $name: exit $rc, expected $want: $out" >&2
@@ -246,6 +281,32 @@ t user-rules-space 2 "ERROR $fx/urules-space rules: go.md:2: cannot read this pa
 n user-rules-inline "ok    $fx/urules-inline rules"
 t user-rules-no-repo 2 "ERROR $fx/urules-live rules: no repo scanned" AGENTS_DOCTOR_RULES="$fx/urules-live"
 n user-rules-no-repo "ok    $fx/urules-live rules"
+# the PATH-shadow check: every managed script is the first match on PATH
+t path-ok 0 "ok    $home/.local/bin path" "$U"
+n path-ok "DRIFT"
+# mutation: a same-named executable in a dir ahead of ~/.local/bin
+t path-shadowed 1 "DRIFT $home/.local/bin path: tool-b resolves to $fx/shadow/tool-b, not $home/.local/bin/tool-b" "$U" PATH="$fx/shadow:$base"
+n path-shadowed "ok    $home/.local/bin path"
+n path-shadowed "tool-a resolves"
+n path-shadowed "unmanaged"
+# a script no PATH dir holds
+t path-missing 1 "DRIFT $home/.local/bin path: tool-a is not on PATH (expected $home/.local/bin/tool-a)" "$U" PATH="$fx/bin-ok:/usr/bin:/bin"
+n path-missing "ok    $home/.local/bin path"
+# a managed script without the exec bit: type -P still prints it
+chmod -x "$home/.local/bin/tool-c"
+t path-not-executable 1 "DRIFT $home/.local/bin path: tool-c is not executable ($home/.local/bin/tool-c)" "$U"
+n path-not-executable "ok    $home/.local/bin path"
+chmod +x "$home/.local/bin/tool-c"
+t path-chezmoi-fails 2 "ERROR $home/.local/bin path: chezmoi managed failed (exit 1): chezmoi: source directory is not readable" "$U" PATH="$home/.local/bin:$fx/bin-fail:$PATH"
+n path-chezmoi-fails "ok    $home/.local/bin path"
+t path-chezmoi-empty 2 "ERROR $home/.local/bin path: chezmoi lists no file managed in $home/.local/bin" "$U" PATH="$home/.local/bin:$fx/bin-empty:$PATH"
+n path-chezmoi-empty "ok    $home/.local/bin path"
+t path-no-chezmoi 2 "ERROR $home/.local/bin path: chezmoi is not on PATH" "$U" PATH="$home/.local/bin:$fx/bin-nochezmoi"
+n path-no-chezmoi "ok    $home/.local/bin path"
+# explicit repos: a machine-level check is not run against them
+t path-args 0 "SKIP  $home/.local/bin path: scripts in PATH order are checked on a root scan" "$(r clean)"
+n path-args "DRIFT"
+n path-args "ok    $home/.local/bin path"
 # a .git dir git cannot read is found by the scan but is not a scanned repo
 t user-rules-broken-git 2 "ERROR $fx/urules-live rules: no repo scanned" AGENTS_DOCTOR_ROOT="$fx/fakegit" AGENTS_DOCTOR_RULES="$fx/urules-live"
 t user-rules-bad-dir 2 "ERROR $fx/nope rules: rules directory $fx/nope is not a directory" "$U" AGENTS_DOCTOR_RULES="$fx/nope"

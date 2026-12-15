@@ -30,6 +30,17 @@
 #             arguments that line is a SKIP. A dir that is not the top of a git work tree is not scanned. That line is
 #             named after the rules directory. A `{a,b}` group is expanded first (git does not), and the entry is live
 #             when one alternative matches. A `paths` line other than `paths:` alone, or an empty list, is an ERROR.
+#   path      (machine level, one line named after ~/.local/bin) every script chezmoi manages in ~/.local/bin (the list
+#             is `chezmoi managed --include files --path-style absolute ~/.local/bin`, so it follows the source and
+#             .chezmoiignore, and an unmanaged tool in the directory is not checked) is the first match for its name on
+#             this session's PATH (`type -P`, same file or same inode), else DRIFT naming both paths: a mise install
+#             dir, a shim or another tool ahead of ~/.local/bin runs a different program under that name (flow, from
+#             pipx:gflow-cli, shadowed the git-flow script). A script on no PATH dir, or not executable, is DRIFT too.
+#             chezmoi missing, failing or listing nothing is an ERROR, never ok. It is here, not in a run_after_ chezmoi
+#             script, because it judges the PATH of the session that runs the tools: a run_after_ script sees the PATH
+#             chezmoi was started with, which on a fresh machine predates fish and mise, so it would fail falsely and
+#             abort the apply. Only a root scan (no repo arguments) runs it, with repo arguments that line is a SKIP,
+#             like the user-level rules line.
 # Lines: `ok    <repo> <check>`, `DRIFT <repo> <check>: <what>`, `SKIP  <repo> <check>: <why not applicable>`,
 # `ERROR <repo> <check>: <why it could not run>`. A check that cannot run is ERROR, never ok.
 # Exit status: 0 no drift, 1 drift, 2 an error (wins over drift).
@@ -396,6 +407,43 @@ check_user_rules() {
     if [ "$errors" = "$pre" ] && [ "$drift" = "$predrift" ]; then ok rules; fi
 }
 
+# check_path_shadow: each script chezmoi manages in ~/.local/bin is the first match for its name on PATH
+check_path_shadow() {
+    local bindir=$HOME/.local/bin out errf rc=0 f name found n=0 pre=$drift
+    repo=$bindir
+    if ! command -v chezmoi >/dev/null 2>&1; then
+        err path "chezmoi is not on PATH: cannot list the scripts it manages in $bindir"
+        return
+    fi
+    errf=$(mktemp)
+    out=$(chezmoi managed --include files --path-style absolute "$bindir" 2>"$errf") || rc=$?
+    if [ "$rc" != 0 ]; then
+        err path "chezmoi managed failed (exit $rc): $(head -n 1 "$errf")"
+        rm -f "$errf"
+        return
+    fi
+    rm -f "$errf"
+    hash -r # type -P searches PATH anyway; this drops a remembered location too
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        n=$((n + 1))
+        name=${f##*/}
+        found=$(type -P "$name" 2>/dev/null) || found="" # a missing name is a result, not a failure of the script
+        if [ -z "$found" ]; then
+            bad path "$name is not on PATH (expected $f)"
+        elif [ "$found" != "$f" ] && ! [ "$found" -ef "$f" ]; then
+            bad path "$name resolves to $found, not $f"
+        elif [ ! -x "$found" ]; then # type -P falls back to a file without the exec bit
+            bad path "$name is not executable ($f)"
+        fi
+    done <<<"$out"
+    if [ "$n" = 0 ]; then
+        err path "chezmoi lists no file managed in $bindir"
+    elif [ "$drift" = "$pre" ]; then
+        ok path
+    fi
+}
+
 check_repo() {
     dir=$1
     repo=$(basename "$dir")
@@ -456,6 +504,12 @@ if [ $# -gt 0 ]; then
     skip rules "user-level rules are checked on a root scan (no repo arguments), not against the repos named"
 else
     check_user_rules
+fi
+if [ $# -gt 0 ]; then
+    repo=$HOME/.local/bin
+    skip path "scripts in PATH order are checked on a root scan (no repo arguments), not against the repos named"
+else
+    check_path_shadow
 fi
 if [ "$repos" = 0 ] && [ "$pre" = 0 ]; then
     echo "agents-doctor: no git checkout found under $ROOTS" >&2
