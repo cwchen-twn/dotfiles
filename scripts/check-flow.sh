@@ -45,13 +45,43 @@ git -C "$fx/seed" commit -q -m seed
 git -C "$fx/seed" push -q "$bare" main
 
 repo=
-mk() { # mk <case> [origin url]: a clone whose origin URL is the forge's and whose fetches go to the bare repo
+cur=
+cbare=
+mk() { # mk <case> [origin url]: a clone whose origin URL is the forge's and whose fetches go to the case's bare copy
+    cur=$1
     repo=$fx/$1/dotfiles
+    cbare=$fx/$1/origin.git
     mkdir -p "$fx/$1"
-    git clone -q "$bare" "$repo"
+    cp -r "$bare" "$cbare"
+    git clone -q "$cbare" "$repo"
     git -C "$repo" remote set-url origin "${2:-$url}"
-    git -C "$repo" config "url.$bare.insteadOf" "${2:-$url}"
+    git -C "$repo" config "url.$cbare.insteadOf" "${2:-$url}"
     : >"$fx/$1/log"
+}
+mkbranch() { # mkbranch <branch> [0 for no commit]: a worktree of the case's clone with one commit on it
+    local w=$repo/.claude/worktrees/$1
+    git -C "$repo" worktree add -q --no-track -b "$1" "$w" origin/main
+    if [ "${2:-1}" = 1 ]; then
+        echo "$1" >"$w/change.txt"
+        git -C "$w" add change.txt
+        git -C "$w" commit -q -m "feat(x): a change"
+    fi
+}
+server_merge() { # server_merge ff|rebase|other <branch>: what Gitea does to the case's origin when it merges
+    if [ "$1" = ff ]; then
+        git -C "$repo" push -q origin "$2:main"
+        return
+    fi
+    local srv=$fx/$cur/srv
+    git clone -q "$cbare" "$srv"
+    echo other >"$srv/other.txt"
+    git -C "$srv" add other.txt
+    git -C "$srv" commit -q -m "other: a change from somewhere else"
+    if [ "$1" = rebase ]; then # the branch's patch lands with a new hash
+        git -C "$srv" fetch -q "$repo" "$2"
+        git -C "$srv" cherry-pick FETCH_HEAD >/dev/null
+    fi
+    git -C "$srv" push -q origin HEAD:main
 }
 
 fail=0
@@ -63,19 +93,24 @@ bad() {
 # t <name> <want status> <want last line, a glob> <want requests, one "METHOD endpoint" per line> -- <flow args>
 # Routes come from the ROUTES variable; LOGHAS lists fragments each request log must hold.
 LOGHAS=()
+EXTRA_ENV=()
+RUN_IN=
+WANT_PREV=
 t() {
     local name=$1 want=$2 last=$3 reqs=$4 out rc=0 got
     shift 5
     printf '%s\n' "${ROUTES:-}" >"$fx/$name/routes"
-    out=$(cd "$repo" && env PATH="$fx/bin:$PATH" FAKE_TEA_ROUTES="$fx/$name/routes" FAKE_TEA_LOG="$fx/$name/log" \
-        FLOW_TODAY=2026-12-15 python3 -I "$script" "$@" 2>&1) || rc=$?
+    out=$(cd "${RUN_IN:-$repo}" && env PATH="$fx/bin:$PATH" FAKE_TEA_ROUTES="$fx/$name/routes" FAKE_TEA_LOG="$fx/$name/log" \
+        FLOW_TODAY=2026-12-15 ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} python3 -I "$script" "$@" 2>&1) || rc=$?
     got=$(cut -d' ' -f1,2 "$fx/$name/log")
     if [ "$rc" != "$want" ]; then
         bad "$name" "exit $rc, expected $want: $out"
     elif [ -z "$out" ]; then
         bad "$name" "no output"
-    elif [[ $(printf '%s\n' "$out" | tail -n 1) != $last ]]; then
+    elif [[ $(printf '%s\n' "$out" | tail -n 1) != $last && $(printf '%s\n' "$out" | tail -n 1) != "$last" ]]; then
         bad "$name" "last line '$(printf '%s\n' "$out" | tail -n 1)' does not match '$last'"
+    elif [ -n "$WANT_PREV" ] && [[ $(printf '%s\n' "$out" | tail -n 2 | head -n 1) != "$WANT_PREV" ]]; then
+        bad "$name" "the line before the last is '$(printf '%s\n' "$out" | tail -n 2 | head -n 1)', expected '$WANT_PREV'"
     elif [ "$got" != "$reqs" ]; then
         bad "$name" "requests were:
 $got
@@ -92,6 +127,9 @@ $reqs"
         [ "$ok" = 1 ] && echo "ok   $name"
     fi
     LOGHAS=()
+    EXTRA_ENV=()
+    RUN_IN=
+    WANT_PREV=
 }
 
 o=repos/cwchen-twn/dotfiles
@@ -266,6 +304,431 @@ PATCH $o/issues/comments/8069" -- status 388 "done"
 mk status-no-line
 ROUTES=""
 t status-no-line 2 "*the following arguments are required: line" "" -- status 388
+
+# ---- the pure text functions ----
+if python3 -I "$fxdir/../../test_flow.py" >"$fx/unit.log" 2>&1; then echo "ok   unit tests"; else bad unit-tests "$(cat "$fx/unit.log")"; fi
+
+H=fab595344cd038c08e39af4e5c8104a68beb194e
+q_pull="GET $o/pulls/390"
+q_status="GET $o/commits/$H/status"
+q_merge="POST $o/pulls/390/merge"
+q_comment="PATCH $o/issues/comments/8069"
+r_status="GET $o/commits/$H/status 200 status-395.json"
+r_status_comment="GET user 200 user.json
+GET $o/issues/390/comments 200 comments-flow.json
+PATCH $o/issues/comments/8069 200 patch-comment-200.json"
+q_status_comment="GET user
+GET $o/issues/390/comments
+$q_comment"
+merged_sha=$H
+# the requests of a merge that gets through, after the class check (and with a WIP title to drop)
+q_merge_all="$q_pull
+$q_status
+PATCH $o/pulls/390
+$q_pull
+$q_merge
+$q_pull
+$q_status_comment"
+
+# merge_routes <first pull> <ready pull> [extra routes]: the PR as flow reads it before and after dropping WIP:
+merge_routes() {
+    ROUTES="GET $o/pulls/390 200 $1
+GET $o/pulls/390 200 $2
+GET $o/pulls/390 200 pull-390-merged.json
+$r_status
+PATCH $o/pulls/390 201 $2
+POST $o/pulls/390/merge 200 merge-200.txt
+$r_status_comment
+${3:-}"
+}
+merged_ok() { # merged_ok <case>: the worktree and the branch are gone
+    [ ! -e "$repo/.claude/worktrees/390-harness-log" ] || bad "$1" "the worktree is still there"
+    ! git -C "$repo" rev-parse --verify -q refs/heads/390-harness-log >/dev/null || bad "$1" "the branch is still there"
+}
+merged_kept() { # merged_kept <case>: nothing was removed
+    [ -e "$repo/.claude/worktrees/390-harness-log" ] || bad "$1" "the worktree was removed"
+    git -C "$repo" rev-parse --verify -q refs/heads/390-harness-log >/dev/null || bad "$1" "the branch was removed"
+}
+
+# ---- merge ----
+mk merge-planned
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+merge_routes pull-open-planned.json pull-open-planned-ready.json
+LOGHAS=('{"Do":"fast-forward-only","delete_branch_after_merge":true,"head_commit_id":"'"$H"'"}' 'merged as `'"$H"'`')
+t merge-planned 0 "$merged_sha" "$q_merge_all" -- merge 390
+merged_ok merge-planned
+
+mk merge-rebase-405
+mkbranch 390-harness-log
+server_merge rebase 390-harness-log
+merge_routes pull-open-planned.json pull-open-planned-ready.json
+ROUTES=${ROUTES/POST $o\/pulls\/390\/merge 200 merge-200.txt/POST $o\/pulls\/390\/merge 405 err-405-merge.json
+POST $o\/pulls\/390\/merge 200 merge-200.txt}
+LOGHAS=('"Do":"fast-forward-only"' '"Do":"rebase","delete_branch_after_merge":true,"head_commit_id":"'"$H"'"')
+t merge-rebase-405 0 "$merged_sha" "$q_pull
+$q_status
+PATCH $o/pulls/390
+$q_pull
+$q_merge
+$q_merge
+$q_pull
+$q_status_comment" -- merge 390
+merged_ok merge-rebase-405
+
+mk merge-rebase-409
+mkbranch 390-harness-log
+server_merge rebase 390-harness-log
+merge_routes pull-open-planned.json pull-open-planned-ready.json
+ROUTES=${ROUTES/POST $o\/pulls\/390\/merge 200 merge-200.txt/POST $o\/pulls\/390\/merge 409 err-409-content-version.json
+POST $o\/pulls\/390\/merge 200 merge-200.txt}
+t merge-rebase-409 0 "$merged_sha" "$q_pull
+$q_status
+PATCH $o/pulls/390
+$q_pull
+$q_merge
+$q_merge
+$q_pull
+$q_status_comment" -- merge 390
+merged_ok merge-rebase-409
+
+mk merge-rebase-twice
+mkbranch 390-harness-log
+merge_routes pull-open-planned.json pull-open-planned-ready.json
+ROUTES=${ROUTES/POST $o\/pulls\/390\/merge 200 merge-200.txt/POST $o\/pulls\/390\/merge 405 err-405-merge.json}
+t merge-rebase-twice 1 "flow: POST $o/pulls/390/merge: HTTP 405: stand-in: the target branch has moved" "$q_pull
+$q_status
+PATCH $o/pulls/390
+$q_pull
+$q_merge
+$q_merge" -- merge 390
+merged_kept merge-rebase-twice
+
+mk merge-back
+printf '# f\n\n## Git profile\n\n```text\ndefault-branch: main\nmaintenance-branch: release\n```\n' >"$repo/CLAUDE.md"
+ROUTES="GET $o/pulls/390 200 pull-open-mergeback.json
+$r_status
+POST $o/pulls/390/merge 405 err-405-merge.json
+POST $o/pulls/390/merge 200 merge-200.txt"
+t merge-back 1 "*a merge-back PR is never rebased on the server*" "$q_pull
+$q_status
+$q_pull
+$q_merge" -- merge 390 --asked
+
+mk merge-no-class
+ROUTES="GET $o/pulls/390 200 pull-open-plain.json
+GET $o/pulls/390/files 200 pull-files-code.json"
+t merge-no-class 1 "flow: PR 390 is in no agent-merge class (planned, docs, deps-minor): use --asked once the user says to" "$q_pull
+GET $o/pulls/390/files" -- merge 390
+
+mk merge-docs
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+merge_routes pull-open-plain.json pull-open-plain-ready.json "GET $o/pulls/390/files 200 pull-files-docs.json"
+t merge-docs 0 "$merged_sha" "$q_pull
+GET $o/pulls/390/files
+$q_status
+PATCH $o/pulls/390
+$q_pull
+$q_merge
+$q_pull
+$q_status_comment" -- merge 390
+merged_ok merge-docs
+
+mk merge-docs-agents
+ROUTES="GET $o/pulls/390 200 pull-open-plain.json
+GET $o/pulls/390/files 200 pull-files-agents.json"
+t merge-docs-agents 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+GET $o/pulls/390/files" -- merge 390
+
+mk merge-asked
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+merge_routes pull-open-plain.json pull-open-plain-ready.json
+t merge-asked 0 "$merged_sha" "$q_merge_all" -- merge 390 --asked
+merged_ok merge-asked
+mk merge-asked-eq
+ROUTES="GET $o/pulls/390 200 pull-open-plain.json
+GET $o/pulls/390/files 200 pull-files-code.json"
+t merge-asked-eq 2 "*--asked: ignored explicit argument*" "" -- merge 390 --asked=1
+
+mk merge-deps-minor
+merge_routes pull-open-renovate.json pull-open-renovate.json
+ROUTES=${ROUTES/PATCH $o\/pulls\/390 201 pull-open-renovate.json/}
+t merge-deps-minor 0 "$merged_sha" "$q_pull
+$q_status
+$q_pull
+$q_merge
+$q_pull" -- merge 390
+
+mk merge-deps-major
+ROUTES="GET $o/pulls/390 200 pull-open-renovate-major.json
+GET $o/pulls/390/files 200 pull-files-code.json"
+t merge-deps-major 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+GET $o/pulls/390/files" -- merge 390
+
+mk merge-ci-failure
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-failure.json"
+t merge-ci-failure 1 "flow: PR 390: CI is failure on $H" "$q_pull
+$q_status" -- merge 390
+
+mk merge-head-moved
+other=0123456789abcdef0123456789abcdef01234567
+ROUTES="GET $o/pulls/390 200 pull-open-planned-moved.json
+GET $o/commits/$other/status 200 status-395.json"
+t merge-head-moved 1 "flow: PR 390: CI's status is for $H, not the head $other" "$q_pull
+GET $o/commits/$other/status" -- merge 390
+
+mk merge-no-ci
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+merge_routes pull-open-planned.json pull-open-planned-ready.json "GET $o/actions/runs?head_sha=$H 200 runs-empty.json"
+ROUTES=${ROUTES/$r_status/GET $o/commits/$H/status 200 status-pending.json}
+t merge-no-ci 0 "$merged_sha" "$q_pull
+$q_status
+GET $o/actions/runs?head_sha=$H
+PATCH $o/pulls/390
+$q_pull
+$q_merge
+$q_pull
+$q_status_comment" -- merge 390
+merged_ok merge-no-ci
+
+mk merge-ci-unfinished
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-395.json"
+t merge-ci-unfinished 1 "flow: PR 390: CI has not finished on $H" "$q_pull
+$q_status
+GET $o/actions/runs?head_sha=$H" -- merge 390
+
+mk merge-not-mergeable
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/pulls/390 200 pull-open-planned-notmergeable.json
+$r_status
+PATCH $o/pulls/390 201 pull-open-planned-notmergeable.json"
+t merge-not-mergeable 1 "flow: PR 390 is not mergeable*" "$q_pull
+$q_status
+PATCH $o/pulls/390
+$q_pull" -- merge 390
+
+mk merge-cherry-plus
+mkbranch 390-harness-log
+server_merge other 390-harness-log
+merge_routes pull-open-planned.json pull-open-planned-ready.json
+t merge-cherry-plus 1 "flow: merged as $H, but git cherry shows 1 patch(es) of 390-harness-log not on origin/main (+ *): nothing was removed" "$q_merge_all" -- merge 390
+merged_kept merge-cherry-plus
+
+mk merge-closed
+ROUTES="GET $o/pulls/395 200 pull-395.json"
+t merge-closed 1 "flow: PR 395 is closed, not open" "GET $o/pulls/395" -- merge 395
+
+mk merge-404
+ROUTES="GET $o/pulls/390 404 err-404.json"
+t merge-404 1 "flow: GET $o/pulls/390: HTTP 404: not found" "$q_pull" -- merge 390
+
+mk merge-bad-label
+ROUTES="GET $o/pulls/390 200 pull-open-badlabel.json"
+t merge-bad-label 1 "flow: PR 390: the head label '390-x;id' fails the allowlist" "$q_pull" -- merge 390
+
+# ---- ready ----
+body=$fx/pr.md
+printf 'Closes #388\n\n## What\n\n- x\n' >"$body"
+q_ready="GET $o/issues/388
+POST $o/pulls
+GET user
+$q_comments
+$q_post"
+r_ready="$r_issue
+POST $o/pulls 201 post-pull-201.json
+$r_user
+$r_comments
+$r_post"
+
+mk ready-ok
+mkbranch 388-paved-road
+ROUTES=$r_ready
+LOGHAS=('"base":"main"' '"head":"388-paved-road"' '"title":"WIP: feat(x): a change"' 'draft PR #77 opened')
+t ready-ok 0 "77" "$q_ready" -- ready 388 --body-file "$body"
+[ "$(git -C "$cbare" rev-parse 388-paved-road)" = "$(git -C "$repo/.claude/worktrees/388-paved-road" rev-parse HEAD)" ] || bad ready-ok "the branch was not pushed"
+[ -z "$(git -C "$cbare" tag)" ] || bad ready-ok "a tag was pushed"
+
+mk ready-from-elsewhere
+mkbranch 388-paved-road
+ROUTES=$r_ready
+RUN_IN=$repo/.claude/worktrees/388-paved-road
+t ready-from-elsewhere 0 "77" "$q_ready" -- ready 388 --body-file "$body"
+
+mk ready-merge-agent
+mkbranch 388-paved-road
+ROUTES="GET $o/issues/388 200 issue-388-merge-agent.json"
+t ready-merge-agent 1 "flow: the plan of issue 388 says Merge: agent, so $body needs the line 'Merge: agent (agreed in plan)'" "$q_issue" -- ready 388 --body-file "$body"
+git -C "$cbare" rev-parse -q --verify refs/heads/388-paved-road >/dev/null && bad ready-merge-agent "the branch was pushed"
+
+mk ready-merge-agent-ok
+mkbranch 388-paved-road
+printf 'Closes #388\n\nMerge: agent (agreed in plan)\n' >"$fx/pr-agent.md"
+ROUTES="GET $o/issues/388 200 issue-388-merge-agent.json
+POST $o/pulls 201 post-pull-201.json
+$r_user
+$r_comments
+$r_post"
+LOGHAS=('Merge: agent (agreed in plan)')
+t ready-merge-agent-ok 0 "77" "$q_ready" -- ready 388 --body-file "$fx/pr-agent.md"
+
+mk ready-dirty
+mkbranch 388-paved-road
+echo x >"$repo/.claude/worktrees/388-paved-road/untracked.txt"
+ROUTES=""
+t ready-dirty 1 "flow: $repo/.claude/worktrees/388-paved-road has uncommitted changes" "" -- ready 388 --body-file "$body"
+
+mk ready-no-commits
+mkbranch 388-paved-road 0
+ROUTES=""
+t ready-no-commits 1 "flow: 388-paved-road has no commits beyond origin/main" "" -- ready 388 --body-file "$body"
+
+mk ready-wrong-branch
+mkdir -p "$repo/.claude/worktrees"
+git -C "$repo" worktree add -q --no-track -b other-branch "$repo/.claude/worktrees/388-x" origin/main
+ROUTES=""
+t ready-wrong-branch 1 "flow: $repo/.claude/worktrees/388-x is on branch 'other-branch', not 388-<slug>" "" -- ready 388 --body-file "$body"
+
+mk ready-no-worktree
+ROUTES=""
+t ready-no-worktree 1 "flow: expected one worktree .claude/worktrees/388-*, found 0" "" -- ready 388 --body-file "$body"
+
+mk ready-no-closes
+mkbranch 388-paved-road
+printf 'no closing line\n' >"$fx/pr-bad.md"
+ROUTES=""
+t ready-no-closes 1 "flow: $fx/pr-bad.md lacks the line 'Closes #388'" "" -- ready 388 --body-file "$fx/pr-bad.md"
+
+mk ready-no-number
+mkbranch 388-paved-road
+ROUTES="$r_issue
+POST $o/pulls 201 post-pull-201-nonumber.json"
+t ready-no-number 1 "flow: the PR was created but the answer has no usable number (None): look it up by hand" "$q_issue
+POST $o/pulls" -- ready 388 --body-file "$body"
+
+mk ready-pr-exists
+mkbranch 388-paved-road
+ROUTES="$r_issue
+POST $o/pulls 409 err-409-content-version.json"
+t ready-pr-exists 1 "flow: POST $o/pulls: HTTP 409: the issue is already changed" "$q_issue
+POST $o/pulls" -- ready 388 --body-file "$body"
+
+# ---- ci-wait ----
+mk ci-success
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/commits/$H/status 200 status-395.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+WANT_PREV=$H
+t ci-success 0 "success" "$q_pull
+$q_status
+$q_status
+$q_status" -- ci-wait 390
+
+mk ci-failure
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-failure.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+WANT_PREV=$H
+t ci-failure 0 "failure" "$q_pull
+$q_status" -- ci-wait 390
+
+mk ci-no-ci
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-empty.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+WANT_PREV=$H
+t ci-no-ci 0 "no-ci" "$q_pull
+$q_status
+$q_status
+$q_status
+GET $o/actions/runs?head_sha=$H" -- ci-wait 390
+
+mk ci-timeout
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-pending.json
+GET $o/actions/runs?head_sha=$H 200 runs-395.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0 FLOW_CI_POLLS=4)
+WANT_PREV=$H
+t ci-timeout 0 "timeout" "$q_pull
+$q_status
+$q_status
+$q_status
+GET $o/actions/runs?head_sha=$H
+$q_status" -- ci-wait 390
+
+mk ci-error
+ROUTES="GET $o/pulls/390 404 err-404.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0)
+t ci-error 1 "error" "$q_pull" -- ci-wait 390
+
+mk ci-cwd
+mkbranch 390-harness-log 0
+ROUTES="GET $o/pulls/390 200 pull-open-planned.json
+GET $o/commits/$H/status 200 status-395.json"
+EXTRA_ENV=(FLOW_CI_INTERVAL=0 FAKE_TEA_CWD="$fx/ci-cwd/cwd")
+RUN_IN=$repo/.claude/worktrees/390-harness-log
+t ci-cwd 0 "success" "$q_pull
+$q_status" -- ci-wait 390
+[ "$(sort -u "$fx/ci-cwd/cwd")" = "$repo" ] || bad ci-cwd "ci-wait ran from $(sort -u "$fx/ci-cwd/cwd" | tr '\n' ' ')instead of the main checkout"
+
+# a TERM prints `killed` as the last word
+mk ci-killed
+printf '%s\n' "GET $o/pulls/390 200 pull-open-planned.json" "GET $o/commits/$H/status 200 status-pending.json" >"$fx/ci-killed/routes"
+(cd "$repo" && exec env PATH="$fx/bin:$PATH" FAKE_TEA_ROUTES="$fx/ci-killed/routes" FAKE_TEA_LOG="$fx/ci-killed/log" \
+    FLOW_CI_INTERVAL=30 python3 -I "$script" ci-wait 390) >"$fx/ci-killed/out" 2>&1 &
+pid=$!
+for _ in $(seq 100); do
+    [ "$(wc -l <"$fx/ci-killed/log")" -ge 2 ] && break
+    sleep 0.1
+done
+kill -TERM "$pid"
+rc=0
+wait "$pid" || rc=$?
+if [ "$rc" != 143 ] || [ "$(tail -n 1 "$fx/ci-killed/out")" != killed ]; then
+    bad ci-killed "exit $rc, output: $(cat "$fx/ci-killed/out")"
+else
+    echo "ok   ci-killed"
+fi
+
+# ---- lessons ----
+mk lessons-list
+ROUTES="GET $o/pulls/390 200 pull-lessons.json"
+t lessons-list 0 '[{"n": 1, "text": "First lesson, continued on a second line."}, {"n": 2, "text": "Second lesson"}]' "$q_pull" -- lessons 390
+
+mk lessons-none
+ROUTES="GET $o/pulls/390 200 pull-lessons-none.json"
+t lessons-none 0 '[]' "$q_pull" -- lessons 390
+
+mk lessons-nosection
+ROUTES="GET $o/pulls/390 200 pull-lessons-nosection.json"
+t lessons-nosection 1 "flow: PR 390 has no ## Lessons section" "$q_pull" -- lessons 390
+
+mk lessons-filed
+ROUTES="GET $o/pulls/390 200 pull-lessons.json
+PATCH $o/pulls/390 201 pull-lessons.json"
+LOGHAS=('Filed: cwchen-twn/dotfiles#123, cwchen-twn/dotfiles#124' '- Second lesson\n\nFiled:' '## Before merge' '"content_version":2')
+t lessons-filed 0 "Filed: cwchen-twn/dotfiles#123, cwchen-twn/dotfiles#124" "$q_pull
+PATCH $o/pulls/390" -- lessons 390 --filed cwchen-twn/dotfiles#123 cwchen-twn/dotfiles#124
+
+mk lessons-filed-bad
+ROUTES="GET $o/pulls/390 200 pull-lessons.json"
+t lessons-filed-bad 2 "flow: 'x;id' is not <owner>/<repo>#<n>" "$q_pull" -- lessons 390 --filed 'x;id'
+
+mk lessons-filed-409
+ROUTES="GET $o/pulls/390 200 pull-lessons.json
+PATCH $o/pulls/390 409 err-409-content-version.json"
+t lessons-filed-409 1 "flow: PATCH $o/pulls/390: HTTP 409: the issue is already changed" "$q_pull
+PATCH $o/pulls/390
+$q_pull
+PATCH $o/pulls/390" -- lessons 390 --filed a/b#1
 
 # ---- the fake tea itself fails loud ----
 : >"$fx/fake-routes"

@@ -4,12 +4,21 @@
   flow start <issue> <slug>                        board check, worktree, status comment; last line: the worktree path
   flow status <issue> [--check N]... [--] <line>   tick criteria by number and append a dated log line to the status
                                                    comment (created when there is none); last line: its URL
+  flow ready <issue> --body-file FILE              push the issue's branch and open the draft PR; last line: its number
+  flow ci-wait <pr>                                poll the head commit's CI; last two lines: the sha, then one word:
+                                                   success failure error no-ci timeout killed
+  flow merge <pr> [--asked]                        merge an agent-class PR (or any, with --asked) and clean up; last
+                                                   line: the merged sha
+  flow lessons <pr> [--filed REF]...               the PR's `## Lessons` items as JSON, or record what was filed
 
 Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md
 of the main checkout, and allowlists every name it reads from git or the API before it lands in a command.
 Gitea only: on a GitHub or GitLab origin every command exits 2. Every tea call is `tea api -i` and fails loud on
 an unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a failure, 2 a usage error or a forge that
 is not Gitea. Test: scripts/check-flow.sh (a fake tea and a git fixture); fixtures: scripts/fixtures/flow/.
+
+ci-wait reads FLOW_CI_INTERVAL (seconds between polls, default 20) and FLOW_CI_POLLS (default 90), so a test can
+shorten them.
 
 The owner -> board map (one project per owner on the personal Gitea) lives in BOARDS below.
 """
@@ -21,8 +30,10 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 
 # owner -> project (board) id. The Gitea API can't list projects, so the ids live here: a new owner is one more entry.
 BOARDS = {"catopia": 1, "cwchen-twn": 2}
@@ -61,8 +72,8 @@ def run(cmd, cwd=None, timeout=120):
     return p
 
 
-def git(*args, cwd):
-    p = run(["git", *args], cwd=cwd)
+def git(*args, cwd, timeout=120):
+    p = run(["git", *args], cwd=cwd, timeout=timeout)
     if p.returncode:
         die(f"git {' '.join(args[:2])} failed: {(p.stderr or p.stdout).strip()}")
     return p.stdout.strip()
@@ -180,20 +191,29 @@ def get_issue(ctx, n):
     return issue
 
 
-def patch_issue(ctx, n, issue, mutate):
-    """PATCH an issue with the content_version just read; on a 409 re-read once and retry, then fail loud."""
+def patch_edit(ctx, kind, n, obj, mutate, ok):
+    """PATCH an issue or PR with the content_version just read; on a 409 re-read once and retry, then fail loud."""
     for attempt in (1, 2):
-        edit = mutate(issue)
+        edit = mutate(obj)
         if edit is None:
-            return issue
+            return obj
         try:
-            # the real server answers a PATCH of an issue 201 Created (a PATCH of a comment answers 200)
-            body = dict(edit, content_version=issue["content_version"])
-            return api("PATCH", ctx.path(f"issues/{n}"), body, ok=(201,))
+            body = dict(edit, content_version=obj["content_version"])
+            return api("PATCH", ctx.path(f"{kind}/{n}"), body, ok=ok)
         except ApiError as e:
             if e.code != 409 or attempt == 2:
                 raise
-        issue = get_issue(ctx, n)
+        obj = api_get(ctx, f"{kind}/{n}")
+
+
+def patch_issue(ctx, n, issue, mutate):
+    # the real server answers a PATCH of an issue 201 Created (a PATCH of a comment answers 200)
+    return patch_edit(ctx, "issues", n, issue, mutate, (201,))
+
+
+def patch_pull(ctx, n, pr, mutate):
+    # not captured: assumed to answer like an issue (201), 200 tolerated until a real capture says which
+    return patch_edit(ctx, "pulls", n, pr, mutate, (200, 201))
 
 
 # ---- the status comment ----
@@ -309,6 +329,348 @@ def cmd_status(ctx, a):
     print(update_status(ctx, a.issue, a.check, " ".join(a.line)))
 
 
+# ---- Markdown sections ----
+
+
+def _fence(line, open_):
+    """The fence state after a line: (char, length) inside a fenced block, None outside."""
+    m = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+    if not m:
+        return open_
+    ch, n = m.group(1)[0], len(m.group(1))
+    if open_ is None:
+        return None if (ch == "`" and "`" in m.group(2)) else (ch, n)
+    if ch == open_[0] and n >= open_[1] and not m.group(2).strip():
+        return None
+    return open_
+
+
+def headings(lines):
+    """(index, line) of every `## ` heading outside a fenced block."""
+    out, fence = [], None
+    for i, ln in enumerate(lines):
+        if fence is None and re.match(r"^## ", ln):
+            out.append((i, ln.rstrip()))
+        fence = _fence(ln, fence)
+    return out
+
+
+def get_section(body, heading):
+    """The text under the `## <heading>` line (exact match), or None."""
+    lines = body.split("\n")
+    hs = headings(lines)
+    for k, (i, ln) in enumerate(hs):
+        if ln == f"## {heading}":
+            end = hs[k + 1][0] if k + 1 < len(hs) else len(lines)
+            return "\n".join(lines[i + 1 : end]).strip("\n")
+    return None
+
+
+def replace_section(body, heading, text):
+    """Replace the `## <heading>` section of a Markdown body (exact heading, outside fenced blocks); append it before
+    `## Reference`, or at the end, when there is none. The text of the other sections is untouched."""
+    lines = body.split("\n")
+    hs = headings(lines)
+    block = [f"## {heading}", "", *text.strip("\n").split("\n"), ""]
+    for k, (i, ln) in enumerate(hs):
+        if ln == f"## {heading}":
+            end = hs[k + 1][0] if k + 1 < len(hs) else len(lines)
+            out = lines[:i] + block + lines[end:]
+            break
+    else:
+        at = next((i for i, ln in hs if ln == "## Reference"), None)
+        if at is None:
+            while lines and not lines[-1].strip():
+                lines.pop()
+            out = lines + [""] + block if lines else block
+        else:
+            out = lines[:at] + block + lines[at:]
+    while out and not out[-1].strip():
+        out.pop()
+    return "\n".join(out) + ("\n" if body.endswith("\n") or not body else "")
+
+
+# ---- pull requests ----
+
+
+def get_pull(ctx, n):
+    pr = api_get(ctx, f"pulls/{n}")
+    if not isinstance(pr, dict) or pr.get("number") != n:
+        die(f"PR {n}: the answer is not that PR")
+    return pr
+
+
+def head_sha(pr):
+    sha = (pr.get("head") or {}).get("sha") or ""
+    if not SHA_RE.match(sha):
+        die("the PR's head sha fails the allowlist")
+    return sha
+
+
+def pr_issue(pr, branch):
+    """The issue a PR belongs to: its branch number, else the `Closes #N` of its body."""
+    m = re.match(r"^([0-9]+)-", branch or "")
+    m = m or re.search(r"\b(?:Closes|Fixes|Resolves) #([0-9]+)\b", pr.get("body") or "")
+    return int(m.group(1)) if m else None
+
+
+def ci_state(ctx, sha):
+    """The `(pull_request)` check of a commit: (state, status answer), state None when there is none yet."""
+    st = api_get(ctx, f"commits/{sha}/status")
+    if not isinstance(st, dict):
+        die(f"commits/{sha}/status: the answer is not an object")
+    states = [c.get("status") for c in st.get("statuses") or [] if str(c.get("context", "")).endswith("(pull_request)")]
+    if not states:
+        return None, st
+    bad = [x for x in states if x in ("failure", "error")]
+    return (bad[0] if bad else "success" if all(x == "success" for x in states) else "pending"), st
+
+
+def no_runs(ctx, sha):
+    runs = api_get(ctx, f"actions/runs?head_sha={sha}")
+    if not isinstance(runs, dict) or not isinstance(runs.get("total_count"), int):
+        die("actions/runs: the answer has no total_count")
+    return runs["total_count"] == 0
+
+
+def cmd_ready(ctx, a):
+    n = a.issue
+    found = sorted((ctx.main / ".claude" / "worktrees").glob(f"{n}-*"))
+    if len(found) != 1:
+        die(f"expected one worktree .claude/worktrees/{n}-*, found {len(found)}")
+    wt = found[0]
+    branch = git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt)
+    if not BRANCH_RE.match(branch) or not branch.startswith(f"{n}-"):
+        die(f"{wt} is on branch {branch!r}, not {n}-<slug>")
+    if git("status", "--porcelain", cwd=wt):
+        die(f"{wt} has uncommitted changes")
+    base = f"origin/{ctx.default}"
+    subjects = git("log", "--reverse", "--format=%s", f"{base}..HEAD", cwd=wt).splitlines()
+    if not subjects:
+        die(f"{branch} has no commits beyond {base}")
+    body_file = pathlib.Path(a.body_file)
+    if not body_file.is_file():
+        die(f"{body_file} is not a file")
+    body = body_file.read_text()
+    if not re.search(rf"^Closes #{n}\b", body, re.M):
+        die(f"{body_file} lacks the line 'Closes #{n}'")
+    issue = get_issue(ctx, n)
+    if issue.get("state") != "open":
+        die(f"issue {n} is {issue.get('state')}, not open")
+    if re.search(
+        r"^Merge: agent\b", issue.get("body") or "", re.M
+    ) and "Merge: agent (agreed in plan)" not in body.split("\n"):
+        die(f"the plan of issue {n} says Merge: agent, so {body_file} needs the line 'Merge: agent (agreed in plan)'")
+    title = "WIP: " + re.sub(r"^WIP:\s*", "", subjects[0])
+
+    git("push", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}", cwd=wt, timeout=1800)
+    pr = api(
+        "POST",
+        ctx.path("pulls"),
+        {"title": title, "body": body, "head": branch, "base": ctx.default},
+        ok=(201,),
+    )
+    num = pr.get("number") if isinstance(pr, dict) else None
+    if isinstance(num, bool) or not isinstance(num, int) or num < 1:
+        die(f"the PR was created but the answer has no usable number ({num!r}): look it up by hand")
+    update_status(ctx, n, [], f"draft PR #{num} opened: {pr.get('html_url', '')}", issue)
+    print(num)
+
+
+def cmd_ci_wait(ctx, a):
+    os.chdir(ctx.main)  # removing a worktree after another PR's merge must not take this process's cwd with it
+    interval = float(os.environ.get("FLOW_CI_INTERVAL", "20"))
+    polls = int(os.environ.get("FLOW_CI_POLLS", "90"))
+
+    def killed(*_):
+        print("killed", flush=True)
+        os._exit(143)
+
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, killed)
+    try:
+        sha = head_sha(get_pull(ctx, a.pr))
+        print(sha, flush=True)
+        for i in range(1, polls + 1):
+            state, _ = ci_state(ctx, sha)
+            if state in ("success", "failure", "error"):
+                print(state)
+                return
+            # Gitea creates the runs when the push lands: none by the third poll means the workflows' paths
+            # filters skipped it
+            if state is None and i == 3 and no_runs(ctx, sha):
+                print("no-ci")
+                return
+            if i < polls:
+                time.sleep(interval)
+    except ApiError as e:
+        print(f"flow: {e}", file=sys.stderr, flush=True)
+        print("error")
+        sys.exit(1)
+    print("timeout")
+
+
+def pr_class(ctx, pr, label):
+    """The agent-merge class of a PR from server state (planned, deps-minor, docs), or None."""
+    allowed = {c.strip() for c in ctx.profile.get("auto-merge", "docs,deps-minor,planned").split(",")}
+    if "Merge: agent (agreed in plan)" in (pr.get("body") or "").split("\n") and "planned" in allowed:
+        return "planned"
+    if "deps-minor" in allowed and label.startswith("renovate/"):
+        words = " ".join([pr.get("title") or "", *[str(x.get("name", "")) for x in pr.get("labels") or []]]).lower()
+        if re.search(r"\b(patch|minor)\b", words) and not re.search(r"\bmajor\b", words):
+            return "deps-minor"
+    if "docs" in allowed:
+        files = api_get(ctx, f"pulls/{pr['number']}/files")
+        names = [f.get("filename") or "" for f in files or []] if isinstance(files, list) else None
+        if not names:
+            die(f"PR {pr['number']}: the file list is empty or not a list")
+        agents = re.compile(r"^(\.claude/|CLAUDE\.md$|AGENTS\.md$)|(^|/)(skills|agents|hooks|rules)/")
+        if all((x.endswith(".md") or x.startswith("docs/")) and not agents.search(x) for x in names):
+            return "docs"
+    return None
+
+
+def cmd_merge(ctx, a):
+    os.chdir(ctx.main)  # the worktree removed below must not be this process's cwd
+    n = a.pr
+    pr = get_pull(ctx, n)
+    if pr.get("state") != "open":
+        die(f"PR {n} is {pr.get('state')}, not open")
+    label = (pr.get("head") or {}).get("label") or ""
+    base = (pr.get("base") or {}).get("ref") or ""
+    merge_back = ctx.maintenance not in ("", "none") and label == ctx.maintenance
+    if not (BRANCH_RE.match(label) or merge_back or (label.startswith("renovate/") and ref_ok(label))):
+        die(f"PR {n}: the head label {label!r} fails the allowlist")
+    if not ref_ok(base):
+        die(f"PR {n}: the base {base!r} fails the allowlist")
+    sha = head_sha(pr)
+
+    cls = None
+    if not a.asked:
+        cls = pr_class(ctx, pr, label)
+        if cls is None:
+            die(f"PR {n} is in no agent-merge class (planned, docs, deps-minor): use --asked once the user says to")
+    state, st = ci_state(ctx, sha)
+    if st.get("sha") != sha:
+        die(f"PR {n}: CI's status is for {st.get('sha')}, not the head {sha}")
+    if state is None:
+        if not no_runs(ctx, sha):
+            die(f"PR {n}: CI has not finished on {sha}")
+        if cls == "deps-minor":
+            die(f"PR {n}: no CI ran on {sha}, and a deps-minor PR waits for the user (--asked)")
+        print(f"flow: no CI ran on {sha}: merging on the pre-push gate alone", file=sys.stderr, flush=True)
+    elif state != "success":
+        die(f"PR {n}: CI is {state} on {sha}")
+
+    def ready(cur):
+        title = re.sub(r"^WIP:\s*", "", cur.get("title") or "")
+        return None if title == cur.get("title") else {"title": title}
+
+    patch_pull(ctx, n, pr, ready)
+    pr = get_pull(ctx, n)
+    if head_sha(pr) != sha:
+        die(f"PR {n}: the head moved to {head_sha(pr)} while merging; CI passed on {sha}")
+    if pr.get("mergeable") is not True:
+        die(f"PR {n} is not mergeable: check whether {base} moved (a conflict is the user's to resolve)")
+
+    def post(do):
+        body = {"Do": do, "head_commit_id": sha, "delete_branch_after_merge": True}
+        return api("POST", ctx.path(f"pulls/{n}/merge"), body, ok=(200,))
+
+    try:
+        post("fast-forward-only")
+    except ApiError as e:
+        if e.code not in (405, 409):
+            raise
+        if merge_back:
+            die(f"{e} -- a merge-back PR is never rebased on the server (it would drop its merge commit)")
+        post("rebase")
+    done = get_pull(ctx, n)
+    merged = done.get("merge_commit_sha") or ""
+    if done.get("merged") is not True or not SHA_RE.match(merged):
+        die(f"PR {n}: the merge call answered, but the PR does not read as merged with a merge sha")
+
+    issue = pr_issue(done, label)
+    if issue:
+        update_status(ctx, issue, [], f"PR #{n} merged as `{merged}`")
+    cleanup(ctx, label, base, merged)
+    print(merged)
+
+
+def cleanup(ctx, branch, base, merged):
+    """After the merge: update the main checkout, prove with git cherry that every patch is on the target, then
+    remove the worktree and the branch. A `+` line stops it before anything is removed."""
+    if not BRANCH_RE.match(branch):
+        return  # a Renovate or merge-back branch has no local worktree here
+    if run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=ctx.main).returncode:
+        return
+    git("fetch", "origin", cwd=ctx.main)
+    if git("rev-parse", "--abbrev-ref", "HEAD", cwd=ctx.main) == base:
+        git("pull", "--ff-only", cwd=ctx.main)
+    cherry = git("cherry", f"origin/{base}", branch, cwd=ctx.main).splitlines()
+    plus = [ln for ln in cherry if ln.startswith("+")]
+    if plus:
+        die(
+            f"merged as {merged}, but git cherry shows {len(plus)} patch(es) of {branch} not on origin/{base} "
+            f"({plus[0]}): nothing was removed"
+        )
+    wt = ctx.main / ".claude" / "worktrees" / branch
+    if wt.exists():
+        git("worktree", "remove", str(wt), cwd=ctx.main)
+    git("branch", "-D", branch, cwd=ctx.main)
+
+
+FILED_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+$")
+
+
+def lesson_items(section):
+    text = re.sub(r"<!--.*?-->", "", section, flags=re.S)
+    items = []
+    for ln in text.split("\n"):
+        m = re.match(r"^(?:[-*]|[0-9]+[.)])\s+(.*)$", ln)
+        if m and not m.group(1).startswith("Filed:"):
+            items.append(m.group(1).strip())
+        elif m is None and ln.strip() and items and ln[0] in " \t":
+            items[-1] += " " + ln.strip()
+    if items:
+        return [{"n": i, "text": t} for i, t in enumerate(items, 1)]
+    if re.sub(r"\s+", " ", text).strip().lower().rstrip(".") in ("none", "none."):
+        return []
+    die("the PR's ## Lessons has no list items and is not 'none'")
+
+
+def add_filed(section, refs):
+    lines = section.split("\n")
+    for i, ln in enumerate(lines):
+        if ln.startswith("Filed:"):
+            have = [x.strip() for x in ln[len("Filed:") :].split(",")]
+            lines[i] = "Filed: " + ", ".join(have + [r for r in refs if r not in have])
+            return "\n".join(lines)
+    return section.rstrip("\n") + "\n\nFiled: " + ", ".join(refs)
+
+
+def cmd_lessons(ctx, a):
+    pr = get_pull(ctx, a.pr)
+    section = get_section(pr.get("body") or "", "Lessons")
+    if section is None:
+        die(f"PR {a.pr} has no ## Lessons section")
+    if not a.filed:
+        print(json.dumps(lesson_items(section), ensure_ascii=False))
+        return
+    for r in a.filed:
+        if not FILED_RE.match(r):
+            die(f"{r!r} is not <owner>/<repo>#<n>", 2)
+
+    def mutate(cur):
+        sec = get_section(cur.get("body") or "", "Lessons")
+        if sec is None:
+            die(f"PR {a.pr} has no ## Lessons section")
+        return {"body": replace_section(cur["body"], "Lessons", add_filed(sec, a.filed))}
+
+    patch_pull(ctx, a.pr, pr, mutate)
+    print("Filed: " + ", ".join(a.filed))
+
+
 def parser():
     ap = argparse.ArgumentParser(prog="flow", description="git-flow's Gitea mechanics (see the header of this file)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -321,13 +683,28 @@ def parser():
     s.add_argument("--check", type=int, action="append", default=[], metavar="N")
     s.add_argument("line", nargs="+")
     s.set_defaults(fn=cmd_status)
+    s = sub.add_parser("ready", help="push the issue's branch and open the draft PR")
+    s.add_argument("issue", type=int)
+    s.add_argument("--body-file", required=True)
+    s.set_defaults(fn=cmd_ready)
+    s = sub.add_parser("ci-wait", help="poll the PR head's CI; last line one word")
+    s.add_argument("pr", type=int)
+    s.set_defaults(fn=cmd_ci_wait)
+    s = sub.add_parser("merge", help="merge an agent-class PR (or any, with --asked) and clean up")
+    s.add_argument("pr", type=int)
+    s.add_argument("--asked", action="store_true", help="the user said to merge this PR")
+    s.set_defaults(fn=cmd_merge)
+    s = sub.add_parser("lessons", help="the PR's ## Lessons items as JSON, or record the issues filed")
+    s.add_argument("pr", type=int)
+    s.add_argument("--filed", nargs="+", metavar="REF")
+    s.set_defaults(fn=cmd_lessons)
     return ap
 
 
 def main():
     a = parser().parse_args()
-    if a.issue < 1:
-        die("the issue number must be positive", 2)
+    if getattr(a, "issue", getattr(a, "pr", 1)) < 1:
+        die("the issue or PR number must be positive", 2)
     if hasattr(a, "slug") and not SLUG_RE.match(a.slug):
         die(f"slug {a.slug!r} fails the allowlist [a-z0-9-]", 2)
     ctx = Ctx()

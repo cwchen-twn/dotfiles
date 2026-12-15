@@ -1,0 +1,79 @@
+"""Unit tests for the pure text functions of flow. scripts/check-flow.sh runs them (python3 -I scripts/test_flow.py)."""
+
+import importlib.machinery
+import importlib.util
+import pathlib
+import unittest
+
+path = pathlib.Path(__file__).resolve().parent.parent / "home/dot_local/bin/executable_flow"
+loader = importlib.machinery.SourceFileLoader("flow", str(path))
+spec = importlib.util.spec_from_loader("flow", loader)
+flow = importlib.util.module_from_spec(spec)
+loader.exec_module(flow)
+
+
+class ReplaceSection(unittest.TestCase):
+    def test_replaces_the_section_and_keeps_the_rest(self):
+        body = "## A\n\none\n\n## Lessons\n\nold\n\n## C\n\nthree\n"
+        self.assertEqual(
+            flow.replace_section(body, "Lessons", "new\nlines"),
+            "## A\n\none\n\n## Lessons\n\nnew\nlines\n\n## C\n\nthree\n",
+        )
+
+    def test_heading_at_the_end_of_the_file(self):
+        head = "## A\n\none\n\n## Lessons"
+        self.assertEqual(flow.replace_section(head + "\n", "Lessons", "x"), head + "\n\nx\n")
+        self.assertEqual(flow.replace_section(head, "Lessons", "x"), head + "\n\nx")
+
+    def test_a_heading_that_is_a_prefix_of_another_is_not_matched(self):
+        body = "## Lessons learned\n\nkeep\n\n## Lesson\n\nold\n"
+        out = flow.replace_section(body, "Lessons", "new")
+        self.assertIn("## Lessons learned\n\nkeep\n", out)
+        self.assertIn("## Lesson\n\nold\n", out)
+        self.assertTrue(out.endswith("## Lessons\n\nnew\n"))
+
+    def test_a_fenced_block_holding_a_heading_is_not_a_heading(self):
+        body = "## A\n\n```md\n## Lessons\n\nfake\n```\n\n~~~\n## Lessons\n~~~\n\n## Lessons\n\nreal\n\n## Z\n\nz\n"
+        out = flow.replace_section(body, "Lessons", "new")
+        self.assertIn("```md\n## Lessons\n\nfake\n```", out)
+        self.assertIn("~~~\n## Lessons\n~~~", out)
+        self.assertTrue(out.endswith("## Lessons\n\nnew\n\n## Z\n\nz\n"))
+        self.assertNotIn("real", out)
+
+    def test_a_missing_section_goes_before_reference_or_at_the_end(self):
+        self.assertEqual(
+            flow.replace_section("## A\n\na\n\n## Reference\n\nr\n", "Lessons", "x"),
+            "## A\n\na\n\n## Lessons\n\nx\n\n## Reference\n\nr\n",
+        )
+        self.assertEqual(flow.replace_section("## A\n\na\n", "Lessons", "x"), "## A\n\na\n\n## Lessons\n\nx\n")
+        self.assertEqual(flow.replace_section("", "Lessons", "x"), "## Lessons\n\nx\n")
+
+    def test_replacing_twice_changes_nothing_more(self):
+        once = flow.replace_section("## A\n\na\n\n## Lessons\n\nold\n", "Lessons", "new")
+        self.assertEqual(flow.replace_section(once, "Lessons", "new"), once)
+
+    def test_get_section(self):
+        body = "## A\n\na\n\n## Lessons\n\n- x\n\n## C\n"
+        self.assertEqual(flow.get_section(body, "Lessons"), "- x")
+        self.assertIsNone(flow.get_section(body, "Lesson"))
+
+
+class Lessons(unittest.TestCase):
+    def test_items_join_continuation_lines_and_skip_comments_and_filed(self):
+        sec = "<!-- c -->\n- First,\n  continued.\n- Second\nFiled: a/b#1"
+        self.assertEqual(flow.lesson_items(sec), [{"n": 1, "text": "First, continued."}, {"n": 2, "text": "Second"}])
+
+    def test_none_is_an_empty_list(self):
+        self.assertEqual(flow.lesson_items("none"), [])
+
+    def test_prose_without_items_fails_loud(self):
+        with self.assertRaises(SystemExit):
+            flow.lesson_items("some prose")
+
+    def test_add_filed_appends_or_extends(self):
+        self.assertEqual(flow.add_filed("- x", ["a/b#1"]), "- x\n\nFiled: a/b#1")
+        self.assertEqual(flow.add_filed("- x\n\nFiled: a/b#1", ["a/b#1", "c/d#2"]), "- x\n\nFiled: a/b#1, c/d#2")
+
+
+if __name__ == "__main__":
+    unittest.main()

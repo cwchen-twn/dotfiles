@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """A fake `tea api` for scripts/check-flow.sh: answers from fixture files and never reaches a server.
 
-  FAKE_TEA_ROUTES  file of `METHOD endpoint STATUS fixture` lines (`#` comments); STATUS `-` prints no status line
+  FAKE_TEA_ROUTES  file of `METHOD endpoint STATUS fixture` lines (`#` comments); STATUS `-` prints no status line.
+                   A request listed several times answers from its Nth line the Nth time (the last line repeats).
   FAKE_TEA_LOG     file each request is appended to, `METHOD endpoint body`
+  FAKE_TEA_CWD     file each request's working directory is appended to (optional)
 
 It fails loud (exit 99) on any request without a route, so a new API call can't pass silently. Like the real
 `tea api` (0.16.0) it exits 0 on an HTTP error, and with -i writes the status line and headers to stderr.
@@ -55,24 +57,32 @@ if body is not None:
         fail(98, f"the body is not JSON: {e}")
 
 log = os.environ.get("FAKE_TEA_LOG")
+prior = 0  # how many times this request came before, from the log
+if log and os.path.exists(log):
+    prior = sum(1 for ln in open(log) if ln.rstrip("\n").split(" ")[:2] == [method, endpoint])
 if log:
     with open(log, "a") as f:
         f.write(f"{method} {endpoint}{' ' + body if body is not None else ''}\n")
 
+if os.environ.get("FAKE_TEA_CWD"):
+    with open(os.environ["FAKE_TEA_CWD"], "a") as f:
+        f.write(os.getcwd() + "\n")
+
 routes_file = os.environ.get("FAKE_TEA_ROUTES")
 if not routes_file:
     fail(99, "FAKE_TEA_ROUTES is not set")
+found = []
 for line in pathlib.Path(routes_file).read_text().splitlines():
     line = line.split("#", 1)[0].split()
     if not line:
         continue
     if len(line) != 4:
         fail(98, f"bad route line: {line}")
-    m, e, status, fixture = line
-    if (m, e) == (method, endpoint):
-        break
-else:
+    if tuple(line[:2]) == (method, endpoint):
+        found.append(line)
+if not found:
     fail(99, f"no fixture for {method} {endpoint}")
+_, _, status, fixture = found[min(prior, len(found) - 1)]
 
 if include and status != "-":
     code = int(status)
