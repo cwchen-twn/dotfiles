@@ -46,6 +46,17 @@ settles it before the hand-off. The #263 brief said `templates/rust.mk` already 
 `rust/lint` and told the change to move only the docs; the check ran only in `rust/audit`. The contract table had been
 changed to match the claim when `/code-review` caught it (fixed in e4c53a7, PR #291).
 
+A fix a brief suggests is a claim about the tool too, probed in every target shell or parser before it lands. The
+cwchen-twn/catopia-disk#60 brief said escaping `\` inside single quotes "works in both" fish and POSIX shells, but
+bash and dash keep `'\\'` as two backslashes and fish reads it as one, so the quoted word named a different file. The
+probe the brief also asked for caught it; the fix writes `\\` and `\'` outside the quotes (catopia-disk
+6eca162, PR #71).
+
+A plan's claim that a gate, hook or CI step already covers a case is grepped in the Makefile, `scripts/` and CI before
+the plan relies on it. The drafted plan of #378 offered to drop a Bash guard and rely on "make audit's clean-tree
+check": nothing in the Makefile, `scripts/` or CI runs `git status --porcelain` or `git diff --exit-code`, so the
+guard would have gone with nothing behind it (PR #382, #385).
+
 A matcher check names the glob dialect it follows, and is probed on real input. git's `:(glob)` pathspec has no `{a,b}`
 brace expansion, which Claude's `paths:` globs do. The dead `paths:` check of agents-doctor was tested with fixtures
 written from the expected shapes and passed; only the run on real roots showed 13 false DRIFTs for brace entries

@@ -10,6 +10,12 @@ The same holds for a check over a command's output: it also fails when the comma
 output alone never means "nothing found" (cwchen-twn/catopia-disk#7: a loop-device leak sweep reading `losetup`
 would have passed when `losetup` itself failed).
 
+A test that injects a bad value into good output first asserts that the untouched output passes the same check: else
+the refusal it expects may come from something else. In cwchen-twn/catopia-disk#41 a test injected a real path into
+scrubbed output and passed only because the scrubbed output was already refused (a link left in a device's
+`Symlinks`), which hid both that permanent refusal and a broken detection of the copy. `/code-review` found it, and
+clean-baseline asserts now precede the injected copies (catopia-disk 27626ee, PR #67).
+
 A checker that cannot read an input reports it once, names the file and line, and skips comparing that input: one
 unreadable line must not cascade into a flood of "pattern not found" errors that bury the cause. Example:
 `scripts/check-rules-index.sh` (#270), where a rule file with a broken `paths:` item is reported once and left out
