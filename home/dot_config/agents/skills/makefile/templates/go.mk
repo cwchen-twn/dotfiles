@@ -15,7 +15,14 @@ go/tidy:
 go/lint:
 	go vet ./...
 	go tool staticcheck ./...
-	test -z "$$(gofmt -l .)" || { gofmt -l .; echo "run: make tidy"; exit 1; }
+# gofmt over git's list, not `gofmt -l .`, which walks build/, bin/ and .claude/worktrees/ too (makefile skill,
+# references/recipe-patterns.md, "A temp or cache dir inside a Go module"). The rev-parse line fails loud without
+# a git work tree (sh has no pipefail, so a failing ls-files would pass); the sh filter drops tracked files deleted
+# from disk, which gofmt can't open.
+	git rev-parse --is-inside-work-tree >/dev/null
+	files=$$(git ls-files -z -co --exclude-standard -- '*.go' \
+		| xargs -0 sh -c 'for f; do [ ! -e "$$f" ] || printf "%s\0" "$$f"; done' sh \
+		| xargs -0r gofmt -l) && test -z "$$files" || { echo "$$files"; echo "run: make tidy"; exit 1; }
 go/test:
 	go test -race ./...
 go/audit:

@@ -48,6 +48,13 @@ Moved from the "Style" section of SKILL.md.
   setup script checks its config names that database (checks skill, `references/fail-loud.md`). Example:
   hispydevelopteam/PoliciaAPI!316 (`test/py/maybe`).
 
+- **A temp or cache dir inside a Go module** (a `TMPDIR` for the gate, a tool cache) starts with `_` or `.`, or sits
+  outside the module: `go list ./...`, and so `go vet`, `staticcheck` and `go test`, skip only those and `testdata`,
+  so `.go` files a killed run leaves in `build/tmp` (cgo and `-race` work files, `t.TempDir()` contents) fail lint
+  and test. `gofmt -l .` skips nothing, so the format check reads git's list instead (`templates/go.mk`, `go/lint`).
+  Example: cwchen-twn/catopia-disk 97331b1 (`TMPDIR` in `build/tmp`) and 5c98691 (`build/_tmp`, gofmt over git's
+  list).
+
 ## Long-running scripts
 
 Moved from `rules/shell.md`.
