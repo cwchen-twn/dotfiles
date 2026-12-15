@@ -114,11 +114,13 @@ if tmux list-windows -F '#{window_name}' | grep -Fxq -- "$win"; then
 fi
 # The tmux server's environment may predate mise's PATH: pass ours, and claude's absolute path.
 # The chosen account (claude-as) travels the same way; the main account unsets it, since the tmux server's environment
-# may carry another account's.
+# may carry another account's. GOROOT and GOBIN are unset too: a server started before mise's go.set_goroot was off
+# still exports an old go's, which breaks go vet in a repo pinning another go (#376).
 if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
-    tmux new-window -d -e "PATH=$PATH" -e "CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR" -n "$win" -c "$dir" "$claude" "$prompt"
+    tmux new-window -d -e "PATH=$PATH" -e "CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR" -n "$win" -c "$dir" \
+        env -u GOROOT -u GOBIN "$claude" "$prompt"
 else
-    tmux new-window -d -e "PATH=$PATH" -n "$win" -c "$dir" env -u CLAUDE_CONFIG_DIR "$claude" "$prompt"
+    tmux new-window -d -e "PATH=$PATH" -n "$win" -c "$dir" env -u CLAUDE_CONFIG_DIR -u GOROOT -u GOBIN "$claude" "$prompt"
 fi
 sleep 1
 tmux list-windows -F '#{window_name}' | grep -Fxq -- "$win" || die "claude exited at once in tmux window $win"

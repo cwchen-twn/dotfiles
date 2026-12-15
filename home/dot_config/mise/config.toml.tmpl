@@ -92,3 +92,10 @@ experimental = true
 # Project mise.toml files can load SOPS-encrypted env (`[env] _.file = "secrets.enc.yaml"`, e.g. hcloud) with this key
 sops.age_key_file = "~/.config/sops/age/keys.txt"
 idiomatic_version_file_enable_tools = ["node", "go", "java"]
+# No GOROOT or GOBIN in the environment: go finds its own root from its binary. An exported pair belongs to the
+# directory the shell was in, and a process that doesn't rerun mise's hook (a Claude session's Bash tool and hooks, a
+# tmux server) keeps it after it moves to a repo pinning another go, where `mise exec` or a Makefile's PATH line picks
+# that repo's go binary: go vet then fails with "go1.X does not match go tool version go1.Y". Such a process's own PATH
+# is stale too, so it runs the repo's go only through those. `go install` goes to ~/go/bin (on PATH in config.fish).
+go.set_goroot = false
+go.set_gobin = false
