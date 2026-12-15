@@ -32,9 +32,10 @@ After an auto-mode block, don't retry the same call: add what's missing (the mar
 when it exits. Then:
 
 - **success:** `flow merge <pr>`, in a Bash call of its own. It checks the class and that CI passed on the head sha
-  against the server (not the PR text), drops `WIP:`, merges, and cleans up; `--asked` is for a PR outside the
-  classes, once the user said to merge it. On GitLab: check the body's marker, `glab mr update <n> --ready`, then
-  `glab mr merge <n> --yes` (auto-merge) before the wait, whose `success` means merged.
+  against the server (not the PR text), drops `WIP:`, merges, and cleans up. A PR outside the classes, or
+  green runs without the required status, waits for the user: once they say to merge it, `flow merge-asked <pr>`.
+  On GitLab: check the body's marker, `glab mr update <n> --ready`, then `glab mr merge <n> --yes` (auto-merge)
+  before the wait, whose `success` means merged.
 - **no-ci:** no workflow ran for the head commit (its paths filters skipped a docs-only change). A `docs` or
   `planned` PR merges with `flow merge <pr>` on the pre-push gate alone, and the report says CI didn't run. Any other
   class waits for the user.

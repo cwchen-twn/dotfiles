@@ -426,12 +426,12 @@ POST $o/pulls/390/merge 200 merge-200.txt"
 t merge-back 1 "*a merge-back PR is never rebased on the server*" "$q_pull
 $q_status
 $q_pull
-$q_merge" -- merge 390 --asked
+$q_merge" -- merge-asked 390
 
 mk merge-no-class
 ROUTES="GET $o/pulls/390 200 pull-open-plain.json
 $f1 200 pull-files-code.json"
-t merge-no-class 1 "flow: PR 390 is in no agent-merge class (planned, docs, deps-minor): use --asked once the user says to" "$q_pull
+t merge-no-class 1 "flow: PR 390 is in no class (planned, docs, deps-minor): run \`flow merge-asked 390\` if the user agrees" "$q_pull
 $f1" -- merge 390
 
 mk merge-docs
@@ -451,20 +451,15 @@ merged_ok merge-docs
 mk merge-docs-agents
 ROUTES="GET $o/pulls/390 200 pull-open-plain.json
 $f1 200 pull-files-agents.json"
-t merge-docs-agents 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+t merge-docs-agents 1 "flow: PR 390 is in no class*" "$q_pull
 $f1" -- merge 390
 
 mk merge-asked
 mkbranch 390-harness-log
 server_merge ff 390-harness-log
 merge_routes pull-open-plain.json pull-open-plain-ready.json
-t merge-asked 0 "$merged_sha" "$q_merge_asked" -- merge 390 --asked
+t merge-asked 0 "$merged_sha" "$q_merge_asked" -- merge-asked 390
 merged_ok merge-asked
-mk merge-asked-eq
-ROUTES="GET $o/pulls/390 200 pull-open-plain.json
-$f1 200 pull-files-code.json"
-t merge-asked-eq 2 "*--asked: ignored explicit argument*" "" -- merge 390 --asked=1
-
 # the real Renovate PR (renovate-config #27, routed under this repo's path), a minor update in its table
 r27="GET $o/commits/cba813c074ba435e14bacb479cf6dffeec75b235/status 200 status-renovate-27.json"
 q27="GET $o/pulls/27"
@@ -490,7 +485,7 @@ for kind in major digest mixed notable; do
     mk "merge-deps-$kind"
     ROUTES="GET $o/pulls/27 200 pull-renovate-27-$kind.json
 GET $o/pulls/27/files?limit=50&page=1 200 pull-files-code.json"
-    t "merge-deps-$kind" 1 "flow: PR 27 is in no agent-merge class*" "$q27
+    t "merge-deps-$kind" 1 "flow: PR 27 is in no class*" "$q27
 GET $o/pulls/27/files?limit=50&page=1" -- merge 27
 done
 
@@ -568,7 +563,7 @@ mk merge-planned-issue-ask
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json
 GET $o/issues/390 200 issue-390-merge-ask.json
 $f1 200 pull-files-code.json"
-t merge-planned-issue-ask 1 "flow: PR 390 is in no agent-merge class (planned, docs, deps-minor): use --asked once the user says to" "$q_planned
+t merge-planned-issue-ask 1 "flow: PR 390 is in no class (planned, docs, deps-minor): run \`flow merge-asked 390\` if the user agrees" "$q_planned
 $f1" -- merge 390
 
 # docs: the agents' own files, renames and non-Markdown files are not docs
@@ -578,14 +573,14 @@ for kind in claudemd agentsmd rtkmd rename docs-png privateclaude exactskills cl
     [ "$kind" = rename ] && pr=pull-open-plain-1.json
     ROUTES="GET $o/pulls/390 200 $pr
 $f1 200 pull-files-$kind.json"
-    t "merge-docs-$kind" 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+    t "merge-docs-$kind" 1 "flow: PR 390 is in no class*" "$q_pull
 $f1" -- merge 390
 done
 
 mk merge-docs-real-files
 ROUTES="GET $o/pulls/390 200 pull-open-plain-22.json
 $f1 200 pull-files-395.json"
-t merge-docs-real-files 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+t merge-docs-real-files 1 "flow: PR 390 is in no class*" "$q_pull
 $f1" -- merge 390
 
 mk merge-docs-count
@@ -624,7 +619,7 @@ t merge-back-ok 0 "$merged_sha" "$q_pull
 $q_status
 $q_pull
 $q_merge
-$q_pull" -- merge 390 --asked
+$q_pull" -- merge-asked 390
 merged_kept merge-back-ok
 
 # a rerun on a PR the server already merged: the status line and the cleanup, once
@@ -674,7 +669,7 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-pending.json
 GET $o/actions/runs?head_sha=$H 200 runs-395.json"
-t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 2 run(s) succeeded: use --asked if the user agrees" "$q_planned
+t merge-no-status-context 1 "flow: PR 390: no (pull_request) status on $H, though its 2 run(s) succeeded: run \`flow merge-asked 390\` if the user agrees" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
 
@@ -684,7 +679,7 @@ ROUTES="GET $o/pulls/390 200 pull-open-planned-lbl388.json
 GET $o/issues/388 200 issue-388.json
 GET $o/issues/390 200 issue-390-merge-agent.json
 $f1 200 pull-files-code.json"
-t merge-branch-issue 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+t merge-branch-issue 1 "flow: PR 390 is in no class*" "$q_pull
 GET $o/issues/388
 $f1" -- merge 390
 
@@ -720,7 +715,7 @@ grep -q 'issues/12' "$fx/merge-renovate-fixes/log" && bad merge-renovate-fixes "
 mk merge-deps-notes-table
 ROUTES="GET $o/pulls/27 200 pull-renovate-27-notes-table.json
 GET $o/pulls/27/files?limit=50&page=1 200 pull-files-code.json"
-t merge-deps-notes-table 1 "flow: PR 27 is in no agent-merge class*" "$q27
+t merge-deps-notes-table 1 "flow: PR 27 is in no class*" "$q27
 GET $o/pulls/27/files?limit=50&page=1" -- merge 27
 
 # runs of any event count: push-only runs that succeeded still leave no (pull_request) status, running ones wait and
@@ -730,7 +725,7 @@ ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
 GET $o/pulls/390 200 pull-open-planned.json
 GET $o/commits/$H/status 200 status-pending.json
 GET $o/actions/runs?head_sha=$H 200 runs-push-only.json"
-t merge-push-ok 1 "flow: PR 390: no (pull_request) status on $H, though its 1 run(s) succeeded: use --asked if the user agrees" "$q_planned
+t merge-push-ok 1 "flow: PR 390: no (pull_request) status on $H, though its 1 run(s) succeeded: run \`flow merge-asked 390\` if the user agrees" "$q_planned
 $q_status
 GET $o/actions/runs?head_sha=$H" -- merge 390
 
@@ -746,15 +741,24 @@ PATCH $o/pulls/390
 $q_pull
 $q_merge
 $q_pull
-$q_status_comment" -- merge 390 --asked
-grep -qF "flow: no (pull_request) status; all 1 run(s) succeeded; merging as asked" "$fx/merge-push-ok-asked/out" || bad merge-push-ok-asked "the stderr note is missing"
+$q_status_comment" -- merge-asked 390
+grep -qF "flow: no (pull_request) status; all 1 run(s) succeeded; merging as the user asked" "$fx/merge-push-ok-asked/out" || bad merge-push-ok-asked "the stderr note is missing"
 merged_ok merge-push-ok-asked
 
-# an abbreviated flag is no flag: --ask would match only the allow rule `flow merge *`
-for flag in --ask --as --a; do
-    mk "merge-abbrev$flag"
+# no option widens `flow merge`, whatever its spelling (-'-asked' reaches argparse as --asked), and a subcommand name
+# is matched whole: the allow rule `flow merge *` can only ever reach plain merge
+n=0
+for flag in --asked --asked=1 --ask --as --a -'-asked'; do
+    n=$((n + 1))
+    mk "merge-flag$n"
     ROUTES=""
-    t "merge-abbrev$flag" 2 "*unrecognized arguments: $flag*" "" -- merge 390 "$flag"
+    t "merge-flag$n" 2 "*unrecognized arguments: *" "" -- merge 390 "$flag"
+done
+for sub in merge-a merge-ask mer m merge_asked MERGE-ASKED; do
+    n=$((n + 1))
+    mk "merge-sub$n"
+    ROUTES=""
+    t "merge-sub$n" 2 "*invalid choice*" "" -- "$sub" 390
 done
 
 mk merge-push-running
@@ -778,7 +782,7 @@ GET $o/actions/runs?head_sha=$H" -- merge 390
 mk merge-docs-rules
 ROUTES="GET $o/pulls/390 200 pull-open-plain-3.json
 $f1 200 pull-files-docsrules.json"
-t merge-docs-rules 1 "flow: PR 390 is in no agent-merge class*" "$q_pull
+t merge-docs-rules 1 "flow: PR 390 is in no class*" "$q_pull
 $f1" -- merge 390
 
 # ---- ready ----
@@ -929,7 +933,7 @@ $q_status
 $q_status
 $q_status
 GET $o/actions/runs?head_sha=$H" -- ci-wait 390
-grep -qF "though its 1 run(s) succeeded: run \`flow merge <pr> --asked\` if the user agrees" "$fx/ci-push-ok/out" || bad ci-push-ok "the message is missing"
+grep -qF "though its 1 run(s) succeeded: run \`flow merge-asked <pr>\` if the user agrees" "$fx/ci-push-ok/out" || bad ci-push-ok "the message is missing"
 
 mk ci-push-failed
 ROUTES="GET $o/pulls/390 200 pull-open-planned.json

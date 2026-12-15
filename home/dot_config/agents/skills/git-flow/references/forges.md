@@ -33,7 +33,7 @@ merges into (git-flow §0: the default branch, or the maintenance branch). Bodie
 | Update body | `tea pulls edit <n> --description-file pr.md` | `glab mr update <n> -d "$(cat pr.md)"` | `gh pr edit <n> -F pr.md` |
 | CI status | `flow ci-wait <pr>` · logs: `tea actions runs logs <id>` | `glab ci list` · `glab ci trace <job-id>` | `gh pr checks <n> --watch` · `gh run view <id> --log-failed` |
 | **Wait for CI** (background) | `flow ci-wait <pr>`, with `run_in_background` | a bounded loop on `glab mr view <n> -F json` (Notes, "Waiting for CI") | `gh pr checks <n> --watch --fail-fast` |
-| **FF merge** | `flow merge <pr>` (outside the agent classes: `--asked`, once the user said to merge) | `glab mr update <n> --ready` (a draft can't merge), then `glab mr merge <n> --yes` (project `merge_method: ff`; auto-merge is on by default: it merges when the pipeline passes) | `gh pr merge <n> --rebase --delete-branch` |
+| **FF merge** | `flow merge <pr>` (outside the agent classes, once the user said to merge: `flow merge-asked <pr>`) | `glab mr update <n> --ready` (a draft can't merge), then `glab mr merge <n> --yes` (project `merge_method: ff`; auto-merge is on by default: it merges when the pipeline passes) | `gh pr merge <n> --rebase --delete-branch` |
 | **Rebase+FF merge** (the target moved; never a merge-back PR, git-flow §5) | `flow merge <pr>` retries once with `Do: rebase` on a 405 or 409, never for a merge-back PR | `glab mr merge <n> --rebase --yes` (server-side rebase, no force-push) | ask the user (local rebase + `--force-with-lease`) |
 | Clean up | `tea pulls clean <n>` | `--remove-source-branch` above | `--delete-branch` above |
 | Tag pipeline | `tea actions runs ls` | `glab ci list --ref <tag>` | `gh run list --branch <tag>` |
