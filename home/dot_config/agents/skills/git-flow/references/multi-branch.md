@@ -23,11 +23,11 @@ For a repo with a long-lived hotfix branch next to its default branch, where tag
 - **Tags and deploys.** A deploy by pipeline trigger (a variable naming the tag, say) is always the user's (tier 4).
   The agent pushes only `tags-unasked` tag kinds (a snapshot tag that deploys staging, say), and only once the user
   asked for that check. Every other tag waits for the user (§4).
-- **Permission rules in the repo.** The global allow rule `git push origin *` matches a single tag or a non-`main`
-  long-lived branch, and the global ask rules name only `main`/`master`. The `push-guard` PreToolUse hook
-  (`~/.claude/hooks/push-guard.sh`) closes that in every repo with an allowlist: only the "Ready to push" form,
-  `git push [-u] origin <branch>` alone in its Bash call, runs unasked, and only when `<branch>` is not a tag, `main`,
-  `master`, or the profile's `default-branch:` or `maintenance-branch:` (origin/HEAD's branch with no profile). Every
-  other `git push` asks. So a repo needs no push ask rules of its own. The `tags-unasked` kinds go through a make
-  target the repo allows: its script pushes the tag inside `make`, where the hook doesn't look, and a raw
-  `git push origin <tag>` still asks.
+- **Permission rules in the repo.** The global rules have no push allow rules: renovate-config protects the default
+  branch and the profile's `maintenance-branch:` on Gitea (push and force-push refused; its CLAUDE.md, "Branch
+  protection"), and GitLab default branches refuse force-push. A push that can carry a tag asks through the global
+  `*git*push*` ask rules (`refs/tags`, `--tags`, `--follow-tags`, `--mirror`, `--delete`) and `git tag`, so a repo needs
+  no push rules of its own; one on a forge that does not protect its long-lived branches has no guard for them. The
+  `tags-unasked` kinds go through a make target the repo allows: its script pushes the tag inside `make`, where the
+  rules don't look. A raw `git push origin <tag>` by name doesn't ask either (personal-forge.md, "Branch protection"):
+  the agent pushes a tag only when the user asked.

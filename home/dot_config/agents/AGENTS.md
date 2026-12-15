@@ -52,9 +52,9 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
       auth, the agents' own rules, permissions or hooks, or deletes data or state that git can't restore, or when
       the user should see it working before it lands. Name the case; "to be safe" is not a reason.
   - Merge by yourself, once CI passes, only docs-only PRs (never to the agents' own rules), Renovate patch/minor PRs
-    and PRs whose approved plan said `Merge: agent`. Merge any other PR, force-push or tag only when asked. "Once CI
-    passes" means a background wait on CI is running (git-flow `references/agent-merge.md`, "Watch CI"); if none is,
-    say you aren't watching.
+    and PRs whose approved plan said `Merge: agent`. Merge any other PR, force-push a branch other than the issue's, or
+    tag only when asked. "Once CI passes" means a background wait on CI is running (git-flow
+    `references/agent-merge.md`, "Watch CI"); if none is, say you aren't watching.
   - Merges fast-forward. When `main` has moved, Gitea rebases on the server (`"Do":"rebase"`): never a local rebase
     and force-push.
 - **Releases are a tag, and CI publishes them:** `make release version=X.Y.Z` tags `main`, and the tag's CI builds the
@@ -114,9 +114,9 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   |---|---|---|
   | 0 read | read, search, web research | anyone |
   | 1 write local | edit in an issue worktree, commit | `implementer` and main session; a hook keeps edits out of main checkouts |
-  | 2 share draft | push the issue branch, open a draft PR, the issue's status comment, file an issue (a picked lesson) | main session: push and PR once "Ready to push" holds, the status comment from the start |
+  | 2 share draft | push (or force-push) the issue branch, open a draft PR, the issue's status comment, file an issue (a picked lesson) | main session: push and PR once "Ready to push" holds, the status comment from the start |
   | 3 land | merge, tag, release | main session for the `Merge: agent` classes after CI; otherwise the user (`permissions.ask`) |
-  | 4 irreversible or outside | deploy, force-push, push to `main`, delete data, permissions, secrets, hooks, create a repo, publish outside the forge | the user, always |
+  | 4 irreversible or outside | deploy, force-push to a default or maintenance branch, push to `main`, delete data, permissions, secrets, hooks, create a repo, publish outside the forge | the user, always |
 
   The `Merge: ask` cases are the tier 4 list. A brief's **Risk tier** is the highest tier the change itself touches:
   a docs fix is 3 (it only needs to land), a change to hooks, permissions or deploys is 4, so `Merge: ask`.

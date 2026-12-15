@@ -47,18 +47,20 @@ Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
 
 ## The push
 
-SKILL.md "Ready to push", item 4. Push from inside the issue's worktree: first a Bash call of its own,
-`cd <worktree>` (in the main session, `cd` carries to the next call when it ends inside the working directories),
-then `git branch --show-current` in its own call to confirm the cwd carried (it doesn't for a worktree outside the
-working directories, or after a reset to the start folder: then stop and say so), then `git push -u origin <branch>`
-alone, with no `-C` and no `cd … &&` before it. A session that entered with `EnterWorktree` is there already. After
-the merge, a session that only `cd`'d in goes back with `cd <main checkout>` before `git worktree remove`, since
-`ExitWorktree` doesn't move it (merge.md, "After the merge"). Two reasons for the bare form:
+SKILL.md "Ready to push", item 4. Push from inside the issue's worktree: first a Bash call of its own, `cd <worktree>`
+(in the main session, `cd` carries to the next call when it ends inside the working directories), then `git branch
+--show-current` in its own call to confirm the cwd carried (it doesn't for a worktree outside the working directories,
+or after a reset to the start folder: then stop and say so), then `git push -u origin <branch>` alone (or, from
+outside the worktree, `git -C <worktree> push -u origin <branch>`). A session that entered with `EnterWorktree` is
+there already. After the merge, a session that only `cd`'d in goes back with `cd <main checkout>` before `git worktree
+remove`, since `ExitWorktree` doesn't move it (merge.md, "After the merge"). Two things to know:
 
-- `~/.claude/hooks/push-guard.sh` lets through only the bare form,
-  `^(rtk |mise exec -- )?git push (-u )?origin <branch>$`, because it checks the branch (tag, default branch, push
-  refspec) in the repo at the hook's cwd, and with `-C` the repo pushed isn't necessarily that one.
-  `rtk git -C <top>/.claude/worktrees/322-guard-lookup-cap push -u origin 322-guard-lookup-cap` asked
-  (cwchen-twn/dotfiles#328).
+- The server protects the default branch and the profile's maintenance branch on Gitea (renovate-config's CLAUDE.md,
+  "Branch protection"), so a push needs no hook: `-C` and `cd … &&` are both fine. Only a push that can carry a tag
+  asks, through the `*git*push*` rules in `settings.json.tmpl` (`refs/tags`, `--tags`, `--follow-tags`, `--mirror`,
+  `--delete`, their abbreviations, and `--no-verify`) and `git tag`. There are no `-d`, `:` or `+` rules: they prompted
+  on text that merely mentioned a push (#371), though tag deletes and force-moves use them too (personal-forge.md,
+  "Branch protection", lists what isn't covered). Without a push allow rule, the push goes through auto mode's normal
+  permission flow.
 - The branch ref is shared by all worktrees, but the pre-push hook runs the gate in the cwd's working tree: a push
   from the main checkout tests the default branch's files, not the branch's.

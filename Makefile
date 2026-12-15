@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/rules-index lin
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/push-guard test/main-worktree-bash-guard test/budgets test/rules-index
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-bash-guard test/budgets test/rules-index
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
 .PHONY: test/snippets
@@ -57,11 +57,6 @@ test/claude-next:
 .PHONY: test/agents-doctor
 test/agents-doctor:
 	scripts/check-agents-doctor.sh
-
-##test/push-guard: The push-guard hook asks on tag, default and maintenance branch pushes and on commands it can't read
-.PHONY: test/push-guard
-test/push-guard:
-	scripts/check-push-guard.sh
 
 ##test/main-worktree-bash-guard: The Bash guard asks on known writers in a main checkout and passes read-only commands and linked worktrees
 .PHONY: test/main-worktree-bash-guard

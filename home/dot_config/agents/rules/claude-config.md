@@ -20,11 +20,10 @@ paths:
   `home/dot_claude/settings.json.tmpl`'s `glab mr merge` ask rules.
 - **A guard over shell text, a hook or fnmatch rules, allowlists the one form the agent is told to use and asks on
   everything else (an exemption inside it too, `checks/references/guards.md`):** a denylist can't close every
-  spelling. The push guard (`home/dot_claude/hooks/executable_push-guard.sh`, #249) started as a denylist, and two
-  reviews found 10 bypasses (a second push after `;`, a quoted `git`, `pushd`, a backslash-newline, `@`,
-  `push.default`); #247's fnmatch rules showed the same with a glued `-qf`, an abbreviated `--del` and `'*:*'`. A
-  guard reads every form of a flag (`--flag value`, `--flag=value`, a missing value): see shell.md's flag-form bullet
-  (`--write=/dev/sda`).
+  spelling. The push guard's text parsing (#249, #371) leaked through four review rounds (a second push after `;`, a
+  quoted `git`, `pushd`, a sed `e`, a heredoc inside a quote) and was dropped for tag-only ask rules; #247's fnmatch
+  rules leaked a glued `-qf`, an abbreviated `--del` and `'*:*'`. A guard reads every form of a flag (`--flag value`,
+  `--flag=value`, a missing value): see shell.md's flag-form bullet (`--write=/dev/sda`).
 - **A hook that exits non-zero or times out lets the call through,** so a hook meant to fail toward ask sets an `EXIT`
   trap as well as an `ERR` trap (`set -u` on an empty array under bash 3.2 exits outside the `ERR` trap), and its
   timeout leaves room for its slowest path.
@@ -36,7 +35,8 @@ paths:
   `~/.config/agents/skills/checks/references/hook-input-caps.md`.
 - **A PreToolUse hook's `cwd` is the shell's current directory, not the session's start folder** (probe: `claude -p`
   2.1.345). `cd <worktree> && ...` run from the main checkout arrives with the main checkout as `cwd`, so a hook that
-  decides by directory follows `cd`, `git -C` and subshells in the command. Example: the same hook.
+  decides by directory follows `cd`, `git -C` and subshells in the command. Example:
+  `home/dot_claude/hooks/executable_main-worktree-bash-guard.sh`.
 - **An allow rule for a make target** (`Bash(make release/snapshot*)`) allows whatever its command line makes make
   run: more goals, `SHELL=`, `x!=cmd`, `-f`. Before allowing one, follow the makefile skill's
   `references/allowed-targets.md` (a parse-time guard, values from the environment, ask rules for what runs first).

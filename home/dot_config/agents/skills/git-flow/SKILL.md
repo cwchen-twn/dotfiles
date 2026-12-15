@@ -17,12 +17,13 @@ then the repo's **Git profile** (below); then these defaults.
    (`origin/<target>...<branch>`), and check which diff it reviewed before counting an empty result as "no blockers"
    ([references/review-range.md](references/review-range.md)).
 3. The branch is the issue's branch, never the default or maintenance one, and the push names it:
-   `git push -u origin <branch>`, not `HEAD` or `@` (those prompt). It is a plain push (no `--force*`), and nothing
-   stray or secret is committed.
-4. The push is **its own Bash call**, with nothing chained before or after it, run from inside the issue's worktree
-   with no `-C` ([why](references/worktrees.md#the-push)). Commit, push and open the PR as
-   separate calls. The permission rules match the whole command string, so a trailing `; git switch main`, or a
-   `+`, `HEAD` or `-d` in a commit message or JSON body, makes a branch push prompt as a push to `main`.
+   `git push -u origin <branch>`. The server refuses pushes to those branches (renovate-config, "Branch
+   protection"), and a push that can carry a tag asks through the settings rules. The first push is plain; after a
+   fix-up, force-pushing the issue branch (prefer `--force-with-lease`) is allowed. Nothing stray or secret is
+   committed.
+4. The push is **its own Bash call**, from the worktree: `git push -u origin <branch>`, `git -C <worktree> push …` or
+   `cd <worktree> && git push …` ([why](references/worktrees.md#the-push)). Commit, push and open the PR as separate
+   calls.
 
 **OpenSpec archive.** In a repo with `openspec/`, the last commit on the branch archives the change, before the push.
 Steps: [references/openspec-archive.md](references/openspec-archive.md).
@@ -36,8 +37,8 @@ far as the profile's `auto-merge:` allows. Every plan that ends in a PR carries 
 line means ask. Start a background wait on CI right after opening the PR, and say "not watching" when none runs. The
 class rules and the steps per outcome of the wait are in [references/agent-merge.md](references/agent-merge.md).
 
-**Ask first:** force-push (even `--force-with-lease`), any push to `main` (or to the profile's default or maintenance
-branch), merging any other PR, tags, `make release … confirm=yes` and deploys. A pushed tag may **deploy**.
+**Ask first:** force-pushing anything but the issue's own branch, any push to `main` (or to the profile's default or
+maintenance branch), merging any other PR, tags, `make release … confirm=yes` and deploys. A pushed tag may **deploy**.
 
 ## 0. Detect the forge and the profile
 
@@ -148,7 +149,8 @@ Rules for every style:
   [references/merge.md](references/merge.md).
 - A merged PR that ends a stage (OpenSpec change archived) goes on to the **handoff** skill.
 
-**Never rewrite pushed history to fix a branch.** Add a follow-up commit; it must still stand on its own.
+**Prefer a follow-up commit to rewriting pushed history;** it must still stand on its own. A `--force-with-lease`
+rewrite of the issue's own branch is allowed before review.
 
 ## 4. Release and deliver (profile `tags:` ≠ `none`)
 
@@ -170,4 +172,4 @@ What the agent does unasked, and what waits for the user: the table in [referenc
 ## 5. Multi-branch flow (profile `maintenance-branch:` or a `default-branch:` other than `main`)
 
 For a repo with a long-lived hotfix branch next to its default branch, where tags may deploy: target choice,
-merge-back MRs, tags and deploys, and the push guard. Read [references/multi-branch.md](references/multi-branch.md).
+merge-back MRs, and tags and deploys. Read [references/multi-branch.md](references/multi-branch.md).

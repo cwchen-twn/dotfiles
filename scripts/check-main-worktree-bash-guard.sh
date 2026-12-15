@@ -130,6 +130,18 @@ t git-commit ask "$main" "git commit -F build/commit-msg.txt"
 t git-commit-amend ask "$main" "git commit -a --amend --no-edit -q && git log -1 --oneline"
 t git-commit-quiet ask "$main" "git commit -q -F build/msg.txt 2>&1 | grep -v Passed\\|Skipped"
 t git-commit-heredoc ask "$main" $'git commit -m "$(cat <<\'EOF\'\nfix(x): y\n\nmake tidy\nEOF\n)"'
+# A `<<` on a later line of a quoted string is text, not a heredoc: the write after it is a real command (found by
+# a review of a removed hook, #371). The same `<<` outside a quote is a heredoc, and what it holds is data.
+t heredoc-in-single-quote ask "$main" $'echo \'a\n<<EOF\'\nmake tidy\nEOF'
+t heredoc-in-double-quote ask "$main" $'echo "a\n<<EOF"\nmake tidy\nEOF'
+t heredoc-in-arith-bracket ask "$main" $'echo $[1<<2]\nmake tidy\n2]'
+t heredoc-after-closed-quote none "$main" $'cat <<EOF\nmake tidy\nEOF'
+# A heredoc opened inside `"$(` keeps the quote state: the `)"` after it closes the substitution and the quote, so
+# a later quoted `<<` is text and a later bare `<<` is a heredoc (#371 review).
+t heredoc-comsub-then-quoted ask "$main" $'x="$(cat <<\'EOF\'\nmsg\nEOF\n)"\necho "\n<<EOF"\nmake tidy\nEOF'
+t heredoc-comsub-then-heredoc none "$main" $'x="$(cat <<\'EOF\'\nmsg\nEOF\n)"\ncat <<EOF\nmake tidy\nEOF'
+# A quote opened after the heredoc word holds the newline: the body starts later, so the lines are parsed.
+t heredoc-open-quote-after ask "$main" $'cat <<EOF; echo "a\n"; make tidy; echo "\nEOF\n"\nEOF'
 t git-dash-c-commit ask "$main" "git -c user.name=x commit -m msg"
 t git-dash-C-main ask "$plain" "git -C $main add CLAUDE.md"
 t rtk-git-add ask "$main" "rtk git add CLAUDE.md"

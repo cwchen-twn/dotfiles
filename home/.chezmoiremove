@@ -33,3 +33,5 @@
 .claude/skills/media-assets
 # alacritty: replaced by kitty, which takes file drops on Wayland (2026-11, #102)
 .config/alacritty
+# push-guard hook: dropped for tag-only ask rules in settings (2026-12, #371)
+.claude/hooks/push-guard.sh
