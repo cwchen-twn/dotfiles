@@ -12,9 +12,11 @@ Moved from §1 of SKILL.md (step 1, "Issue").
 
    **The issue body is the brief.** Once the user approves a plan, it goes into `## Plan` as written (edit the issue
    if it was filed earlier). The user reads it on the board, and the `implementer` gets the same text, so there is
-   one version of the plan. A step that adds a check, guard or hook names where it goes and the targets or paths it
-   must stay out of (a key check for `host/bootstrap`, not `host/apply`, which needs no key). A brief that proposes
-   config values (a Git profile, a tool's settings) marks which ones it checked against the repo and which are
+   one version of the plan. Edit one section of a body (issue, PR or comment) with
+   `flow body issue|pr <n> --section "## X" --from FILE`, never a text replace of a fetched body: it keeps every
+   other byte and refuses a stale write. A step that adds a check, guard or hook names where it goes and the targets
+   or paths it must stay out of (a key check for `host/bootstrap`, not `host/apply`, which needs no key). A brief that
+   proposes config values (a Git profile, a tool's settings) marks which ones it checked against the repo and which are
    defaults: in hispydevelopteam/PoliciaAPI#181 the default `auto-merge: docs,deps-minor,planned` was proposed, but
    the repo's `docs/renovate.md` keeps Renovate merges manual, so `deps-minor` had to go.
 

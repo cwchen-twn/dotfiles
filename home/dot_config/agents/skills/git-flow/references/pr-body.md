@@ -12,3 +12,5 @@ Moved from §1 of SKILL.md (step 3).
   - `## Before merge / deploy`, for manual steps;
   - `Merge: agent (agreed in plan)`, only for a `planned` agent-merged PR;
   - the attribution line the session asks for.
+
+To change one section of an opened PR's body, use `flow body pr <n> --section "## What" --from FILE` (forges.md).

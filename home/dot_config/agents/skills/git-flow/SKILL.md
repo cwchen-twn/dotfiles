@@ -95,7 +95,7 @@ Every change, config, CI, docs and skills included, goes through an issue and a 
    - **Title:** the conventional subject of the main change (§2). **Body:** [templates/pr.md](templates/pr.md), whose
      sections ([references/pr-body.md](references/pr-body.md)) are `Closes #<issue>`, What, Testing done, Lessons
      (proposed, not applied: the user picks, below), Before merge / deploy, and the attribution line.
-   - When the work changes direction, update the body. It must describe what gets merged, not the first draft.
+   - On a change of direction, update the body (`flow body`). It describes what merges, not the first draft.
 
    **Pick the lessons.** When you report the opened PR and its `## Lessons` isn't "none", ask the user which to keep
    in one AskUserQuestion call: `multiSelect` questions listing the lessons, each with where the rule would go (up to
