@@ -377,6 +377,8 @@ def scan(lines):
     para = False  # the line before is paragraph text, which a `---` line turns into a heading
     for i, ln in enumerate(lines):
         if comment or (fence is None and re.match(r"^ {0,3}<!--", ln)):
+            if HEADING_RE.match(ln):  # in a list item or an HTML block the comment may have ended before it
+                problem = problem or f"a heading inside an HTML comment on line {i + 1}"
             comment, para = "-->" not in ln, False
             hidden.add(i)
             continue

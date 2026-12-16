@@ -112,6 +112,9 @@ class ReplaceSection(unittest.TestCase):
             ("<details>\n## x\n</details>\n", "right under an HTML line"),
             ("<details>\n```\nx\n```\n</details>\n", "right under an HTML line"),
             ("<details>\n<pre>x</pre>\n```\n\n## B\n\n```\n", "right under an HTML line"),
+            ("## A\n\n<!-- example:\n## Old\n-->\n\n## B\n", "a heading inside an HTML comment on line 4"),
+            ("## A\n\n- x\n  <!-- n\n## B\n\nkeep\n\n-->\n", "a heading inside an HTML comment on line 5"),
+            ("<details>\n<!-- a\n\n## B\n\nkeep\n-->\n", "a heading inside an HTML comment on line 4"),
             ("<br>\n```\n\n## B\n\n```\n", "right under an HTML line"),
             ('<img src="x">\n## y\n', "right under an HTML line"),
             ("<b>Title</b>\n---\n", "right under an HTML line"),
@@ -138,10 +141,6 @@ class ReplaceSection(unittest.TestCase):
             "text with `<!--` in it\n",
         ):
             self.assertIsNone(self.problem(text), repr(text))
-
-    def test_a_heading_in_an_html_comment_does_not_end_the_section(self):
-        body = "## A\n\n<!-- example:\n## Old\n```\n-->\n\n## B\n\nkeep\n"
-        self.assertEqual(flow.replace_section(body, "A", "new"), "## A\n\nnew\n\n## B\n\nkeep\n")
 
     def test_a_pr_edit_never_drops_a_closing_or_filed_reference(self):
         def edit(body, text):
