@@ -7,8 +7,10 @@ fails the run, naming it.
 """
 
 import ast
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import os
 import pathlib
 import re
@@ -317,26 +319,51 @@ class Unparseable(Sandbox):
 
 
 class ParserTie(unittest.TestCase):
-    # One list of profile texts; devflow's read_profile and the doctor's parse_block must agree on each. A change to
-    # devflow's parser (#415) adds its cases here.
+    # One list of profile texts; devflow's read_profile and the doctor's parse_block must agree on each: the same keys,
+    # or devflow dies and the doctor names why (profile.parse). A change to devflow's parser adds its cases here.
     FIXTURES = {
         "normal": ("CLAUDE.md", "# T\n\n## Git profile\nissue-first: yes\nmerge: squash  # why\n\n## Next\nx: y\n"),
         "AGENTS.md only": ("AGENTS.md", "## Git profile\nbranch: <type>/<slug>\n"),
         "no profile": ("CLAUDE.md", "# T\n\nno heading\n"),
         "comment after a value": ("CLAUDE.md", "## Git profile\nrelease: page # note: x\n"),
         "repeated key": ("CLAUDE.md", "## Git profile\nwaive: a b\nwaive: c d\ntags: none\n"),
+        "fenced": ("CLAUDE.md", "## Git profile\n\n```text\nissue-first: yes\nmerge: squash\n```\n"),
         "heading repeated in the fence": (
             "CLAUDE.md",
             "## Git profile\n\n```text\n## Git profile\nissue-first: yes\n```\n",
         ),
+        "empty block": ("CLAUDE.md", "# f\n\n## Git profile\n\n## Next\n\ndefault-branch: develop\n"),
+        "prose block": ("CLAUDE.md", "# f\n\n## Git profile\n\nWe use the usual flow.\n"),
+        "unclosed fence": ("CLAUDE.md", "## Git profile\n\n```text\nissue-first: yes\n\n## Deploy\n\nbranch: x\n"),
+        "heading only in a fence": ("CLAUDE.md", "# f\n\n```text\n## Git profile\nissue-first: yes\n```\n"),
     }
 
-    def test_same_keys(self):
+    def test_same_keys_or_both_refuse(self):
         for name, (fname, text) in self.FIXTURES.items():
-            with self.subTest(name), tempfile.TemporaryDirectory() as d:
+            with self.subTest(name), tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()):
                 (pathlib.Path(d) / fname).write_text(text)
-                pairs = doctor.parse_block(text)
-                self.assertEqual(dict(pairs or []), devflow.read_profile(pathlib.Path(d)))
+                pairs, problem = doctor.parse_block(text)
+                if problem:
+                    with self.assertRaises(SystemExit):
+                        devflow.read_profile(pathlib.Path(d))
+                else:
+                    self.assertEqual(dict(pairs or []), devflow.read_profile(pathlib.Path(d)))
+
+
+class ProfileParse(Sandbox):
+    def test_reasons(self):
+        for name, text, why in (
+            ("keyless", "## Git profile\n\nWe use the usual flow.\n", "no 'key: value' line"),
+            ("unclosed", "## Git profile\n\n```text\nissue-first: yes\n", "an unclosed fenced block"),
+        ):
+            self.repo(name, {"CLAUDE.md": text})
+            self.levels.write_text(f"{self.url(self.repos / name)}\tfull\n")
+            code, out = self.run_doctor(str(self.repos / name))
+            self.assertIn(("DRIFT", name, "profile.parse"), self.heads(out), out)
+            self.assertIn(why, out)
+            self.assertEqual(code, 1)
+
+    url = Rules.url
 
 
 if __name__ == "__main__":

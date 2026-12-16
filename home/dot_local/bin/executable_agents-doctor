@@ -14,6 +14,9 @@ Python 3.9+, stdlib only.
 """
 
 import datetime
+import functools
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -79,17 +82,37 @@ def read_standard(path):
     return rules
 
 
+@functools.cache
+def devflow():
+    """devflow's module, loaded from beside this script (deployed as `devflow`, in the source as executable_devflow):
+    its scan() finds the `## Git profile` block, so the doctor and devflow read a profile the same way."""
+    here = Path(__file__).resolve().parent
+    for name in ("devflow", "executable_devflow"):
+        if (here / name).is_file():
+            loader = importlib.machinery.SourceFileLoader("devflow", str(here / name))
+            mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("devflow", loader))
+            loader.exec_module(mod)
+            return mod
+    raise Err(f"devflow is not beside {__file__}: its block finder is the doctor's too")
+
+
 def parse_block(text):
-    """The `## Git profile` block as [(key, value)] (devflow's read_profile, whose dict is dict(pairs)), or None."""
-    m = re.search(r"^## Git profile[ \t]*$(.*?)(?=^## |\Z)", text, re.M | re.S)
-    if not m:
-        return None
+    """(pairs, problem) of the `## Git profile` block as devflow's read_profile reads it: pairs is [(key, value)]
+    (dict(pairs) is its dict) or None without the heading; problem is why devflow would die, or None."""
+    lines = text.splitlines()
+    heads, problem, _ = devflow().scan(lines)  # a heading inside a fence or an HTML comment doesn't count
+    k = next((k for k, (_, ln) in enumerate(heads) if re.match(r"^## Git profile[ \t]*$", ln)), None)
+    if k is None:
+        return None, None
+    if problem:
+        return [], f"{problem}, so devflow can't tell where the block ends"
+    end = heads[k + 1][0] if k + 1 < len(heads) else len(lines)
     pairs = []
-    for line in m.group(1).splitlines():
+    for line in lines[heads[k][0] + 1 : end]:
         key, sep, rest = line.partition(":")
         if sep and re.match(r"^[a-z][a-z-]*$", key):
             pairs.append((key, re.split(r"\s+#", rest)[0].strip()))
-    return pairs
+    return pairs, None if pairs else "the heading is there but no 'key: value' line was read from it"
 
 
 def derived():
@@ -102,7 +125,7 @@ def derived():
     except OSError as e:
         raise Err(f"{e.filename}: {e.strerror}") from None
     block = re.search(r"```text\n(## Git profile\n.*?)```", ptext, re.S)
-    pairs = parse_block(block[1]) if block else None
+    pairs = parse_block(block[1])[0] if block else None
     if not pairs:
         raise Err(f"{pm}: no fenced `## Git profile` block with keys")
     keys = {k for k, _ in pairs}
@@ -178,7 +201,7 @@ class Repo:
 
     def profile(self):
         for name in ("CLAUDE.md", "AGENTS.md"):
-            pairs = parse_block(self.text(name) or "")
+            pairs, self.problem = parse_block(self.text(name) or "")
             if pairs is not None:
                 return pairs
         return None
@@ -241,8 +264,8 @@ def c_profile_present(r, D):
 
 
 def c_profile_parse(r, D):
-    p = r.profile()
-    return [("-", "the heading is there but devflow's parser reads no key from it")] if p == [] else []
+    r.profile()
+    return [("-", f"devflow can't read the profile: {r.problem}")] if r.problem else []
 
 
 def c_profile_keys(r, D):
@@ -431,6 +454,7 @@ def main(argv):
         missing = [i for i, r in std.items() if r["scope"] != "dotfiles" and i not in known]
         if missing:
             raise Err(f"standard.md rules with no check in the doctor: {missing}")
+        devflow()
         D = derived()
         home = (ENV("AGENTS_DOCTOR_HOME_HOST") or home_host()) if digest else None
     except Err as e:

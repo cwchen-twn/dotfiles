@@ -26,10 +26,10 @@ light and none; severity is drift, warn, fail or error; source is `derived: <fil
 - scope: repo
 - levels: full, light
 - severity: drift
-- source: derived: devflow's read_profile (the test ties the two parsers)
+- source: derived: devflow's read_profile and scan() (the doctor loads them; the test ties the two parsers)
 - added: 2026-12-16
-- why: a heading with no key devflow can read is a profile in name only: devflow silently uses its defaults, such as default-branch main.
-- fix: put the keys in one fenced block under a single `## Git profile` heading, with no second copy of the heading inside it.
+- why: devflow refuses a profile it can't read (a heading with no `key: value` line, an unclosed fence), so every devflow command fails in that repo.
+- fix: put the `key: value` lines under the heading, in a fenced block that is closed; the finding names what devflow can't read.
 
 ### profile.keys
 
