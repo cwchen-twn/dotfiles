@@ -7,7 +7,9 @@
   devflow ready <issue> --body-file FILE           push the issue's branch and open the draft PR; last line: its number
   devflow ci-wait <pr>                             poll the head commit's CI; last two lines: the sha, then one word:
                                                    success failure error no-ci timeout killed
-  devflow merge <pr>                               merge an agent-class PR and clean up; last line: the merged sha
+  devflow merge <pr>                               merge an agent-class PR and clean up; last line: the merged sha.
+                                                   A PR whose merge_base differs from base.sha (the target moved) is
+                                                   rebased on the server; a merge-back PR never is
   devflow merge-asked <pr>                         the same for any PR, once the user said to merge it (it asks)
   devflow lessons <pr> [--filed REF]...            the PR's `## Lessons` items as JSON, or record what was filed
   devflow body issue|pr <n> --section "## X" [--comment ID] --from FILE|-
@@ -50,6 +52,7 @@ NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 HOST_RE = re.compile(r"^[A-Za-z0-9.-]+$")
 SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 BRANCH_RE = re.compile(r"^[0-9]+-[a-z0-9-]+$")
+MERGE_BACK_RE = re.compile(r"^[0-9]+-merge-back(-[0-9]+)?$")  # the names in git-flow's multi-branch.md
 REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
@@ -721,6 +724,34 @@ def attempt(fn):
     return True
 
 
+def is_diverged(pr, n):
+    """True when the target branch has commits the PR's branch lacks (merge_base != base.sha), so a fast-forward can't
+    work and the server must rebase. Fails loud on a missing or malformed field: no merge request on a guess.
+    Gitea stores merge_base (updated on a push and by the mergeability check) and reads base.sha live, so it can
+    read diverged for a moment when it is not: the rebase is then a no-op and `merge --ff-only`, which is harmless."""
+    mb, bs = pr.get("merge_base"), (pr.get("base") or {}).get("sha")
+    if not (isinstance(mb, str) and SHA_RE.match(mb) and isinstance(bs, str) and SHA_RE.match(bs)):
+        die(f"PR {n}: merge_base or base.sha is missing or not a commit sha: no merge request was sent")
+    return mb != bs
+
+
+def moved_in_race(ctx, n, sha):
+    """After a failed fast-forward: read the PR again. True only when it is open, not merged, has the same head and now
+    reads diverged. A target whose tip is this PR's own head did not move: the fast-forward landed though the call
+    failed. A re-read that fails or has a bad field is False, so the caller reports the original error."""
+    try:
+        cur = get_pull(ctx, n)
+        return (
+            cur.get("state") == "open"
+            and cur.get("merged") is not True
+            and head_sha(cur) == sha
+            and is_diverged(cur, n)
+            and cur["base"]["sha"] != sha
+        )
+    except (ApiError, SystemExit):  # die() has printed its message
+        return False
+
+
 def cmd_merge(ctx, a):
     os.chdir(ctx.main)  # the worktree removed below must not be this process's cwd
     n = a.pr
@@ -783,19 +814,32 @@ def cmd_merge(ctx, a):
     if pr.get("mergeable") is not True:
         die(f"PR {n} is not mergeable: check whether {base} moved (a conflict is the user's to resolve)")
 
+    diverged = is_diverged(pr, n)
+    no_rebase = "a merge-back PR is never rebased on the server (it would drop its merge commit)"
+    # the merge commit to keep is on the maintenance branch itself or on a branch built to merge it back
+    never_rebase = merge_back or (ctx.maintenance not in ("", "none") and bool(MERGE_BACK_RE.match(label)))
+    if diverged and never_rebase:
+        die(f"PR {n}: the target {base} moved past its merge base -- {no_rebase}")
+
     def post(do):
-        # a merge-back PR's head is the maintenance branch: it must outlive the merge
+        # when the PR's head is the maintenance branch, it must outlive the merge
         body = {"Do": do, "head_commit_id": sha, "delete_branch_after_merge": not merge_back}
         return api("POST", ctx.path(f"pulls/{n}/merge"), body, ok=(200,))
 
-    try:
-        post("fast-forward-only")
-    except ApiError as e:
-        if e.code not in (405, 409):
-            raise
-        if merge_back:
-            die(f"{e} -- a merge-back PR is never rebased on the server (it would drop its merge commit)")
-        post("rebase")
+    if diverged:
+        post("rebase")  # the one try: a failure is reported as it is
+    else:
+        try:
+            post("fast-forward-only")
+        except ApiError as e:
+            # Gitea answers a diverged fast-forward-only merge with a 500 (1.27.0), so the failure's status says
+            # nothing: the PR decides. Only when the call got an HTTP answer (code != 0) and the target moved since the
+            # re-read above, with the same head, is the rebase sent, once. Anything else is the original error.
+            if e.code == 0 or not moved_in_race(ctx, n, sha):
+                raise
+            if never_rebase:
+                die(f"{e} -- {no_rebase}")
+            post("rebase")
     done = get_pull(ctx, n)
     merged = done.get("merge_commit_sha") or ""
     if done.get("merged") is not True or not SHA_RE.match(merged):

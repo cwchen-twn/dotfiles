@@ -383,61 +383,205 @@ LOGHAS=('{"Do":"fast-forward-only","delete_branch_after_merge":true,"head_commit
 t merge-planned 0 "$merged_sha" "$q_merge_all" -- merge 390
 merged_ok merge-planned
 
-mk merge-rebase-405
-mkbranch 390-harness-log
-server_merge rebase 390-harness-log
-merge_routes pull-open-planned.json pull-open-planned-ready.json
-ROUTES=${ROUTES/POST $o\/pulls\/390\/merge 200 merge-200.txt/POST $o\/pulls\/390\/merge 405 err-405-merge.json
-POST $o\/pulls\/390\/merge 200 merge-200.txt}
-LOGHAS=('"Do":"fast-forward-only"' '"Do":"rebase","delete_branch_after_merge":true,"head_commit_id":"'"$H"'"')
-t merge-rebase-405 0 "$merged_sha" "$q_planned
+# div_routes <re-read before the merge call> <merge POST lines> [GET pulls/390 lines for the race re-read]: the PR as read
+# before and after dropping WIP, then the merge call(s), then the PR as the merge left it.
+div_routes() {
+    ROUTES="GET $o/issues/390 200 issue-390-merge-agent.json
+GET $o/pulls/390 200 pull-open-planned.json
+GET $o/pulls/390 200 $1
+${3:+$3
+}GET $o/pulls/390 200 pull-390-merged.json
+$r_status
+PATCH $o/pulls/390 201 pull-open-planned-ready.json
+$2
+$r_status_comment"
+}
+q_start="$q_planned
 $q_status
 PATCH $o/pulls/390
-$q_pull
-$q_merge
+$q_pull"
+did_not_ff() { # did_not_ff <case>: no fast-forward request was sent
+    ! grep -qF '"Do":"fast-forward-only"' "$fx/$1/log" || bad "$1" "a fast-forward request was sent"
+}
+ff_body='{"Do":"fast-forward-only","delete_branch_after_merge":true,"head_commit_id":"'"$H"'"}'
+rb_body='{"Do":"rebase","delete_branch_after_merge":true,"head_commit_id":"'"$H"'"}'
+post_ok="POST $o/pulls/390/merge 200 merge-200.txt"
+post_500="POST $o/pulls/390/merge 500 err-500-merge.json"
+post_405="POST $o/pulls/390/merge 405 err-405-merge.json"
+post_409="POST $o/pulls/390/merge 409 err-409-content-version.json"
+# the 500's message spans several lines: the last one is git's, and the first starts with the request
+err_500="fatal: Not possible to fast-forward, aborting."
+had_500() { # had_500 <case>: the output has the original 500 error
+    grep -qF "devflow: POST $o/pulls/390/merge: HTTP 500: Merge DivergingFastForwardOnly Error: exit status 128 - hint: Diverging" \
+        "$fx/$1/out" || bad "$1" "the output lacks the original 500 error"
+}
+err_405="devflow: POST $o/pulls/390/merge: HTTP 405: stand-in: the target branch has moved"
+
+# the PR reads diverged before the call: one rebase request, never a fast-forward one
+mk merge-diverged
+mkbranch 390-harness-log
+server_merge rebase 390-harness-log
+div_routes pull-open-planned-diverged.json "$post_ok"
+LOGHAS=("$rb_body" 'merged as `'"$H"'`')
+t merge-diverged 0 "$merged_sha" "$q_start
 $q_merge
 $q_pull
 $q_status_comment" -- merge 390
-merged_ok merge-rebase-405
+did_not_ff merge-diverged
+merged_ok merge-diverged
 
-mk merge-rebase-409
+# merge-asked shares cmd_merge
+mk merge-asked-diverged
 mkbranch 390-harness-log
 server_merge rebase 390-harness-log
-merge_routes pull-open-planned.json pull-open-planned-ready.json
-ROUTES=${ROUTES/POST $o\/pulls\/390\/merge 200 merge-200.txt/POST $o\/pulls\/390\/merge 409 err-409-content-version.json
-POST $o\/pulls\/390\/merge 200 merge-200.txt}
-t merge-rebase-409 0 "$merged_sha" "$q_planned
+div_routes pull-open-planned-diverged.json "$post_ok"
+LOGHAS=("$rb_body")
+t merge-asked-diverged 0 "$merged_sha" "$q_pull
 $q_status
 PATCH $o/pulls/390
 $q_pull
 $q_merge
-$q_merge
 $q_pull
-$q_status_comment" -- merge 390
-merged_ok merge-rebase-409
+$q_status_comment" -- merge-asked 390
+did_not_ff merge-asked-diverged
+merged_ok merge-asked-diverged
 
-mk merge-rebase-twice
+# a diverged PR whose rebase fails: reported, not retried, nothing removed
+mk merge-diverged-rebase-fails
 mkbranch 390-harness-log
-merge_routes pull-open-planned.json pull-open-planned-ready.json
-ROUTES=${ROUTES/POST $o\/pulls\/390\/merge 200 merge-200.txt/POST $o\/pulls\/390\/merge 405 err-405-merge.json}
-t merge-rebase-twice 1 "devflow: POST $o/pulls/390/merge: HTTP 405: stand-in: the target branch has moved" "$q_planned
-$q_status
-PATCH $o/pulls/390
-$q_pull
-$q_merge
+div_routes pull-open-planned-diverged.json "$post_405"
+LOGHAS=("$rb_body")
+t merge-diverged-rebase-fails 1 "$err_405" "$q_start
 $q_merge" -- merge 390
-merged_kept merge-rebase-twice
+did_not_ff merge-diverged-rebase-fails
+merged_kept merge-diverged-rebase-fails
 
+# the race: the PR read as not diverged, the fast-forward failed with any HTTP status, the target had moved by the
+# re-read, so one rebase request. The 500 is Gitea 1.27.0's answer for a diverged branch (message as printed).
+for pair in "500:$post_500" "405:$post_405" "409:$post_409"; do
+    code=${pair%%:*}
+    mk "merge-race-$code"
+    mkbranch 390-harness-log
+    server_merge rebase 390-harness-log
+    div_routes pull-open-planned-ready.json "${pair#*:}
+$post_ok" "GET $o/pulls/390 200 pull-open-planned-diverged.json"
+    LOGHAS=("$ff_body" "$rb_body" 'merged as `'"$H"'`')
+    t "merge-race-$code" 0 "$merged_sha" "$q_start
+$q_merge
+$q_pull
+$q_merge
+$q_pull
+$q_status_comment" -- merge 390
+    merged_ok "merge-race-$code"
+done
+
+# the fast-forward failed but the PR has not diverged on the re-read: the original error, no second merge request
+for code in 500 405; do
+    mk "merge-fail-$code-no-race"
+    mkbranch 390-harness-log
+    post_n=post_$code
+    err_n=err_$code
+    div_routes pull-open-planned-ready.json "${!post_n}
+$post_ok"
+    LOGHAS=("$ff_body")
+    t "merge-fail-$code-no-race" 1 "${!err_n}" "$q_start
+$q_merge
+$q_pull" -- merge 390
+    [ "$code" != 500 ] || had_500 "merge-fail-$code-no-race"
+    merged_kept "merge-fail-$code-no-race"
+done
+
+# the re-read after the failure says something else: the original error, no second merge request
+race_case() { # race_case <case> <re-read fixture> [GET status]
+    mk "$1"
+    mkbranch 390-harness-log
+    div_routes pull-open-planned-ready.json "$post_500
+$post_ok" "GET $o/pulls/390 ${3:-200} $2"
+    LOGHAS=("$ff_body")
+    t "$1" 1 "$err_500" "$q_start
+$q_merge
+$q_pull" -- merge 390
+    had_500 "$1"
+    merged_kept "$1"
+}
+race_case merge-race-head-moved pull-open-planned-moved-diverged.json
+race_case merge-race-merged pull-390-merged.json
+# the fast-forward landed though the call failed: the target's tip is the PR's own head, not somebody else's commit
+race_case merge-race-landed pull-open-planned-landed.json
+race_case merge-race-closed pull-closed-unmerged.json
+race_case merge-race-reread-fails err-404.json 404
+race_case merge-race-no-merge-base pull-open-planned-nomergebase.json
+race_case merge-race-bad-base pull-open-planned-badbase.json
+
+# a failed rebase after a race is not retried
+mk merge-race-rebase-fails
+mkbranch 390-harness-log
+div_routes pull-open-planned-ready.json "$post_500
+$post_405
+$post_ok" "GET $o/pulls/390 200 pull-open-planned-diverged.json"
+LOGHAS=("$ff_body" "$rb_body")
+t merge-race-rebase-fails 1 "$err_405" "$q_start
+$q_merge
+$q_pull
+$q_merge" -- merge 390
+merged_kept merge-race-rebase-fails
+
+# merge_base or base.sha missing or not a sha: no merge request
+for kind in nomergebase badbase nummergebase; do
+    mk "merge-$kind"
+    mkbranch 390-harness-log
+    div_routes "pull-open-planned-$kind.json" "$post_ok"
+    t "merge-$kind" 1 "devflow: PR 390: merge_base or base.sha is missing or not a commit sha*" "$q_start" -- merge 390
+    merged_kept "merge-$kind"
+done
+
+# a merge-back PR is never rebased: refused before any merge request when it reads diverged ...
 mk merge-back
 printf '# f\n\n## Git profile\n\n```text\ndefault-branch: main\nmaintenance-branch: release\n```\n' >"$repo/CLAUDE.md"
+mkbranch 390-harness-log
 ROUTES="GET $o/pulls/390 200 pull-open-mergeback.json
+GET $o/pulls/390 200 pull-open-mergeback-diverged.json
 $r_status
-POST $o/pulls/390/merge 405 err-405-merge.json
-POST $o/pulls/390/merge 200 merge-200.txt"
+$post_ok"
 t merge-back 1 "*a merge-back PR is never rebased on the server*" "$q_pull
 $q_status
+$q_pull" -- merge-asked 390
+merged_kept merge-back
+
+# ... under the branch names multi-branch.md gives it too, where the head is not the maintenance branch itself ...
+for kind in issue issue-2; do
+    mk "merge-back-$kind"
+    printf '# f\n\n## Git profile\n\n```text\ndefault-branch: main\nmaintenance-branch: release\n```\n' >"$repo/CLAUDE.md"
+    mkbranch 390-harness-log
+    ROUTES="GET $o/pulls/390 200 pull-open-mergeback-$kind-diverged.json
+$r_status
+$post_ok"
+    t "merge-back-$kind" 1 "*a merge-back PR is never rebased on the server*" "$q_pull
+$q_status
+$q_pull" -- merge-asked 390
+    merged_kept "merge-back-$kind"
+done
+
+# ... and when the target moved in the race: the original error plus the explanation, no rebase request
+mk merge-back-race
+printf '# f\n\n## Git profile\n\n```text\ndefault-branch: main\nmaintenance-branch: release\n```\n' >"$repo/CLAUDE.md"
+mkbranch 390-harness-log
+ROUTES="GET $o/pulls/390 200 pull-open-mergeback.json
+GET $o/pulls/390 200 pull-open-mergeback.json
+GET $o/pulls/390 200 pull-open-mergeback-diverged.json
+$r_status
+$post_500
+$post_ok"
+LOGHAS=('"Do":"fast-forward-only","delete_branch_after_merge":false')
+t merge-back-race 1 "$err_500 -- a merge-back PR is never rebased on the server*" "$q_pull
+$q_status
 $q_pull
-$q_merge" -- merge-asked 390
+$q_merge
+$q_pull" -- merge-asked 390
+had_500 merge-back-race
+did_not_rebase=$(grep -c '"Do":"rebase"' "$fx/merge-back-race/log" || true)
+[ "$did_not_rebase" = 0 ] || bad merge-back-race "a rebase request was sent"
+merged_kept merge-back-race
 
 mk merge-no-class
 ROUTES="GET $o/pulls/390 200 pull-open-plain.json

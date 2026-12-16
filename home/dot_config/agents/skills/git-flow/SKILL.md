@@ -139,7 +139,7 @@ Rules for every style:
 
 - **`fast-forward-only` (default):** no merge commit, no squash. Merge through the forge, never by pushing `main`
   (the forms are in `forges.md`; **`tea pulls merge`'s default style creates a merge commit**, so don't use it bare).
-  On Gitea that is `devflow merge <pr>`, which retries once with the server rebase when the target moved (405 or 409);
+  On Gitea that is `devflow merge <pr>`, which rebases on the server when the target moved;
   never rebase locally or force-push. [references/merge.md](references/merge.md) has the GitLab and GitHub forms.
 - After the merge: `ExitWorktree` with `action: keep` first when the session is inside the worktree. `devflow merge`
   then pulls, checks `git cherry origin/<target> <branch>` and removes the worktree and branch (a `+` line stops it).

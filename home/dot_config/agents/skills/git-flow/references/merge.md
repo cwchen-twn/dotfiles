@@ -2,8 +2,8 @@
 
 Moved from §3 of SKILL.md.
 
-  On Gitea `devflow merge <pr>` does both of these: when the target moved (405 or 409) it retries once with the server
-  rebase (`"Do":"rebase"`, never on a merge-back PR (§5): build a new merge-back branch instead; a conflict there stops
+  On Gitea `devflow merge <pr>` does both of these: when the target moved it rebases on the server
+  (`"Do":"rebase"`, never on a merge-back PR (§5): build a new merge-back branch instead; a conflict there stops
   it and is reported), and after the merge it pulls, checks `git cherry origin/<target> <branch>` and only then
   removes the worktree and branch (a `+` line stops it).
 
