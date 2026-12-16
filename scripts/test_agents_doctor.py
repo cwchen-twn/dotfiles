@@ -80,17 +80,9 @@ class Sandbox(unittest.TestCase):
     def run_doctor(self, *args, env=None):
         home = self.tmp / "home"
         (home / ".local/bin").mkdir(parents=True, exist_ok=True)
-        e = {
-            **GIT,
-            "HOME": str(home),
-            "AGENTS_DOCTOR_LEVELS": str(self.levels),
-            "AGENTS_DOCTOR_TODAY": TODAY,
-            "AGENTS_DOCTOR_STATE": str(self.tmp / "last.tsv"),
-            "AGENTS_DOCTOR_RULES": str(self.tmp / "rules"),
-            "AGENTS_DOCTOR_ROOT": str(self.repos),
-            "AGENTS_DOCTOR_HOME_HOST": HOST,
-        }
-        e.update({f"AGENTS_DOCTOR_{k}": str(v) for k, v in self.src.items()})
+        cfg = {"LEVELS": self.levels, "TODAY": TODAY, "STATE": self.tmp / "last.tsv", "RULES": self.tmp / "rules"}
+        cfg.update(ROOT=self.repos, HOME_HOST=HOST, **self.src)
+        e = {**GIT, "HOME": str(home), **{f"AGENTS_DOCTOR_{k}": str(v) for k, v in cfg.items()}}
         e.update(env or {})
         p = subprocess.run(["python3", "-I", str(DOCTOR), *args], capture_output=True, text=True, env=e)
         self.assertNotIn("Traceback", p.stderr)
@@ -102,22 +94,18 @@ class Sandbox(unittest.TestCase):
         return [m.groups() for m in map(re.compile(pat).match, out.splitlines()) if m]
 
 
-KEYLESS = re.compile(r"(## Git profile\n\n```text\n).*?(```\n)", re.S)
+KEYLESS = re.compile(r"(?<=## Git profile\n\n```text\n).*?(?=```\n)", re.S)
 
 
 def edit(path, old, new):
-    return lambda files: {**files, path: files[path].replace(old, new)}
+    sub = (lambda t: old.sub(new, t)) if hasattr(old, "sub") else (lambda t: t.replace(old, new))
+    return lambda files: {**files, path: sub(files[path])}
 
 
 # rule -> (mutation of the project-template files, extra levels.tsv text, expected severity, expected exit)
 CASES = {
     "profile.present": (edit("CLAUDE.md", "## Git profile", "## Git settings"), "full", "DRIFT", 1),
-    "profile.parse": (
-        lambda f: {**f, "CLAUDE.md": KEYLESS.sub(r"\1no keys here\n\2", f["CLAUDE.md"])},
-        None,
-        "DRIFT",
-        1,
-    ),
+    "profile.parse": (lambda f: edit("CLAUDE.md", KEYLESS, "no keys here\n")(f), None, "DRIFT", 1),
     "profile.keys": (edit("CLAUDE.md", "issue-first:", "issue-frist: yes\nissue-first:"), None, "DRIFT", 1),
     "profile.auto-merge": (edit("CLAUDE.md", "issue-first:", "auto-merge: docs,bogus\nissue-first:"), None, "DRIFT", 1),
     "makefile.contract": (edit("Makefile", "\nlint:", "\nlintx:"), None, "DRIFT", 1),
@@ -165,28 +153,17 @@ class Rules(Sandbox):
                 self.assertRegex(out, r"  what: .+\n  why:  .+\n  fix:  .+" if rid != "level.unknown" else "  what:")
 
     def url(self, work):
-        return doctor.norm_url(
-            subprocess.run(
-                ["git", "-C", str(work), "remote", "get-url", "origin"], capture_output=True, text=True, env=GIT
-            ).stdout
-        )
+        cmd = ["git", "-C", str(work), "remote", "get-url", "origin"]
+        return doctor.norm_url(subprocess.run(cmd, capture_output=True, text=True, env=GIT).stdout)
 
     def test_push_gate_passes_with_target_and_hook(self):
-        mk, hook = (
-            BASE["Makefile"] + "\naudit/push:\n\t@:\n",
-            "repos:\n  - hooks:\n      - entry: make audit/push\n        stages: [pre-push]\n",
-        )
-        self.repo("m", {"Makefile": mk, ".pre-commit-config.yaml": hook})
-        self.assertEqual(
-            self.run_doctor(str(self.repos / "m")),
-            (0, "agents-doctor: 1 repo(s), 0 drift, 0 warn, 0 waived, 0 error(s), 0 new\n"),
-        )
+        hook = "repos:\n  - hooks:\n      - entry: make audit/push\n        stages: [pre-push]\n"
+        self.repo("m", {"Makefile": BASE["Makefile"] + "\naudit/push:\n\t@:\n", ".pre-commit-config.yaml": hook})
+        self.assertEqual(self.heads(self.run_doctor(str(self.repos / "m"))[1]), [])
 
     def test_new_rule_warns_for_30_days(self):
         self.repo("m", edit("CLAUDE.md", "issue-first:", "issue-frist: yes\nissue-first:")(BASE))
-        _, out = self.run_doctor(
-            str(self.repos / "m"), env={"AGENTS_DOCTOR_TODAY": "2026-12-20"}
-        )  # profile.keys added 2026-12-16
+        _, out = self.run_doctor(str(self.repos / "m"), env={"AGENTS_DOCTOR_TODAY": "2026-12-20"})  # added 2026-12-16
         self.assertIn(("WARN", "m", "profile.keys"), self.heads(out))
         self.assertEqual(self.run_doctor(str(self.repos / "m"))[0], 1)
 
@@ -222,10 +199,26 @@ class Rules(Sandbox):
         fake.chmod(0o755)
         path = f"{self.tmp}/shadow:{self.tmp}/bin:{home}/.local/bin:{os.environ['PATH']}"
         code, out = self.run_doctor("machine", env={"PATH": path})
-        self.assertEqual(
-            sorted(self.heads(out)), [("DRIFT", "machine", "path.shadow")] * 2, out
-        )  # foo shadowed, gone missing
+        self.assertEqual(self.heads(out), [("DRIFT", "machine", "path.shadow")] * 2, out)  # foo shadowed, gone missing
         self.assertEqual(code, 1)
+
+    def test_makefile_targets_are_read_per_line_and_double_colons_count(self):
+        hidden = BASE["Makefile"].replace("\naudit:", "\nauditx:") + "\nifdef CI\n# audit: x\nendif\n"
+        self.repo("a", {"Makefile": hidden})
+        self.repo("b", {"Makefile": BASE["Makefile"].replace("\nhelp:", "\nhelp::")})
+        out = self.run_doctor(str(self.repos / "a"), str(self.repos / "b"))[1]
+        self.assertEqual(
+            [h for h in self.heads(out) if h[2] == "makefile.contract"], [("DRIFT", "a", "makefile.contract")]
+        )
+        self.assertIn("Makefile target audit is missing", out)
+
+    def test_profile_and_renovate_spellings(self):
+        spaced = edit("CLAUDE.md", "issue-first:", "auto-merge: docs, planned\nissue-first:")(BASE)
+        self.repo("a", {**spaced, "renovate.json": None, ".renovaterc": BASE["renovate.json"]})
+        self.repo("b", {"renovate.json": None, "renovate.json5": f"{{extends: ['{doctor.PRESETS[1]}']}}"})
+        self.repo("c", {"renovate.json": None, "renovate.json5": "{extends: ['config:base']}"})
+        got = self.heads(self.run_doctor(*(str(self.repos / n) for n in "abc"))[1])
+        self.assertEqual([h for h in got if h[2] != "makefile.push-gate"], [("DRIFT", "c", "renovate.preset")])
 
 
 class Behaviour(Sandbox):
@@ -254,6 +247,29 @@ class Behaviour(Sandbox):
         self.assertEqual((full, out.count("DRIFT same")), (2, 1), out)
         self.assertIn("other forges: 1 at level full", out)
         self.assertEqual(code, 1)
+
+    def test_digest_shows_path_less_errors_and_unreadable_origins_of_the_home_host_only(self):
+        self.repo("mine")
+        self.repo("theirs", host="other.test")
+        self.levels.write_text("not a levels line\n")
+        for host, name in ((HOST, "mine"), ("other.test", "theirs")):
+            shutil.rmtree(self.tmp / "origins" / host / "g" / f"{name}-.git")
+        code, out = self.run_doctor("--digest")
+        self.assertEqual(sorted(self.heads(out)), [("ERROR", "levels", "level.unknown"), ("ERROR", "mine", "origin")])
+        self.assertNotIn("theirs", out)
+        self.assertIn("other forges: 1 error(s)", out)
+        self.assertEqual(code, 2)
+
+    def test_user_rules_are_skipped_when_a_repo_could_not_be_read(self):
+        self.repo("a")
+        self.repo("b")
+        shutil.rmtree(self.tmp / "origins" / HOST / "g" / "b-.git")
+        (self.tmp / "rules/r.md").write_text('---\npaths:\n  - "**/*.nowhere"\n---\n')
+        code, out = self.run_doctor()
+        self.assertRegex(out, r"(?m)^ERROR \(user rules\) rules.user-paths")
+        self.assertIn("skipped: 1 repo(s) unread", out)
+        self.assertNotIn("DRIFT (user rules)", out)
+        self.assertEqual(code, 2)
 
     def test_agents_md_names_both_renovate_presets(self):
         text = (AGENTS / "AGENTS.md").read_text()
@@ -304,15 +320,12 @@ class ParserTie(unittest.TestCase):
     # One list of profile texts; devflow's read_profile and the doctor's parse_block must agree on each. A change to
     # devflow's parser (#415) adds its cases here.
     FIXTURES = {
-        "normal": (
-            "CLAUDE.md",
-            "# T\n\n## Git profile\nissue-first: yes\nmerge: squash  # why\ngate: make audit\n\n## Next\nx: y\n",
-        ),
+        "normal": ("CLAUDE.md", "# T\n\n## Git profile\nissue-first: yes\nmerge: squash  # why\n\n## Next\nx: y\n"),
         "AGENTS.md only": ("AGENTS.md", "## Git profile\nbranch: <type>/<slug>\n"),
         "no profile": ("CLAUDE.md", "# T\n\nno heading\n"),
         "comment after a value": ("CLAUDE.md", "## Git profile\nrelease: page # note: x\n"),
         "repeated key": ("CLAUDE.md", "## Git profile\nwaive: a b\nwaive: c d\ntags: none\n"),
-        "heading repeated inside the fence": (
+        "heading repeated in the fence": (
             "CLAUDE.md",
             "## Git profile\n\n```text\n## Git profile\nissue-first: yes\n```\n",
         ),

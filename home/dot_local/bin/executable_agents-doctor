@@ -30,6 +30,8 @@ BRANCH_OK = re.compile(r"^[A-Za-z0-9._/-]+$")
 KEYS = {"scope", "levels", "severity", "limit", "source", "added", "why", "fix"}
 REQ = {"scope", "severity", "source", "added", "why", "fix"}
 LEVELS = ("full", "light", "none")
+RENOVATE_FILES = ("renovate.json", ".github/renovate.json", ".gitea/renovate.json", ".gitlab/renovate.json")
+RENOVATE_FILES += (".renovaterc", ".renovaterc.json", "renovate.json5")
 PRESETS = ("local>cwchen-twn/renovate-config:fast", "local>cwchen-twn/renovate-config:stable")
 
 
@@ -130,6 +132,13 @@ class Repo:
     def __init__(self, d, offline):
         self.dir, self.name, self.offline = d, Path(d).name, offline
         self.url = norm_url(self.git("remote", "get-url", "origin"))
+        try:
+            self.load(offline)
+        except Err as e:
+            e.url = self.url  # the digest shows an unreadable origin only for the personal host
+            raise
+
+    def load(self, offline):
         if offline:
             ref = self.git("symbolic-ref", "refs/remotes/origin/HEAD")
             self.branch = ref.removeprefix("refs/remotes/origin/")
@@ -178,7 +187,7 @@ class Repo:
         out = set()
         for f in sorted(self.files):
             if f == "Makefile" or f.endswith(".mk"):
-                for m in re.finditer(r"^([^\s#:=.\t][^:=]*?)\s*:(?![=:])", self.text(f), re.M):
+                for m in re.finditer(r"^([^\s#:=.\t][^:=\n]*?)[ \t]*(?:::|:)(?![:=])", self.text(f), re.M):
                     out |= {t for t in m[1].split() if "%" not in t and "$" not in t}
         return out
 
@@ -241,7 +250,13 @@ def c_profile_keys(r, D):
 
 
 def c_profile_auto_merge(r, D):
-    bad = [c for k, v in r.profile() or [] if k == "auto-merge" for c in v.split(",") if c not in D["classes"]]
+    bad = [
+        c
+        for k, v in r.profile() or []
+        if k == "auto-merge"
+        for c in map(str.strip, v.split(","))
+        if c not in D["classes"]
+    ]
     return [(c, f"auto-merge class `{c}` is none of {sorted(D['classes'])}") for c in bad]
 
 
@@ -274,8 +289,12 @@ def c_gate_target(r, D):
 
 
 def c_renovate(r, D):
-    for f in ("renovate.json", ".github/renovate.json", ".gitea/renovate.json", "renovate.json5"):
+    for f in RENOVATE_FILES:
         if f in r.files:
+            if f.endswith(".json5"):  # JSON5 is not JSON: look for the preset strings
+                return (
+                    [] if any(p in r.text(f) for p in PRESETS) else [(f, f"{f} extends neither renovate-config preset")]
+                )
             try:
                 ext = json.loads(r.text(f)).get("extends", [])
             except (ValueError, AttributeError):
@@ -418,7 +437,7 @@ def main(argv):
         print(f"ERROR agents-doctor: {e}")
         return 2
 
-    nrepos, bylevel, hosts, repos_read = 0, Counter(), {}, []
+    nrepos, failed, bylevel, hosts, repos_read = 0, 0, Counter(), {}, []
     if machine:
         try:
             for s, w in c_path_shadow():
@@ -434,7 +453,9 @@ def main(argv):
                 r = Repo(str(d), offline)
                 prof = r.profile()
             except Err as e:
-                report("ERROR", name, "", "origin", f"cannot read origin: {e}")
+                failed += 1
+                hosts[p] = getattr(e, "url", "?").split("/")[0]
+                report("ERROR", name, "", "origin", f"cannot read origin: {e}", path=p)
                 continue
             repos_read.append(r)
             where = f"@ {r.sha[:7]} (origin/{r.branch}){' (offline)' if offline else ''} "
@@ -481,6 +502,8 @@ def main(argv):
                     lines.append((p, f"ok {name} {where}{rid}", []))
         if full_run or digest:
             try:
+                if failed:
+                    raise Err(f"skipped: {failed} repo(s) unread, so a rule would look dead")
                 for s, w in c_user_paths(repos_read):
                     find("(user rules)", "", "rules.user-paths", w, s)
             except Err as e:
@@ -488,13 +511,16 @@ def main(argv):
 
     other = Counter()
     if digest:  # a repo is shown by its resolved path, never by its name: two repos can share a basename
-        lines = [x for x in lines if x[0] and hosts.get(x[0]) == home]
+        shown = [x for x in lines if x[0] is None or hosts.get(x[0]) == home]  # path-less lines name no repo
         other = Counter({lv: n for (h, lv), n in bylevel.items() if h != home})
+        other["unreadable"] = sum(x[1].startswith("ERROR") for x in lines if x not in shown)
+        lines = shown
     for _, head, body in lines:
         print(head)
         print("\n".join(body))
-    if other:
-        print("other forges: " + ", ".join(f"{n} at level {lv}" for lv, n in sorted(other.items())))
+    parts = [f"{n} {'error(s)' if lv == 'unreadable' else 'at level ' + lv}" for lv, n in sorted(other.items()) if n]
+    if parts:
+        print("other forges: " + ", ".join(parts))
     errs, drift = counts["ERROR"], counts["DRIFT"]
     print(
         f"agents-doctor: {nrepos} repo(s), {drift} drift, {counts['WARN']} warn, {counts['waived']} waived, "
@@ -512,10 +538,10 @@ def discover(report):
     for root in roots:
         if not os.path.isdir(root):
             if ENV("AGENTS_DOCTOR_ROOT"):
-                report("ERROR", root, "", "root", f"root {root} is not a directory")
+                report("ERROR", root, "", "root", f"root {root} is not a directory", path=root)
             continue
         base = root.rstrip("/").count("/")
-        err = lambda e, root=root: report("ERROR", root, "", "root", f"cannot read {e.filename}")  # noqa: E731
+        err = lambda e, root=root: report("ERROR", root, "", "root", f"cannot read {e.filename}", path=root)  # noqa: E731
         for dp, dn, _ in os.walk(root, onerror=err):
             if "/.claude/worktrees/" in dp[len(root) :] + "/" or dp.count("/") - base >= 6:
                 dn[:] = []

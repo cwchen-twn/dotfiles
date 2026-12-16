@@ -109,7 +109,7 @@ light and none; severity is drift, warn, fail or error; source is `derived: <fil
 - severity: drift
 - source: derived: the shared skills folder, home/dot_config/agents/skills/
 - added: 2026-12-11
-- why: a repo skill named like a shared one hides it in that repo, and the two drift apart.
+- why: a repo skill with the same name as a shared one hides it in that repo, and the two drift apart.
 - fix: delete the repo copy, or rename it if it is a different skill.
 
 ### rules.paths

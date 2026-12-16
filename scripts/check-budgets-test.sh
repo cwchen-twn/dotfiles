@@ -40,6 +40,13 @@ expect_pass() {
     fi
 }
 
+# sedi <sed args> <file>: sed -i that both GNU and BSD sed accept (the repo's form, as in check-rules-index-test.sh)
+sedi() {
+    local f=${!#}
+    sed -i.bak "$@"
+    rm -f "$f.bak"
+}
+
 pad() { head -c "$2" /dev/zero | tr '\0' 'x' >>"$1"; } # pad <file> <bytes>
 
 expect_pass "baseline"
@@ -85,27 +92,27 @@ expect_pass "rules dir restored"
 
 # the limits come from the standard file: lowering one changes what fails
 std=$agents/standard.md
-sed -i '/^### budget.agents-md/,/^### /s/^- limit: .*/- limit: 100/' "$std"
+sedi '/^### budget.agents-md/,/^### /s/^- limit: .*/- limit: 100/' "$std"
 expect_fail "limit read from standard.md" "AGENTS.md: [0-9]* bytes, over the AGENTS.md budget of 100"
 cp "$src/home/dot_config/agents/standard.md" "$std"
 
-sed -i '/^### budget.rule/,/^### /s/^- source: /- sauce: /' "$std"
+sedi '/^### budget.rule/,/^### /s/^- source: /- sauce: /' "$std"
 expect_fail "unknown key in standard.md" "unknown key sauce in rule budget.rule"
 cp "$src/home/dot_config/agents/standard.md" "$std"
 
-sed -i '/^### budget.rule/,/^### /{/^- fix: /d}' "$std"
+sedi '/^### budget.rule/,/^### /{/^- fix: /d}' "$std"
 expect_fail "missing key in standard.md" "rule budget.rule lacks the required key fix"
 cp "$src/home/dot_config/agents/standard.md" "$std"
 
-sed -i 's/^### budget.skill$/### budget.rule/' "$std"
+sedi 's/^### budget.skill$/### budget.rule/' "$std"
 expect_fail "duplicate ID in standard.md" "duplicate rule ID budget.rule"
 cp "$src/home/dot_config/agents/standard.md" "$std"
 
-sed -i 's/^### budget.agent$/### budget.other/' "$std"
+sedi 's/^### budget.agent$/### budget.other/' "$std"
 expect_fail "missing budget rule in standard.md" "no rule budget.agent"
 cp "$src/home/dot_config/agents/standard.md" "$std"
 
-sed -i '/^### budget.agent$/,/^### /s/^- limit: .*/- limit: lots/' "$std"
+sedi '/^### budget.agent$/,/^### /s/^- limit: .*/- limit: lots/' "$std"
 expect_fail "non-numeric limit in standard.md" "rule budget.agent has no numeric limit"
 cp "$src/home/dot_config/agents/standard.md" "$std"
 
@@ -132,16 +139,16 @@ expect_layers_fail() {
         echo "ok      $name"
     fi
 }
-sed -i 's/| 4 KB each |/| 5 KB each |/' "$tmp/README.md"
+sedi 's/| 4 KB each |/| 5 KB each |/' "$tmp/README.md"
 expect_layers_fail "README rule budget differs" "README row 'Path-scoped rules' says 5 KB each"
 cp "$src/README.md" "$tmp/README.md"
-sed -i 's/| 12 KB, warning |/| none |/' "$tmp/README.md"
+sedi 's/| 12 KB, warning |/| none |/' "$tmp/README.md"
 expect_layers_fail "README CLAUDE.md row says none" "row 'Repo .CLAUDE.md.': cannot read a size"
 cp "$src/README.md" "$tmp/README.md"
-sed -i 's/| 12 KB, warning |/| 12 KB |/' "$tmp/README.md"
+sedi 's/| 12 KB, warning |/| 12 KB |/' "$tmp/README.md"
 expect_layers_fail "README CLAUDE.md row lacks warning" "lacks 'warning'"
 cp "$src/README.md" "$tmp/README.md"
-sed -i 's/^| Skills |/| Abilities |/' "$tmp/README.md"
+sedi 's/^| Skills |/| Abilities |/' "$tmp/README.md"
 expect_layers_fail "README row missing" "no row 'Skills'"
 cp "$src/README.md" "$tmp/README.md"
 
