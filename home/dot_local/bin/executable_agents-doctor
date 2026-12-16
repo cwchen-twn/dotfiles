@@ -1,520 +1,602 @@
-#!/usr/bin/env bash
-# agents-doctor: report each repo's drift from the shared agent and Makefile standard. It never edits.
-#
-#   agents-doctor [<repo-checkout>...]
-#
-# Without arguments it checks every git checkout under the roots in AGENTS_DOCTOR_ROOT (colon-separated, default
-# ~/Documents/Gitea:~/Documents/Gitlab), down to 6 levels (GitLab groups nest); a `.claude/worktrees/*` checkout is a
-# worktree, not a repo, and is skipped. A default root that does not exist is skipped (SKIP); one named in
-# AGENTS_DOCTOR_ROOT is an ERROR. Checks per repo, one line each:
-#   profile   a `## Git profile` heading in CLAUDE.md or AGENTS.md
-#   makefile  a Makefile with the contract targets help, init, tidy, lint, test, audit. It is parsed, never run (make
-#             would execute `$(shell)`, remake includes and read `.env`): a target is the name left of a rule colon
-#             (`x: y`, `x:: y`; not `x := y`, `x ?= y`, a prerequisite or a `.PHONY` name). The Makefile's `include`,
-#             `-include` and `sinclude` files (relative to the repo, or absolute) are read too. A missing file of an
-#             `include` is an ERROR, unless the include sits inside an ifeq/ifneq/ifdef/ifndef block (a guarded,
-#             optional include). make's -I and /usr/include search is not done. A path holding `$`, `*`, `?` or `[` cannot be resolved without make: ERROR for `include`,
-#             ignored for `-include` and `sinclude` (optional files such as `.env`, which may be absent anyway).
-#   renovate  a renovate.json
-#   claude-md CLAUDE.md of at most 12 KB (12288 bytes)
-#   skills    no repo skill that duplicates a shared one (git-flow, makefile, handoff; the dirs are read from
-#             AGENTS_DOCTOR_SKILLS, default ~/.config/agents/skills). A skill duplicates one when its directory name
-#             contains the shared skill's name, or is `git`/`make` as a word (`git-skill`), or its description holds
-#             that skill's key phrase (git-flow: "git workflow"; makefile: "task interface", "makefile targets";
-#             handoff: "ends a stage", "new claude session"). commit-style and openspec-* are never flagged.
-#   rules     every .claude/rules/*.md has `paths:` in its frontmatter, and each item of it (`  - "pattern"`, the only form
-#             read; any other is an ERROR) matches a tracked file (`git ls-files -- ":(glob)<pattern>"`), else the glob is
-#             dead and the rule never loads. After all repos, each item of the user-level rules (AGENTS_DOCTOR_RULES,
-#             default ~/.config/agents/rules) must match a tracked file in at least one scanned repo; with no repo
-#             scanned that is an ERROR, never ok. Only a root scan (no repo arguments) checks the user-level rules; with
-#             arguments that line is a SKIP. A dir that is not the top of a git work tree is not scanned. That line is
-#             named after the rules directory. A `{a,b}` group is expanded first (git does not), and the entry is live
-#             when one alternative matches. A `paths` line other than `paths:` alone, or an empty list, is an ERROR.
-#   path      (machine level, one line named after ~/.local/bin) every script chezmoi manages in ~/.local/bin (the list
-#             is `chezmoi managed --include files --path-style absolute ~/.local/bin`, so it follows the source and
-#             .chezmoiignore, and an unmanaged tool in the directory is not checked) is the first match for its name on
-#             this session's PATH (`type -P`, same file or same inode), else DRIFT naming both paths: a mise install
-#             dir, a shim or another tool ahead of ~/.local/bin runs a different program under that name (flow, from
-#             pipx:gflow-cli, shadowed the git-flow script). A script on no PATH dir, or not executable, is DRIFT too.
-#             chezmoi missing, failing or listing nothing is an ERROR, never ok. It is here, not in a run_after_ chezmoi
-#             script, because it judges the PATH of the session that runs the tools: a run_after_ script sees the PATH
-#             chezmoi was started with, which on a fresh machine predates fish and mise, so it would fail falsely and
-#             abort the apply. Only a root scan (no repo arguments) runs it, with repo arguments that line is a SKIP,
-#             like the user-level rules line.
-# Lines: `ok    <repo> <check>`, `DRIFT <repo> <check>: <what>`, `SKIP  <repo> <check>: <why not applicable>`,
-# `ERROR <repo> <check>: <why it could not run>`. A check that cannot run is ERROR, never ok.
-# Exit status: 0 no drift, 1 drift, 2 an error (wins over drift).
-set -euo pipefail
+#!/usr/bin/env python3
+"""agents-doctor: per repo, what drifted from the standard (standard.md), why it matters and how to fix it (#414, #416).
 
-ROOTS=${AGENTS_DOCTOR_ROOT:-$HOME/Documents/Gitea:$HOME/Documents/Gitlab}
-SKILLS=${AGENTS_DOCTOR_SKILLS:-$HOME/.config/agents/skills}
-USER_RULES=${AGENTS_DOCTOR_RULES:-$HOME/.config/agents/rules}
-CONTRACT=(help init tidy lint test audit)
-SHARED=(git-flow makefile handoff)
-MAX_CLAUDE=12288
+  agents-doctor [-v] [--offline] [repo...]   repo and cross rules (cross rules only without arguments)
+  agents-doctor machine                      the machine rules (PATH order)
+  agents-doctor --digest                     only repos on the personal Gitea; the rest counted by level
+A repo is read from origin's default branch (ls-remote, fetch, git show), never its working tree. Roots without
+arguments: AGENTS_DOCTOR_ROOT (colon-separated, default ~/Documents/Gitea:~/Documents/Gitlab), 6 levels deep, worktrees
+skipped. Levels: levels.tsv, then the profile's `standard:`, then full. Exit: 2 an ERROR, 1 drift, 0 otherwise.
+Overrides for tests: AGENTS_DOCTOR_{STANDARD,LEVELS,STATE,TODAY,SKILLS,PROFILE_MD,MAKEFILE_BASE,RULES,HOME_HOST}.
+Python 3.9+, stdlib only.
+"""
 
-drift=0 errors=0 repos=0
-scanned=()
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
 
-usage() {
-    awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0"
-    exit "${1:-0}"
-}
-ok() { printf 'ok    %s %s\n' "$repo" "$1"; }
-skip() { printf 'SKIP  %s %s: %s\n' "$repo" "$1" "$2"; }
-bad() {
-    printf 'DRIFT %s %s: %s\n' "$repo" "$1" "$2"
-    drift=$((drift + 1))
-}
-err() {
-    printf 'ERROR %s %s: %s\n' "$repo" "$1" "$2"
-    errors=$((errors + 1))
-}
+HOME = Path.home()
+ENV = os.environ.get
+AG = HOME / ".config/agents"
+BRANCH_OK = re.compile(r"^[A-Za-z0-9._/-]+$")
+KEYS = {"scope", "levels", "severity", "limit", "source", "added", "why", "fix"}
+REQ = {"scope", "severity", "source", "added", "why", "fix"}
+LEVELS = ("full", "light", "none")
+PRESETS = ("local>cwchen-twn/renovate-config:fast", "local>cwchen-twn/renovate-config:stable")
 
-# readable <file>: a regular file we can open
-readable() { [ -f "$1" ] && [ -r "$1" ]; }
 
-# frontmatter_key <file> <key>: the key is set in the YAML frontmatter (first line ---, closed by ---)
-frontmatter_key() {
-    awk -v key="$2" 'NR == 1 { if ($0 != "---") exit 1; next }
-         $0 == "---" { exit found ? 0 : 1 }
-         index($0, key ":") == 1 { found = 1 }
-         END { if (!found) exit 1 }' "$1"
-}
+# a git hook exports GIT_DIR and friends, which would send these calls to another repo
+ENVGIT = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k in ("GIT_SSH_COMMAND",)}
+ENVGIT["GIT_TERMINAL_PROMPT"] = "0"
 
-check_profile() {
-    local f found=0 seen=0
-    for f in CLAUDE.md AGENTS.md; do
-        [ -e "$dir/$f" ] || continue
-        seen=1
-        if ! readable "$dir/$f"; then
-            err profile "cannot read $f"
-            return
-        fi
-        if grep -q '^## Git profile' "$dir/$f"; then found=1; fi
-    done
-    if [ $found = 1 ]; then ok profile; elif [ $seen = 1 ]; then bad profile "no '## Git profile' in CLAUDE.md or AGENTS.md"; else bad profile "no CLAUDE.md or AGENTS.md"; fi
-}
 
-# mk_scan <path> <depth>: appends the targets of the file and of its includes to $mk_targets,
-# and sets $mk_err when a file cannot be read or an include cannot be resolved
-mk_scan() {
-    local path=$1 depth=$2 kind inc next file
-    file=${path#"$dir/"} # as shown in messages
-    [ "$depth" -le 8 ] || {
-        mk_err="includes nest deeper than 8 levels at $file"
-        return
-    }
-    readable "$path" || {
-        mk_err="cannot read $file"
-        return
-    }
-    mk_targets+=$'\n'$(awk '
-        /^[^#\t=: ][^=:]*::?/ {
-            match($0, /^[^#\t=: ][^=:]*::?/)
-            if (substr($0, RLENGTH + 1, 1) == "=") next
-            head = substr($0, 1, RLENGTH)
-            sub(/::?$/, "", head)
-            n = split(head, w, /[ \t]+/)
-            for (i = 1; i <= n; i++) if (w[i] != "") print w[i]
-        }' "$path")
-    while IFS=$'\t' read -r kind inc; do
-        [ -n "$kind" ] || continue
-        if [[ $inc == *[\$*?\[]* ]]; then
-            [ "$kind" = include ] && mk_err="cannot resolve include $inc in $file"
-            continue
-        fi
-        case $inc in /*) next=$inc ;; *) next=$dir/$inc ;; esac
-        if [ ! -e "$next" ]; then
-            [ "$kind" = include ] && mk_err="include $inc in $file: no such file"
-            continue
-        fi
-        mk_scan "$next" $((depth + 1))
-    done < <(awk '
-        # an include inside a conditional block is optional: make may skip it
-        /^[ ]*(ifeq|ifneq|ifdef|ifndef)([ \t(]|$)/ { cond++ }
-        /^[ ]*endif([ \t#]|$)/ { if (cond > 0) cond-- }
-        /^[ ]*(-include|sinclude|include)[ \t]/ {
-            line = $0
-            sub(/#.*/, "", line)
-            n = split(line, w, /[ \t]+/)
-            kind = ""
-            for (i = 1; i <= n; i++) {
-                if (w[i] == "") continue
-                if (kind == "") { kind = (w[i] == "include" && cond == 0) ? "include" : "optional"; continue }
-                print kind "\t" w[i]
-            }
-        }' "$path")
-}
+class Err(Exception):
+    """A source or step that can't be read: an ERROR, never ok."""
 
-check_makefile() {
-    local mf="" f t missing=()
-    for f in GNUmakefile makefile Makefile; do
-        if [ -e "$dir/$f" ]; then
-            mf=$f
+
+def path_env(name, default):
+    return Path(ENV(name) or default)
+
+
+def read_standard(path):
+    """{id: {key: value}} from standard.md; an unknown key, a missing required key or a duplicate ID is an Err."""
+    try:
+        lines = Path(path).read_text().splitlines()
+    except OSError as e:
+        raise Err(f"standard file {path}: {e.strerror}") from None
+    rules, cur = {}, None
+    for n, line in enumerate(lines, 1):
+        if line.startswith("### "):
+            cur = line[4:].strip()
+            if cur in rules:
+                raise Err(f"{path}:{n}: duplicate rule ID {cur}")
+            rules[cur] = {}
+        elif line.startswith("- "):
+            m = re.match(r"- ([a-z]+): (.*)$", line)
+            if not cur or not m or m[1] not in KEYS or m[1] in rules[cur]:
+                raise Err(f"{path}:{n}: cannot read or unexpected line: {line[:60]}")
+            rules[cur][m[1]] = m[2].strip()
+    for i, r in rules.items():
+        miss = (REQ | ({"levels"} if r.get("scope") == "repo" else set())) - set(r)
+        if miss or r["scope"] not in ("repo", "cross", "machine", "dotfiles"):
+            raise Err(f"{path}: rule {i} lacks {sorted(miss)} or has a bad scope")
+        try:
+            r["date"] = datetime.date.fromisoformat(r["added"])
+        except ValueError:
+            raise Err(f"{path}: rule {i} has a bad added date {r['added']}") from None
+    if not rules:
+        raise Err(f"{path}: no rules")
+    return rules
+
+
+def parse_block(text):
+    """The `## Git profile` block as [(key, value)] (devflow's read_profile, whose dict is dict(pairs)), or None."""
+    m = re.search(r"^## Git profile[ \t]*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    if not m:
+        return None
+    pairs = []
+    for line in m.group(1).splitlines():
+        key, sep, rest = line.partition(":")
+        if sep and re.match(r"^[a-z][a-z-]*$", key):
+            pairs.append((key, re.split(r"\s+#", rest)[0].strip()))
+    return pairs
+
+
+def derived():
+    """Profile keys, auto-merge classes, shared skills and contract targets, read from their sources."""
+    pm = path_env("AGENTS_DOCTOR_PROFILE_MD", AG / "skills/git-flow/references/profile.md")
+    mb = path_env("AGENTS_DOCTOR_MAKEFILE_BASE", AG / "skills/makefile/templates/Makefile.base")
+    sk = path_env("AGENTS_DOCTOR_SKILLS", AG / "skills")
+    try:
+        ptext, mtext = pm.read_text(), mb.read_text()
+    except OSError as e:
+        raise Err(f"{e.filename}: {e.strerror}") from None
+    block = re.search(r"```text\n(## Git profile\n.*?)```", ptext, re.S)
+    pairs = parse_block(block[1]) if block else None
+    if not pairs:
+        raise Err(f"{pm}: no fenced `## Git profile` block with keys")
+    keys = {k for k, _ in pairs}
+    am = dict(pairs).get("auto-merge", "")
+    classes = set(am.split(",")) - {""}
+    if not classes:
+        raise Err(f"{pm}: no auto-merge: line in the profile block")
+    contract = re.search(r"^# Contract targets: (.+)$", mtext, re.M)
+    if not contract:
+        raise Err(f"{mb}: no '# Contract targets:' line")
+    shared = {p.parent.name for p in sk.glob("*/SKILL.md")}
+    if not shared:
+        raise Err(f"{sk}: no */SKILL.md")
+    return {"keys": keys, "classes": classes | {"none"}, "contract": contract[1].split(), "shared": shared}
+
+
+def norm_url(url):
+    url = re.sub(r"^[a-z+]+://", "", url.strip())
+    url = re.sub(r"^[^@/]+@", "", url)
+    url = re.sub(r"^([^/:]+):(?!\d+/)", r"\1/", url)
+    return url[:-4] if url.endswith(".git") else url
+
+
+class Repo:
+    """A repo as origin's default branch has it: sha, branch, tracked files and file contents."""
+
+    def __init__(self, d, offline):
+        self.dir, self.name, self.offline = d, Path(d).name, offline
+        self.url = norm_url(self.git("remote", "get-url", "origin"))
+        if offline:
+            ref = self.git("symbolic-ref", "refs/remotes/origin/HEAD")
+            self.branch = ref.rsplit("/", 1)[-1] if ref.startswith("refs/remotes/origin/") else ref
+        else:
+            m = re.search(r"^ref: refs/heads/(\S+)\tHEAD$", self.git("ls-remote", "--symref", "origin", "HEAD"), re.M)
+            if not m:
+                raise Err("ls-remote --symref origin HEAD names no default branch")
+            self.branch = m[1]
+        if not BRANCH_OK.match(self.branch):
+            raise Err(f"default branch name fails the allowlist: {self.branch[:40]!r}")
+        ref = f"refs/remotes/origin/{self.branch}"
+        if not offline:
+            self.git("fetch", "--quiet", "origin", f"+refs/heads/{self.branch}:{ref}")
+        self.sha = self.git("rev-parse", "--verify", ref + "^{commit}")
+        self.files = set(self.git("ls-tree", "-r", "--name-only", self.sha).splitlines())
+
+    def git(self, *args):
+        try:
+            p = subprocess.run(["git", "-C", self.dir, *args], capture_output=True, text=True, timeout=90, env=ENVGIT)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise Err(f"git {args[0]}: {e}") from None
+        if p.returncode:
+            raise Err(f"git {args[0]} failed: {(p.stderr.strip().splitlines() or ['?'])[0][:120]}")
+        return p.stdout.strip()
+
+    def read(self, path):
+        if path not in self.files:
+            return None
+        p = subprocess.run(["git", "-C", self.dir, "show", f"{self.sha}:{path}"], capture_output=True, env=ENVGIT)
+        if p.returncode:
+            raise Err(f"git show {path} failed")
+        return p.stdout
+
+    def text(self, path):
+        b = self.read(path)
+        return None if b is None else b.decode("utf-8", "replace")
+
+    def profile(self):
+        for name in ("CLAUDE.md", "AGENTS.md"):
+            pairs = parse_block(self.text(name) or "")
+            if pairs is not None:
+                return pairs
+        return None
+
+    def targets(self):
+        out = set()
+        for f in sorted(self.files):
+            if f == "Makefile" or f.endswith(".mk"):
+                for m in re.finditer(r"^([^\s#:=.\t][^:=]*?)\s*:(?![=:])", self.text(f), re.M):
+                    out |= {t for t in m[1].split() if "%" not in t and "$" not in t}
+        return out
+
+
+def expand_braces(p):
+    m = re.search(r"\{([^{}]*)\}", p)
+    if not m:
+        return [p]
+    return [x for alt in m[1].split(",") for x in expand_braces(p[: m.start()] + alt + p[m.end() :])]
+
+
+def glob_re(p):
+    r = re.escape(p).replace(r"\*\*/", "(?:.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*").replace(r"\?", "[^/]")
+    return re.compile(r + r"\Z")
+
+
+def rule_items(text, label):
+    """The paths: items of a rule file's frontmatter, or None without a paths: key; an unreadable line is an Err."""
+    lines = text.splitlines()
+    if not lines or lines[0] != "---":
+        return None
+    items, inpaths, seen = [], False, False
+    for n, line in enumerate(lines[1:], 2):
+        if line == "---":
             break
-        fi
-    done
-    if [ -z "$mf" ]; then
-        bad makefile "no Makefile"
-        return
-    fi
-    mk_targets="" mk_err=""
-    mk_scan "$dir/$mf" 0
-    if [ -n "$mk_err" ]; then
-        err makefile "$mk_err"
-        return
-    fi
-    for t in "${CONTRACT[@]}"; do
-        grep -qxF "$t" <<<"$mk_targets" || missing+=("$t")
-    done
-    if [ ${#missing[@]} -eq 0 ]; then ok makefile; else bad makefile "missing target(s): ${missing[*]}"; fi
-}
+        if line == "paths:":
+            inpaths = seen = True
+        elif line.startswith("paths"):
+            raise Err(f"{label}:{n}: cannot read this paths line")
+        elif re.match(r"[A-Za-z_-]+:", line):
+            inpaths = False
+        elif inpaths:
+            m = re.match(r'^  - "([^"]+)"$', line)
+            if not m:
+                raise Err(f"{label}:{n}: cannot read this paths: item")
+            items.append(m[1])
+    if seen and not items:
+        raise Err(f"{label}: empty paths: list")
+    return items if seen else None
 
-check_renovate() {
-    if [ -e "$dir/renovate.json" ]; then ok renovate; else bad renovate "no renovate.json"; fi
-}
 
-check_claude_md() {
-    local size
-    if [ ! -e "$dir/CLAUDE.md" ]; then
-        skip claude-md "no CLAUDE.md"
-        return
-    fi
-    size=$(wc -c <"$dir/CLAUDE.md" 2>/dev/null) || {
-        err claude-md "cannot read CLAUDE.md"
-        return
-    }
-    size=${size// /}
-    if [ "$size" -gt "$MAX_CLAUDE" ]; then bad claude-md "$size bytes, over $MAX_CLAUDE (12 KB)"; else ok claude-md; fi
-}
+def matches(pattern, files):
+    return any(glob_re(a).match(f) for a in expand_braces(pattern) for f in files)
 
-# skill_description <SKILL.md>: the frontmatter's description, folded and literal block scalars (>-, |, >) joined
-skill_description() {
-    awk 'NR == 1 { if ($0 != "---") exit; next }
-         $0 == "---" { exit }
-         grab && /^[ \t]/ { gsub(/^[ \t]+/, ""); out = out " " $0; next }
-         { grab = 0 }
-         /^description:/ {
-             v = $0
-             sub(/^description:[ \t]*/, "", v)
-             if (v !~ /^[>|][+-]?[0-9]*[ \t]*$/) out = v
-             grab = 1
-         }
-         END { print out }' "$1"
-}
 
-# skill_dup <skill dir name> <description> <shared skill>: prints why, returns 0 when it duplicates
-skill_dup() {
-    local name=$1 desc shared=$3 phrase
-    desc=$(tr "[:upper:]" "[:lower:]" <<<"$2") # not ${2,,}: macOS bash 3.2
-    case $name in commit-style | openspec-*) return 1 ;; esac
-    if [[ $name == *"$shared"* ]]; then
-        echo "its name contains '$shared'"
-        return 0
-    fi
-    case $shared in
-        git-flow) phrase='git workflow|issue → branch' ;;
-        makefile) phrase='task interface|makefile targets|contract targets' ;;
-        handoff) phrase='ends a stage|next stage in a fresh|new claude session' ;;
-    esac
-    if [[ $shared == git-flow && $name =~ (^|[-_])git([-_]|$) ]] || [[ $shared == makefile && $name =~ (^|[-_])make([-_]|$) ]]; then
-        echo "its name is a '${name}' skill"
-        return 0
-    fi
-    if [[ $desc =~ $phrase ]]; then
-        echo "its description covers the same ground (${BASH_REMATCH[0]})"
-        return 0
-    fi
-    return 1
-}
+# ---- repo rules: each returns [(subject, what)] and raises Err when it can't run ----
 
-check_skills() {
-    local s d name desc why found=0
-    for s in "${SHARED[@]}"; do
-        readable "$SKILLS/$s/SKILL.md" || {
-            err skills "shared skill $s not found in $SKILLS"
-            return
-        }
-    done
-    [ -d "$dir/.claude/skills" ] || {
-        ok skills
-        return
-    }
-    for d in "$dir"/.claude/skills/*/; do
-        [ -d "$d" ] || continue
-        name=$(basename "$d")
-        desc=""
-        if [ -e "$d/SKILL.md" ]; then
-            readable "$d/SKILL.md" || {
-                err skills "cannot read $name/SKILL.md"
-                return
-            }
-            desc=$(skill_description "$d/SKILL.md")
-        fi
-        for s in "${SHARED[@]}"; do
-            if why=$(skill_dup "$name" "$desc" "$s"); then
-                bad skills "repo skill $name duplicates $s ($why)"
-                found=1
-                break
-            fi
-        done
-    done
-    [ $found = 1 ] || ok skills
-}
 
-# rule_items <file>: one line per item of the frontmatter's paths: list, `ITEM<TAB>pattern` or `BAD<TAB>line: why` for a
-# line that is not `  - "pattern"` (the form check-rules-index.sh reads too)
-rule_items() {
-    awk 'function bad(why) { print "BAD\t" NR ": " why; nbad++ }
-         NR == 1 { if ($0 != "---") { bad("frontmatter does not start on line 1"); exit }; next }
-         $0 == "---" { exit }
-         $0 == "paths:" { inpaths = 1; seen = 1; next }
-         /^paths/ { inpaths = 0; seen = 1; bad("cannot read this paths line (expected `paths:` alone, then `  - \"pattern\"` items)"); next }
-         /^[A-Za-z_-]+:/ { inpaths = 0; next }
-         inpaths {
-             if (match($0, /^  - "[^"]+"$/)) { n++; print "ITEM\t" substr($0, 6, length($0) - 6) }
-             else bad("cannot read this paths: item (expected `  - \"pattern\"`)")
-         }
-         END { if (seen && !n && !nbad) print "BAD\t" NR ": empty paths: list" }' "$1"
-}
+def c_profile_present(r, D):
+    return [] if r.profile() is not None else [("-", "no `## Git profile` heading in CLAUDE.md or AGENTS.md")]
 
-# expand_braces <pattern>: one line per alternative of the `{a,b}` groups Claude's paths: accepts and git's :(glob) does
-# not (`src/{a,b}.py` is `src/a.py` and `src/b.py`); nested groups too. A pattern without a group prints as it is.
-expand_braces() {
-    awk 'function expand(s,    i, c, depth, start, nparts, parts, pre, post, k, a, cur) {
-             start = 0; depth = 0
-             for (i = 1; i <= length(s); i++) {
-                 c = substr(s, i, 1)
-                 if (c == "{") { if (depth == 0) start = i; depth++ }
-                 else if (c == "}" && depth > 0) {
-                     depth--
-                     if (depth == 0) break
-                 }
-             }
-             if (start == 0 || depth != 0) { print s; return }
-             pre = substr(s, 1, start - 1); post = substr(s, i + 1)
-             a = substr(s, start + 1, i - start - 1)
-             nparts = 0; cur = ""; depth = 0
-             for (k = 1; k <= length(a); k++) {
-                 c = substr(a, k, 1)
-                 if (c == "{") depth++
-                 else if (c == "}") depth--
-                 if (c == "," && depth == 0) { parts[++nparts] = cur; cur = "" } else cur = cur c
-             }
-             parts[++nparts] = cur
-             for (k = 1; k <= nparts; k++) expand(pre parts[k] post)
-         }
-         { expand($0) }' <<<"$1"
-}
 
-# is_checkout <dir>: the dir is the top level of a git work tree (a plain dir, or a broken .git, inside another repo is
-# not: git would list the parent's files)
-is_checkout() {
-    local up
-    up=$(git -C "$1" rev-parse --show-cdup 2>/dev/null) && [ -z "$up" ]
-}
+def c_profile_parse(r, D):
+    p = r.profile()
+    return [("-", "the heading is there but devflow's parser reads no key from it")] if p == [] else []
 
-# live_in <repo dir> <pattern>: a tracked file of the repo matches the pattern (any brace alternative). Returns 2 when
-# git fails.
-live_in() {
-    local out alt
-    is_checkout "$1" || return 2
-    while IFS= read -r alt; do
-        out=$(git -C "$1" ls-files -- ":(glob)$alt" 2>/dev/null) || return 2
-        [ -z "$out" ] || return 0
-    done < <(expand_braces "$2")
-    return 1
-}
 
-check_rules() {
-    local f found=0 n=0 kind val rc
-    [ -d "$dir/.claude/rules" ] || {
-        ok rules
-        return
-    }
-    for f in "$dir"/.claude/rules/*.md; do
-        [ -e "$f" ] || continue
-        n=$((n + 1))
-        readable "$f" || {
-            err rules "cannot read $(basename "$f")"
-            return
-        }
-        if ! frontmatter_key "$f" paths; then
-            bad rules "$(basename "$f") has no 'paths:' in its frontmatter (it loads in every session)"
-            found=1
+def c_profile_keys(r, D):
+    return [(k, f"unknown key `{k}:` (devflow ignores it)") for k, _ in r.profile() or [] if k not in D["keys"]]
+
+
+def c_profile_auto_merge(r, D):
+    bad = [c for k, v in r.profile() or [] if k == "auto-merge" for c in v.split(",") if c not in D["classes"]]
+    return [(c, f"auto-merge class `{c}` is none of {sorted(D['classes'])}") for c in bad]
+
+
+def c_contract(r, D):
+    if "Makefile" not in r.files:
+        return [("-", "no Makefile")]
+    have = r.targets()
+    return [(t, f"Makefile target {t} is missing") for t in D["contract"] if t not in have]
+
+
+def c_push_gate(r, D):
+    hook = r.text(".pre-commit-config.yaml") or ""
+    if "audit/push" not in r.targets():
+        return [("target", "no `audit/push` target")]
+    return (
+        []
+        if "audit/push" in hook and "pre-push" in hook
+        else [("hook", "the pre-push hook doesn't run `make audit/push`")]
+    )
+
+
+def c_gate_target(r, D):
+    gate = dict(r.profile() or []).get("gate", "")
+    m = re.match(r"^make\s+([A-Za-z0-9_./-]+)$", gate)
+    return (
+        [(m[1], f"the profile's gate `{gate}` names a target the Makefile lacks")]
+        if m and m[1] not in r.targets()
+        else []
+    )
+
+
+def c_renovate(r, D):
+    for f in ("renovate.json", ".github/renovate.json", ".gitea/renovate.json", "renovate.json5"):
+        if f in r.files:
+            try:
+                ext = json.loads(r.text(f)).get("extends", [])
+            except (ValueError, AttributeError):
+                raise Err(f"{f} is not readable JSON") from None
+            return [] if any(p in ext for p in PRESETS) else [(f, f"{f} extends neither renovate-config preset")]
+    return [("-", "no renovate.json")]
+
+
+def c_claude_size(r, D, limit):
+    b = r.read("CLAUDE.md")
+    return [("CLAUDE.md", f"CLAUDE.md is {len(b)} bytes, over {limit}")] if b is not None and len(b) > limit else []
+
+
+def c_skills(r, D):
+    names = {f.split("/")[2] for f in r.files if f.startswith(".claude/skills/") and f.count("/") >= 3}
+    return [(n, f"repo skill {n} is named like a shared skill") for n in sorted(names & D["shared"])]
+
+
+def c_rules_paths(r, D):
+    out = []
+    for f in sorted(x for x in r.files if re.match(r"\.claude/rules/[^/]+\.md$", x)):
+        items = rule_items(r.text(f), f)
+        if items is None:
+            out.append((f, f"{f} has no `paths:` in its frontmatter"))
+        out += [(f"{f}:{i}", f"{f} paths entry {i} matches no file") for i in items or [] if not matches(i, r.files)]
+    return out
+
+
+def c_user_paths(repos):
+    rd = path_env("AGENTS_DOCTOR_RULES", AG / "rules")
+    if not rd.is_dir():
+        raise Err(f"{rd} is not a directory")
+    if not repos:
+        raise Err("no repo read, cannot tell whether a user-level rule matches a file")
+    out = []
+    for f in sorted(rd.glob("*.md")):
+        for i in rule_items(f.read_text(), f.name) or []:
+            if not any(matches(i, r.files) for r in repos):
+                out.append((f"{f.name}:{i}", f"{f.name} paths entry {i} matches no file in any repo read"))
+    return out
+
+
+def c_path_shadow():
+    bindir = HOME / ".local/bin"
+    if not shutil.which("chezmoi"):
+        raise Err("chezmoi is not on PATH")
+    p = subprocess.run(
+        ["chezmoi", "managed", "--include", "files", "--path-style", "absolute", str(bindir)],
+        capture_output=True,
+        text=True,
+    )
+    files = [Path(x) for x in p.stdout.split("\n") if x]
+    if p.returncode or not files:
+        raise Err(f"chezmoi managed lists no file in {bindir} (exit {p.returncode})")
+    out = []
+    for f in files:
+        found = shutil.which(f.name)
+        if not found or not (found == str(f) or os.path.samefile(found, f)):
+            out.append((f.name, f"{f.name} resolves to {found or 'nothing'}, not {f}"))
+    return out
+
+
+REPO_CHECKS = {
+    "profile.present": c_profile_present,
+    "profile.parse": c_profile_parse,
+    "profile.keys": c_profile_keys,
+    "profile.auto-merge": c_profile_auto_merge,
+    "makefile.contract": c_contract,
+    "makefile.push-gate": c_push_gate,
+    "gate.target": c_gate_target,
+    "renovate.preset": c_renovate,
+    "skills.shadow": c_skills,
+    "rules.paths": c_rules_paths,
+}
+ENGINE = {"level.unknown", "waiver.reason", "waiver.unknown-id", "waiver.stale", "rules.user-paths", "path.shadow"}
+
+
+def load_levels(path, report):
+    """{origin host/path: (level, waivers)}; a missing file is empty, an unreadable line an ERROR and skipped."""
+    out = {}
+    if not path.exists():
+        return out
+    for n, line in enumerate(path.read_text().splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
             continue
-        fi
-        while IFS=$'\t' read -r kind val; do
-            [ -n "$kind" ] || continue
-            if [ "$kind" = BAD ]; then
-                err rules "$(basename "$f"):$val"
-                return
-            fi
-            rc=0
-            live_in "$dir" "$val" || rc=$?
-            if [ $rc = 2 ]; then
-                err rules "git cannot list the tracked files of $dir"
-                return
-            elif [ $rc = 1 ]; then
-                bad rules "$(basename "$f") paths entry $val matches no tracked file"
-                found=1
-            fi
-        done < <(rule_items "$f")
-    done
-    [ $found = 1 ] || ok rules
-}
-
-# check_user_rules: each paths entry of the user-level rules matches a tracked file in at least one scanned repo
-check_user_rules() {
-    local f kind val d hit rc pre=$errors predrift=$drift
-    repo=$USER_RULES
-    if [ ! -d "$USER_RULES" ]; then
-        if [ -n "${AGENTS_DOCTOR_RULES:-}" ]; then err rules "rules directory $USER_RULES is not a directory"; else skip rules "default rules directory $USER_RULES does not exist"; fi
-        return
-    fi
-    for f in "$USER_RULES"/*.md; do
-        [ -e "$f" ] || continue
-        readable "$f" || {
-            err rules "cannot read $(basename "$f")"
+        cols = line.split("\t")
+        if len(cols) not in (2, 3) or cols[1] not in LEVELS or not cols[0] or cols[0] in out:
+            report(
+                "ERROR",
+                "levels",
+                "",
+                "level.unknown",
+                f"{path.name}:{n}: cannot read this line (key, level, waivers; tabs)",
+            )
             continue
-        }
-        while IFS=$'\t' read -r kind val; do
-            [ -n "$kind" ] || continue
-            if [ "$kind" = BAD ]; then
-                err rules "$(basename "$f"):$val"
-                break
-            fi
-            if [ ${#scanned[@]} -eq 0 ]; then
-                err rules "no repo scanned, cannot tell whether $(basename "$f") paths entry $val matches a tracked file"
-                return
-            fi
-            hit=0
-            for d in "${scanned[@]}"; do
-                rc=0
-                live_in "$d" "$val" || rc=$?
-                if [ $rc = 0 ]; then
-                    hit=1
-                    break
-                elif [ $rc = 2 ]; then
-                    err rules "git cannot list the tracked files of $d"
-                    return
-                fi
-            done
-            [ $hit = 1 ] || bad rules "$(basename "$f") paths entry $val matches no tracked file in any scanned repo"
-        done < <(rule_items "$f")
-    done
-    if [ "$errors" = "$pre" ] && [ "$drift" = "$predrift" ]; then ok rules; fi
-}
+        out[cols[0]] = (cols[1], [w for w in (cols[2].split(";") if len(cols) == 3 else []) if w])
+    return out
 
-# check_path_shadow: each script chezmoi manages in ~/.local/bin is the first match for its name on PATH
-check_path_shadow() {
-    local bindir=$HOME/.local/bin out errf rc=0 f name found n=0 pre=$drift
-    repo=$bindir
-    if ! command -v chezmoi >/dev/null 2>&1; then
-        err path "chezmoi is not on PATH: cannot list the scripts it manages in $bindir"
-        return
-    fi
-    errf=$(mktemp)
-    out=$(chezmoi managed --include files --path-style absolute "$bindir" 2>"$errf") || rc=$?
-    if [ "$rc" != 0 ]; then
-        err path "chezmoi managed failed (exit $rc): $(head -n 1 "$errf")"
-        rm -f "$errf"
-        return
-    fi
-    rm -f "$errf"
-    hash -r # type -P searches PATH anyway; this drops a remembered location too
-    while IFS= read -r f; do
-        [ -n "$f" ] || continue
-        n=$((n + 1))
-        name=${f##*/}
-        found=$(type -P "$name" 2>/dev/null) || found="" # a missing name is a result, not a failure of the script
-        if [ -z "$found" ]; then
-            bad path "$name is not on PATH (expected $f)"
-        elif [ "$found" != "$f" ] && ! [ "$found" -ef "$f" ]; then
-            bad path "$name resolves to $found, not $f"
-        elif [ ! -x "$found" ]; then # type -P falls back to a file without the exec bit
-            bad path "$name is not executable ($f)"
-        fi
-    done <<<"$out"
-    if [ "$n" = 0 ]; then
-        err path "chezmoi lists no file managed in $bindir"
-    elif [ "$drift" = "$pre" ]; then
-        ok path
-    fi
-}
 
-check_repo() {
-    dir=$1
-    repo=$(basename "$dir")
-    repos=$((repos + 1))
-    if [ ! -d "$dir" ] || [ ! -r "$dir" ] || [ ! -x "$dir" ]; then
-        err repo "cannot read $dir (not a readable directory)"
-        return
-    fi
-    check_profile
-    check_makefile
-    check_renovate
-    check_claude_md
-    check_skills
-    check_rules
-    # only a checkout git can list counts as scanned for the user-level rules
-    if is_checkout "$dir"; then scanned+=("$dir"); fi
-}
+def main(argv):
+    args = [a for a in argv if not a.startswith("-")]
+    flags = {a for a in argv if a.startswith("-")}
+    if flags - {"-v", "--offline", "--digest", "-h", "--help"} or "-h" in flags or "--help" in flags:
+        print(__doc__)
+        return 0 if flags & {"-h", "--help"} else 2
+    verbose, offline, digest = "-v" in flags, "--offline" in flags, "--digest" in flags
+    machine = args == ["machine"]
+    today = datetime.date.fromisoformat(ENV("AGENTS_DOCTOR_TODAY") or datetime.date.today().isoformat())
+    state_f = path_env("AGENTS_DOCTOR_STATE", HOME / ".local/state/agents-doctor/last.tsv")
+    old = set(state_f.read_text().splitlines()) if state_f.exists() else set()
+    seen, counts, lines = set(), Counter(), []
 
-case ${1:-} in -h | --help) usage ;; esac
+    def report(sev, repo, where, rule, what, why="", fix="", subject="-"):
+        key = f"{repo}\t{rule}\t{subject}"
+        new = key not in old
+        seen.add(key)
+        counts[sev] += 1
+        counts["new"] += new
+        lines.append(
+            (
+                repo,
+                f"{sev} {repo} {where}{rule}{' [new]' if new and sev != 'ERROR' else ''}",
+                [f"  what: {what}"] + ([f"  why:  {why}", f"  fix:  {fix}"] if why else []),
+            )
+        )
 
-targets=()
-if [ $# -gt 0 ]; then
-    targets=("$@")
-else
-    IFS=: read -ra rootlist <<<"$ROOTS"
-    for r in "${rootlist[@]}"; do
-        if [ ! -d "$r" ]; then
-            repo=$r
-            if [ -n "${AGENTS_DOCTOR_ROOT:-}" ]; then
-                err root "root $r is not a directory"
-            else
-                skip root "default root $r does not exist"
-            fi
+    try:
+        std = read_standard(path_env("AGENTS_DOCTOR_STANDARD", AG / "standard.md"))
+        missing = [
+            i
+            for i, r in std.items()
+            if r["scope"] != "dotfiles" and i not in set(REPO_CHECKS) | {"claude-md.size"} | ENGINE
+        ]
+        if missing:
+            raise Err(f"standard.md rules with no check in the doctor: {missing}")
+        D = derived()
+    except Err as e:
+        print(f"ERROR agents-doctor: {e}")
+        return 2
+
+    def finding(repo, where, rule, subject, what):
+        r = std[rule]
+        sev = {"warn": "WARN", "drift": "DRIFT", "fail": "DRIFT", "error": "ERROR"}[r["severity"]]
+        if sev == "DRIFT" and (today - r["date"]).days < 30:
+            sev = "WARN"
+        report(sev, repo, where, rule, what, r["why"], r["fix"], subject)
+
+    nrepos, bylevel, hosts = 0, Counter(), {}
+    repos_read = []
+    full_run = not args and not machine
+    if machine:
+        try:
+            for s, w in c_path_shadow():
+                finding("machine", "", "path.shadow", s, w)
+        except Err as e:
+            report("ERROR", "machine", "", "path.shadow", str(e))
+    else:
+        levels = load_levels(
+            path_env("AGENTS_DOCTOR_LEVELS", HOME / ".config/agents-doctor/levels.tsv"), lambda *a: report(*a)
+        )
+        targets = [Path(a) for a in args] if args else discover(report)
+        for d in targets:
+            nrepos += 1
+            name = d.name
+            try:
+                r = Repo(str(d), offline)
+            except Err as e:
+                report("ERROR", name, "", "origin", f"cannot read origin: {e}")
+                continue
+            repos_read.append(r)
+            where = f"@ {r.sha[:7]} (origin/{r.branch}){' (offline)' if offline else ''} "
+            hosts[name] = (r.url.split("/")[0], None)
+            try:
+                prof = r.profile()
+            except Err as e:
+                report("ERROR", name, where, "profile.present", str(e))
+                continue
+            pd = dict(prof or [])
+            lv, waivers = levels.get(r.url, (None, []))
+            if lv is None and prof is not None:
+                lv = pd.get("standard", "full")
+                if lv not in LEVELS:
+                    report(
+                        "ERROR",
+                        name,
+                        where,
+                        "level.unknown",
+                        f"profile `standard: {lv}` is none of {LEVELS}",
+                        std["level.unknown"]["why"],
+                        std["level.unknown"]["fix"],
+                    )
+                    continue
+            if lv is None:
+                report(
+                    "ERROR",
+                    name,
+                    where,
+                    "level.unknown",
+                    f"{r.url} has no profile and no levels.tsv entry",
+                    std["level.unknown"]["why"],
+                    std["level.unknown"]["fix"],
+                )
+                continue
+            bylevel[(hosts[name][0], lv)] += 1
+            waivers = waivers + [w.replace(" ", ":", 1) for k, w in prof or [] if k == "waive"]
+            waived = {}
+            for w in waivers:
+                rid, _, reason = w.partition(":")
+                if rid not in std:
+                    report(
+                        "ERROR",
+                        name,
+                        where,
+                        "waiver.unknown-id",
+                        f"waiver names no rule: {rid}",
+                        std["waiver.unknown-id"]["why"],
+                        std["waiver.unknown-id"]["fix"],
+                        rid,
+                    )
+                elif not reason.strip():
+                    report(
+                        "ERROR",
+                        name,
+                        where,
+                        "waiver.reason",
+                        f"the waiver of {rid} has no reason",
+                        std["waiver.reason"]["why"],
+                        std["waiver.reason"]["fix"],
+                        rid,
+                    )
+                else:
+                    waived[rid] = reason.strip()
+            if lv == "none":
+                continue
+            for rid, rule in std.items():
+                if rule["scope"] != "repo" or rid in ENGINE or lv not in [x.strip() for x in rule["levels"].split(",")]:
+                    continue
+                try:
+                    if rid == "claude-md.size":
+                        found = c_claude_size(r, D, int(rule["limit"]))
+                    else:
+                        found = REPO_CHECKS[rid](r, D)
+                except Err as e:
+                    report("ERROR", name, where, rid, str(e))
+                    continue
+                if rid in waived:
+                    if found:
+                        counts["waived"] += 1
+                        if verbose:
+                            lines.append((name, f"WAIVED {name} {where}{rid}", [f"  reason: {waived[rid]}"]))
+                    else:
+                        finding(
+                            name, where, "waiver.stale", rid, f"{rid} passes now, its waiver ({waived[rid]}) is stale"
+                        )
+                    continue
+                for s, w in found:
+                    finding(name, where, rid, s, w)
+                if not found and verbose:
+                    lines.append((name, f"ok {name} {where}{rid}", []))
+        if full_run or digest:
+            try:
+                for s, w in c_user_paths(repos_read):
+                    finding("(user rules)", "", "rules.user-paths", s, w)
+            except Err as e:
+                report("ERROR", "(user rules)", "", "rules.user-paths", str(e))
+
+    shown = lines
+    other = Counter()
+    if digest:
+        home = ENV("AGENTS_DOCTOR_HOME_HOST")
+        if not home:
+            try:
+                src = subprocess.run(
+                    ["chezmoi", "source-path"], capture_output=True, text=True, check=True
+                ).stdout.strip()
+                home = norm_url(
+                    subprocess.run(
+                        ["git", "-C", src, "remote", "get-url", "origin"], capture_output=True, text=True, check=True
+                    ).stdout
+                ).split("/")[0]
+            except (OSError, subprocess.CalledProcessError):
+                print("ERROR agents-doctor: cannot read the personal Gitea host from the dotfiles origin")
+                return 2
+        shown = [x for x in lines if hosts.get(x[0], ("?",))[0] == home]
+        for (h, lv), n in bylevel.items():
+            if h != home:
+                other[lv] += n
+    for _, head, body in shown:
+        print(head)
+        print("\n".join(body))
+    if digest and other:
+        print("other forges: " + ", ".join(f"{n} at level {lv}" for lv, n in sorted(other.items())))
+    errs, drift = counts["ERROR"], counts["DRIFT"]
+    print(
+        f"agents-doctor: {nrepos} repo(s), {drift} drift, {counts['WARN']} warn, {counts['waived']} waived, "
+        f"{errs} error(s), {counts['new']} new"
+    )
+    if full_run and not digest:
+        state_f.parent.mkdir(parents=True, exist_ok=True)
+        state_f.write_text("".join(k + "\n" for k in sorted(seen)))
+    return 2 if errs else 1 if drift else 0
+
+
+def discover(report):
+    roots = (ENV("AGENTS_DOCTOR_ROOT") or f"{HOME}/Documents/Gitea:{HOME}/Documents/Gitlab").split(":")
+    found = []
+    for root in roots:
+        if not os.path.isdir(root):
+            if ENV("AGENTS_DOCTOR_ROOT"):
+                report("ERROR", root, "", "root", f"root {root} is not a directory")
             continue
-        fi
-        # A dir find can't read may hide a checkout: report it rather than skip it silently.
-        findout=$(mktemp) finderr=$(mktemp)
-        # .git dirs only: a .git file is a submodule or a worktree, not a repo of its own.
-        if ! find "$r" -maxdepth 6 -name node_modules -prune -o -name .git -type d -print >"$findout" 2>"$finderr"; then
-            repo=$r
-            err root "find could not read all of $r: $(head -n 1 "$finderr")"
-        fi
-        while IFS= read -r g; do
-            case ${g#"$r"} in */.claude/worktrees/*) continue ;; esac # relative to the root: the root may itself be in a worktree
-            targets+=("$(dirname "$g")")
-        done < <(sort "$findout")
-        rm -f "$findout" "$finderr"
-    done
-fi
+        base = root.rstrip("/").count("/")
+        for dp, dn, _ in os.walk(
+            root, onerror=lambda e, root=root: report("ERROR", root, "", "root", f"cannot read {e.filename}")
+        ):
+            if "/.claude/worktrees/" in dp[len(root) :] + "/" or dp.count("/") - base >= 6:
+                dn[:] = []
+                continue
+            if ".git" in dn:
+                found.append(Path(dp))
+            dn[:] = [d for d in dn if d not in ("node_modules", ".git")]
+    return sorted(found)
 
-for t in ${targets[@]+"${targets[@]}"}; do
-    check_repo "$t"
-done
 
-pre=$errors
-if [ $# -gt 0 ]; then
-    repo=$USER_RULES
-    skip rules "user-level rules are checked on a root scan (no repo arguments), not against the repos named"
-else
-    check_user_rules
-fi
-if [ $# -gt 0 ]; then
-    repo=$HOME/.local/bin
-    skip path "scripts in PATH order are checked on a root scan (no repo arguments), not against the repos named"
-else
-    check_path_shadow
-fi
-if [ "$repos" = 0 ] && [ "$pre" = 0 ]; then
-    echo "agents-doctor: no git checkout found under $ROOTS" >&2
-    exit 2
-fi
-printf 'agents-doctor: %d repo(s), %d drift, %d error(s)\n' "$repos" "$drift" "$errors"
-if [ "$errors" -gt 0 ]; then exit 2; fi
-if [ "$drift" -gt 0 ]; then exit 1; fi
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
