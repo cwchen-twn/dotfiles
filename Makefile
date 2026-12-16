@@ -58,17 +58,10 @@ test/devflow:
 test/claude-next:
 	scripts/check-claude-next.sh
 
-# Placeholder until #416 round 3 replaces it with scripts/test_agents_doctor.py: the doctor starts on this repo's own
-# standard file and derived sources (a rule with no check, or an unreadable source, exits before it reaches the repo).
-##test/agents-doctor: agents-doctor starts on the standard file and its derived sources, and fails loud on a repo it can't read
+##test/agents-doctor: agents-doctor reports each rule's drift on fixture repos with a bare origin, a mutation per rule of standard.md, and fails loud on a source it can't read
 .PHONY: test/agents-doctor
 test/agents-doctor:
-	@mkdir -p build; AGENTS_DOCTOR_STANDARD=home/dot_config/agents/standard.md AGENTS_DOCTOR_SKILLS=home/dot_config/agents/skills \
-	AGENTS_DOCTOR_PROFILE_MD=home/dot_config/agents/skills/git-flow/references/profile.md \
-	AGENTS_DOCTOR_MAKEFILE_BASE=home/dot_config/agents/skills/makefile/templates/Makefile.base \
-	AGENTS_DOCTOR_LEVELS=/dev/null AGENTS_DOCTOR_STATE=build/agents-doctor-state.tsv \
-	python3 home/dot_local/bin/executable_agents-doctor build/no-such-repo >build/agents-doctor-smoke.txt 2>&1; \
-	[ $$? = 2 ] && grep -q 'cannot read origin' build/agents-doctor-smoke.txt || { cat build/agents-doctor-smoke.txt; exit 1; }
+	python3 -I scripts/test_agents_doctor.py
 
 ##test/main-worktree-state: The Bash state hook reports a command that changed a main checkout, and stays silent otherwise
 .PHONY: test/main-worktree-state

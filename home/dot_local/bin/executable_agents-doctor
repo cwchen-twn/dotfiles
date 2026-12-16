@@ -318,13 +318,6 @@ def c_user_paths(repos):
     return out
 
 
-def same(a, b):
-    try:
-        return a == str(b) or os.path.samefile(a, b)
-    except OSError:
-        return False
-
-
 def c_path_shadow():
     bindir = HOME / ".local/bin"
     if not shutil.which("chezmoi"):
@@ -336,7 +329,9 @@ def c_path_shadow():
         raise Err(f"chezmoi managed lists no file in {bindir} (exit {p.returncode})")
     found = {f: shutil.which(f.name) for f in files}
     return [
-        (f.name, f"{f.name} resolves to {w or 'nothing'}, not {f}") for f, w in found.items() if not (w and same(w, f))
+        (f.name, f"{f.name} resolves to {w or 'nothing'}, not {f}")
+        for f, w in found.items()
+        if not (w and os.path.realpath(w) == os.path.realpath(f))
     ]
 
 
