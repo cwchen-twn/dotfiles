@@ -4,7 +4,9 @@
   devflow start <issue> <slug>                     board check, worktree, status comment; last line: the worktree path
   devflow status <issue> [--check N]... [--] <line>   tick criteria by number and append a dated log line to the status
                                                    comment (created when there is none); last line: its URL
-  devflow ready <issue> --body-file FILE           push the issue's branch and open the draft PR; last line: its number
+  devflow ready <issue> --body-file FILE           push the issue's branch and open the draft PR; last line: its number.
+                                                   In cwchen-twn/dotfiles, a branch changing home/dot_config/agents/ or
+                                                   home/dot_claude/ needs a `Standard:` line in the body (#416)
   devflow ci-wait <pr>                             poll the head commit's CI; last two lines: the sha, then one word:
                                                    success failure error no-ci timeout killed
   devflow merge <pr>                               merge an agent-class PR and clean up; last line: the merged sha.
@@ -555,6 +557,31 @@ def pr_files(ctx, pr):
     return files
 
 
+STANDARD_PATHS = ("home/dot_config/agents/", "home/dot_claude/")  # the makefile skill's templates/ are under the first
+
+
+def check_standard_line(ctx, wt, base, body, body_file):
+    """In the dotfiles repo, a PR that changes the agents' config says which rules of standard.md it affects (#416)."""
+    if (ctx.owner, ctx.repo) != ("cwchen-twn", "dotfiles"):
+        return
+    hit = [f for f in git("diff", "--name-only", f"{base}...HEAD", cwd=wt).splitlines() if f.startswith(STANDARD_PATHS)]
+    if not hit:
+        return
+    forms = "'Standard: <rule-id>, <rule-id>' (IDs of home/dot_config/agents/standard.md) or 'Standard: no repo impact'"
+    m = re.search(r"^Standard: (.*?)\s*$", body, re.M)
+    if not m:
+        die(f"the branch changes {hit[0]}, so {body_file} needs a line {forms}")
+    if m[1] == "no repo impact":
+        return
+    std = wt / "home/dot_config/agents/standard.md"
+    if not std.is_file():
+        die(f"{body_file} names rules, but the branch has no home/dot_config/agents/standard.md to check them against")
+    known = set(re.findall(r"^### (\S+)$", std.read_text(), re.M))
+    unknown = [i for i in (x.strip() for x in m[1].split(",")) if i not in known]
+    if unknown:
+        die(f"{body_file}: 'Standard:' names {unknown}, which standard.md has no rule for; use {forms}")
+
+
 def cmd_ready(ctx, a):
     n = a.issue
     found = sorted((ctx.main / ".claude" / "worktrees").glob(f"{n}-*"))
@@ -576,6 +603,7 @@ def cmd_ready(ctx, a):
     body = body_file.read_text()
     if not re.search(rf"^Closes #{n}\b", body, re.M):
         die(f"{body_file} lacks the line 'Closes #{n}'")
+    check_standard_line(ctx, wt, base, body, body_file)
     issue = get_issue(ctx, n)
     if issue.get("state") != "open":
         die(f"issue {n} is {issue.get('state')}, not open")

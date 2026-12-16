@@ -10,6 +10,8 @@ Moved from §1 of SKILL.md (step 3).
   - `## Lessons`, the compound step: candidate rules for AGENTS.md, a skill or a hook from this task (the
        implementer's and your own), or "none". Proposed, not applied: the user picks (below);
   - `## Before merge / deploy`, for manual steps;
+  - `Standard: <rule-id>, ...` or `Standard: no repo impact`, in the dotfiles repo only, when the diff touches
+    `home/dot_config/agents/` or `home/dot_claude/`: `devflow ready` refuses a PR without it;
   - `Merge: agent (agreed in plan)`, only for a `planned` agent-merged PR;
   - the attribution line the session asks for.
 

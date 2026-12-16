@@ -1011,6 +1011,74 @@ mk ready-no-worktree
 ROUTES=""
 t ready-no-worktree 1 "devflow: expected one worktree .claude/worktrees/388-*, found 0" "" -- ready 388 --body-file "$body"
 
+# ---- ready: the `Standard:` line of a dotfiles PR that changes the agents' config (#416) ----
+mkstd() { # mkstd <branch> [path]: a commit on the branch changing <path> (default: a file of the agents' config), with a standard.md
+    local w=$repo/.claude/worktrees/$1
+    mkdir -p "$w/home/dot_config/agents"
+    printf '### rule.one\n\n### rule.two\n' >"$w/home/dot_config/agents/standard.md"
+    [ -z "${2:-}" ] || { mkdir -p "$w/$(dirname "$2")" && echo x >"$w/$2"; }
+    git -C "$w" add -A
+    git -C "$w" commit -q -m "feat(claude): a change to the agents' config"
+}
+std_msg="devflow: * needs a line 'Standard: <rule-id>, <rule-id>' (IDs of home/dot_config/agents/standard.md) or 'Standard: no repo impact'"
+std_ok_routes="$r_issue
+POST $o/pulls 201 post-pull-201.json
+$r_user
+$r_comments
+$r_post"
+
+mk ready-standard-missing
+mkbranch 388-paved-road
+mkstd 388-paved-road
+ROUTES=""
+t ready-standard-missing 1 "$std_msg" "" -- ready 388 --body-file "$body"
+git -C "$cbare" rev-parse -q --verify refs/heads/388-paved-road >/dev/null && bad ready-standard-missing "the branch was pushed"
+
+mk ready-standard-templates
+mkbranch 388-paved-road
+mkstd 388-paved-road home/dot_config/agents/skills/makefile/templates/x.mk
+ROUTES=""
+t ready-standard-templates 1 "$std_msg" "" -- ready 388 --body-file "$body"
+
+mk ready-standard-dot-claude
+mkbranch 388-paved-road
+mkstd 388-paved-road home/dot_claude/hooks/x.sh
+ROUTES=""
+t ready-standard-dot-claude 1 "$std_msg" "" -- ready 388 --body-file "$body"
+
+mk ready-standard-unknown
+mkbranch 388-paved-road
+mkstd 388-paved-road
+printf 'Closes #388\n\nStandard: rule.one, rule.three, rule.four\n' >"$fx/pr-std.md"
+ROUTES=""
+t ready-standard-unknown 1 "devflow: $fx/pr-std.md: 'Standard:' names ?'rule.three', 'rule.four'?, which standard.md has no rule for*" "" -- ready 388 --body-file "$fx/pr-std.md"
+git -C "$cbare" rev-parse -q --verify refs/heads/388-paved-road >/dev/null && bad ready-standard-unknown "the branch was pushed"
+
+mk ready-standard-no-impact
+mkbranch 388-paved-road
+mkstd 388-paved-road
+printf 'Closes #388\n\nStandard: no repo impact\n' >"$fx/pr-std.md"
+ROUTES=$std_ok_routes
+t ready-standard-no-impact 0 "407" "$q_ready" -- ready 388 --body-file "$fx/pr-std.md"
+
+mk ready-standard-ids
+mkbranch 388-paved-road
+mkstd 388-paved-road
+printf 'Closes #388\n\nStandard: rule.one, rule.two\n' >"$fx/pr-std.md"
+ROUTES=$std_ok_routes
+t ready-standard-ids 0 "407" "$q_ready" -- ready 388 --body-file "$fx/pr-std.md"
+
+mk ready-standard-not-needed
+mkbranch 388-paved-road
+ROUTES=$std_ok_routes
+t ready-standard-not-needed 0 "407" "$q_ready" -- ready 388 --body-file "$body"
+
+mk ready-standard-other-repo https://git.example.org/cwchen-twn/other.git
+mkbranch 388-paved-road
+mkstd 388-paved-road
+ROUTES=${std_ok_routes//dotfiles/other}
+t ready-standard-other-repo 0 "407" "${q_ready//dotfiles/other}" -- ready 388 --body-file "$body"
+
 mk ready-no-closes
 mkbranch 388-paved-road
 printf 'no closing line\n' >"$fx/pr-bad.md"
