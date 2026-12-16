@@ -220,8 +220,8 @@ def patch_issue(ctx, n, issue, mutate):
 
 
 def patch_pull(ctx, n, pr, mutate):
-    # not captured: assumed to answer like an issue (201), 200 tolerated until a real capture says which
-    return patch_edit(ctx, "pulls", n, pr, mutate, (200, 201))
+    # a PATCH of a PR answers 201 like an issue's (captured on PR 412)
+    return patch_edit(ctx, "pulls", n, pr, mutate, (201,))
 
 
 # ---- the status comment ----

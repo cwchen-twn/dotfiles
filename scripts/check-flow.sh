@@ -1180,29 +1180,45 @@ PATCH $o/issues/408" -- body issue 408 --section '## Details' --from "$fx/body-i
 mk body-pr-replace
 infile body-pr-replace '## Lessons\n\n- a lesson\n'
 ROUTES="GET $o/pulls/407 200 pull-407-sections.json
-PATCH $o/pulls/407 201 patch-pull-407-201.json"
+PATCH $o/pulls/407 201 patch-pull-412-201.json"
 EXACT="$pq
 PATCH $o/pulls/407 {\"body\":\"Closes #402\n\n## What\n\nsix words changed here\n\n## Lessons\n\n- a lesson\n\",\"content_version\":3}"
-t body-pr-replace 0 4 "$pq
+t body-pr-replace 0 1 "$pq
 PATCH $o/pulls/407" -- body pr 407 --section '## Lessons' --from "$fx/body-pr-replace/in.md"
 
 mk body-pr-append
 infile body-pr-append '## Notes\n\nnote\n'
 ROUTES="GET $o/pulls/407 200 pull-407-sections.json
-PATCH $o/pulls/407 201 patch-pull-407-201.json"
+PATCH $o/pulls/407 201 patch-pull-412-201.json"
 EXACT="$pq
 PATCH $o/pulls/407 {\"body\":\"Closes #402\n\n## What\n\nsix words changed here\n\n## Lessons\n\nnone\n\n## Notes\n\nnote\n\",\"content_version\":3}"
-t body-pr-append 0 4 "$pq
+t body-pr-append 0 1 "$pq
 PATCH $o/pulls/407" -- body pr 407 --section '## Notes' --from "$fx/body-pr-append/in.md"
 
 mk body-pr-real
 infile body-pr-real '## What\n\nthe real capture, its body replaced\n'
 ROUTES="GET $o/pulls/407 200 pull-407-open.json
-PATCH $o/pulls/407 201 patch-pull-407-201.json"
+PATCH $o/pulls/407 201 patch-pull-412-201.json"
 EXACT="$pq
 PATCH $o/pulls/407 {\"body\":\"Closes #402\n\nMerge: agent (agreed in plan)\n\n## What\n\nthe real capture, its body replaced\n\",\"content_version\":0}"
-t body-pr-real 0 4 "$pq
+t body-pr-real 0 1 "$pq
 PATCH $o/pulls/407" -- body pr 407 --section '## What' --from "$fx/body-pr-real/in.md"
+
+# the real PR of this command, its body edited by the command itself
+mk body-pr-412
+infile body-pr-412 '## Testing done\n\nthe real capture, its section replaced\n'
+ROUTES="GET $o/pulls/412 200 pull-412.json
+PATCH $o/pulls/412 201 patch-pull-412-201.json"
+LOGHAS=('"content_version":0' '{"body":"## Testing done\n\nthe real capture, its section replaced\n\n## Lessons\n')
+t body-pr-412 0 1 "GET $o/pulls/412
+PATCH $o/pulls/412" -- body pr 412 --section '## Testing done' --from "$fx/body-pr-412/in.md"
+
+mk body-pr-200
+infile body-pr-200 '## Testing done\n\ntext\n'
+ROUTES="GET $o/pulls/412 200 pull-412.json
+PATCH $o/pulls/412 200 patch-pull-412-201.json"
+t body-pr-200 1 "flow: PATCH $o/pulls/412: HTTP 200" "GET $o/pulls/412
+PATCH $o/pulls/412" -- body pr 412 --section '## Testing done' --from "$fx/body-pr-200/in.md"
 
 # a 409: the retry is built from the re-read body and version (the second answer for the same GET), not the first
 mk body-409-ok
@@ -1369,16 +1385,13 @@ $cq" -- body issue 388 --comment 8174 --section '## Notes' --from "$fx/body-comm
 mk body-comment-pr
 infile body-comment-pr '## Notes\n\nnew notes\n'
 ROUTES="$r_user
-GET $o/issues/comments/9001 200 comment-9001-pr.json
-PATCH $o/issues/comments/9001 200 patch-comment-9001-200.json"
-EXACT="GET user
-GET $o/issues/comments/9001
-GET $o/issues/comments/9001
-PATCH $o/issues/comments/9001 {\"body\":\"intro\n\n## Notes\n\nnew notes\n\n## Other\n\nkeep\n\"}"
-t body-comment-pr 0 "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/407#issuecomment-9001" "GET user
-GET $o/issues/comments/9001
-GET $o/issues/comments/9001
-PATCH $o/issues/comments/9001" -- body pr 407 --comment 9001 --section '## Notes' --from "$fx/body-comment-pr/in.md"
+GET $o/issues/comments/1508 200 comment-1508-pr.json
+PATCH $o/issues/comments/1508 200 patch-comment-1508-200.json"
+LOGHAS=('(it was detected twice).\n\n## Notes\n\nnew notes"}')
+t body-comment-pr 0 "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/22#issuecomment-1508" "GET user
+GET $o/issues/comments/1508
+GET $o/issues/comments/1508
+PATCH $o/issues/comments/1508" -- body pr 22 --comment 1508 --section '## Notes' --from "$fx/body-comment-pr/in.md"
 
 refuse_comment() { # refuse_comment <case> <comment fixture> <message> <kind> <number> [id]
     mk "$1"
@@ -1393,7 +1406,7 @@ refuse_comment body-comment-other-issue comment-8174.json "comment 8174 does not
 refuse_comment body-comment-longer-number comment-8174-issue-1388.json "comment 8174 does not belong to issue 388" issue 388
 refuse_comment body-comment-other-repo comment-8174-other-repo.json "comment 8174 does not belong to issue 388" issue 388
 refuse_comment body-comment-url-suffix comment-8174-issue-suffix.json "comment 8174 does not belong to issue 388" issue 388
-refuse_comment body-comment-of-a-pr-as-issue comment-9001-pr.json "comment 8174 does not belong to issue 388" issue 388
+refuse_comment body-comment-of-a-pr-as-issue comment-1508-pr.json "comment 1508 does not belong to issue 22" issue 22 1508
 refuse_comment body-comment-of-an-issue-as-pr comment-8174.json "comment 8174 does not belong to pr 407" pr 407
 refuse_comment body-comment-id-differs comment-8174.json "comment 8175 does not belong to issue 388" issue 388 8175
 
