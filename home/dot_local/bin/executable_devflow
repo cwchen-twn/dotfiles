@@ -123,14 +123,23 @@ def read_profile(main):
         f = main / name
         if not f.is_file():
             continue
-        m = re.search(r"^## Git profile[ \t]*$(.*?)(?=^## |\Z)", f.read_text(), re.M | re.S)
-        if not m:
+        lines = f.read_text().splitlines()
+        # scan() skips a heading inside a fence or an HTML comment, so a fenced `## ` line is profile text
+        heads, problem, _ = scan(lines)
+        k = next((k for k, (_, ln) in enumerate(heads) if re.match(r"^## Git profile[ \t]*$", ln)), None)
+        if k is None:
             continue
+        if problem:
+            die(f"{f}: {problem}, so devflow can't tell where the '## Git profile' block ends")
+        start = heads[k][0]
+        end = heads[k + 1][0] if k + 1 < len(heads) else len(lines)
         profile = {}
-        for line in m.group(1).splitlines():
+        for line in lines[start + 1 : end]:
             key, sep, rest = line.partition(":")
             if sep and re.match(r"^[a-z][a-z-]*$", key):
                 profile[key] = re.split(r"\s+#", rest)[0].strip()
+        if not profile:
+            die(f"{f}: the '## Git profile' heading is there but no 'key: value' line was read from it")
         return profile
     return {}
 

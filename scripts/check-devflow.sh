@@ -1568,6 +1568,42 @@ usage body-usage-kind "devflow body: error: argument kind: invalid choice*" body
 usage body-usage-abbrev "devflow body: error: the following arguments are required: --from" body issue 388 --section '## Design' --fro x
 usage body-usage-nofrom "devflow body: error: the following arguments are required: --from" body issue 388 --section '## Design'
 
+# ---- the profile block: a fence's `## ` line is profile text, a heading with no key fails loud ----
+# the team repo's shape: the heading, a fence whose first line repeats it, then the keys. `branch:` comes last and is
+# refused by Ctx, so reaching it shows the keys after the repeated heading were read.
+mk profile-fenced
+printf '# f\n\n## Git profile\n\n```text\n## Git profile\ndefault-branch: develop\nmaintenance-branch: none\nmerge: fast-forward-only\nbranch: other\n```\n' >"$repo/CLAUDE.md"
+ROUTES=""
+t profile-fenced 1 "devflow: the profile's branch: is not <issue>-<slug>, which devflow assumes" "" -- start 388 paved-road
+
+mk profile-empty
+printf '# f\n\n## Git profile\n\n## Next\n\ndefault-branch: develop\n' >"$repo/CLAUDE.md"
+ROUTES=""
+t profile-empty 1 "devflow: $repo/CLAUDE.md: the '## Git profile' heading is there but no 'key: value' line was read from it" "" -- start 388 paved-road
+
+mk profile-prose
+printf '# f\n\n## Git profile\n\nWe use the usual flow.\n' >"$repo/CLAUDE.md"
+ROUTES=""
+t profile-prose 1 "devflow: $repo/CLAUDE.md: the '## Git profile' heading is there but no 'key: value' line was read from it" "" -- start 388 paved-road
+
+# a fence left open would run the block to the end of the file, over later sections' `key: value` lines
+mk profile-unclosed
+printf '# f\n\n## Git profile\n\n```text\ndefault-branch: develop\n\n## Deploy\n\nbranch: release\n' >"$repo/CLAUDE.md"
+ROUTES=""
+t profile-unclosed 1 "devflow: $repo/CLAUDE.md: an unclosed fenced block, so devflow can't tell where the '## Git profile' block ends" "" -- start 388 paved-road
+
+# the heading only inside a fence is no heading: defaults, and the later section's `branch:` stays out of the profile
+mk profile-fenced-only
+printf '# f\n\n```text\n## Git profile\ndefault-branch: develop\n```\n\n## Deploy\n\n```yaml\nbranch: release\n```\n' >"$repo/CLAUDE.md"
+ROUTES=""
+t profile-fenced-only 1 "*fake-tea: no fixture for GET $o/issues/388*" "$q_issue" -- start 388 paved-road
+
+# no heading at all: every key at its default, so start goes on to the forge
+mk profile-none
+printf '# f\n\nno profile here\n' >"$repo/CLAUDE.md"
+ROUTES=""
+t profile-none 1 "*fake-tea: no fixture for GET $o/issues/388*" "$q_issue" -- start 388 paved-road
+
 # ---- the fake tea itself fails loud ----
 : >"$fx/fake-routes"
 rc=0
