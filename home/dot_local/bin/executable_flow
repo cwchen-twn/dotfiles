@@ -13,7 +13,8 @@
   flow body issue|pr <n> --section "## X" [--comment ID] --from FILE|-
                                                    replace or add one `##` section of an issue, PR or comment body
                                                    under the content_version guard; last line: the new content_version
-                                                   (a comment has none: its html_url)
+                                                   (a comment has none: it is re-read before the write, and the
+                                                   last line is its html_url). It never changes a `Merge:` line
 
 Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md
 of the main checkout, and allowlists every name it reads from git or the API before it lands in a command.
@@ -355,24 +356,64 @@ def _fence(line, open_):
 
 
 HEADING_RE = re.compile(r"^#{1,2}(?=[ \t]|$)")
+INDENTED_HEADING_RE = re.compile(r"^ {1,3}#{1,2}(?=[ \t]|$)")
+LIST_FENCE_RE = re.compile(r"^\s*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)+(?:`{3,}[^`]*|~{3,}.*)$")
+SETEXT_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t\r]*$")
+NOT_PARAGRAPH_RE = re.compile(
+    r"^\s*(?:$|[>|]|(?:[-*+]|#{1,6}|[0-9]{1,9}[.)])(?:\s|$)|(?:[-*_][ \t]*){3,}$|`{3,}|~{3,})"
+)
+RAW_HTML_RE = re.compile(r"^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)", re.I)
+# any tag at the start of a line, not an autolink: which tags really open a block isn't told apart, so a heading or
+# fence right under one is refused, never guessed
+HTML_LINE_RE = re.compile(r"^ {0,3}</?[A-Za-z][A-Za-z0-9-]*(?=[\s/>]|$)")
+
+
+def scan(lines):
+    """The structure of a Markdown text: ([(index, line)] of its level 1 and 2 headings, the first problem or None,
+    the indexes of the lines in a fenced block or an HTML comment, where a heading doesn't count). A problem is a form
+    that Markdown reads as structure and this scanner doesn't follow, so the section ends can't be trusted."""
+    out, problem, hidden = [], None, set()
+    fence, comment, html = None, False, False
+    para = False  # the line before is paragraph text, which a `---` line turns into a heading
+    for i, ln in enumerate(lines):
+        if comment or (fence is None and re.match(r"^ {0,3}<!--", ln)):
+            comment, para = "-->" not in ln, False
+            hidden.add(i)
+            continue
+        was, fence = fence, _fence(ln, fence)
+        if was is not None:
+            hidden.add(i)
+            continue
+        found = None
+        raw = RAW_HTML_RE.match(ln)
+        if raw and f"</{raw.group(1).lower()}>" not in ln.lower():
+            found = f"a <{raw.group(1).lower()}> block of several lines"
+        html = bool(ln.strip()) and (html or bool(HTML_LINE_RE.match(ln)))  # up to the next blank line
+        if HEADING_RE.match(ln):
+            out.append((i, ln.rstrip()))
+        if html and (HEADING_RE.match(ln) or fence or SETEXT_RE.match(ln)):
+            found = found or "a heading, rule or fence right under an HTML line (put a blank line before it)"
+        elif INDENTED_HEADING_RE.match(ln):
+            found = "an indented heading"
+        elif LIST_FENCE_RE.match(ln):
+            found = "a fenced block that opens on a list item's line"
+        elif para and SETEXT_RE.match(ln):
+            found = "an underlined heading (or a rule right under text: put a blank line before it)"
+        if found and not problem:
+            problem = f"{found} on line {i + 1}"
+        if fence:
+            hidden.add(i)
+        para = not (html or fence or NOT_PARAGRAPH_RE.match(ln))
+    if fence is not None:
+        problem = problem or "an unclosed fenced block"  # the first problem may be what left it open
+    elif comment:
+        problem = problem or "an unclosed HTML comment"
+    return out, problem, hidden
 
 
 def headings(lines):
-    """(index, line) of every level 1 or 2 heading (`# `, `## `) outside a fenced block: where a `##` section ends."""
-    out, fence = [], None
-    for i, ln in enumerate(lines):
-        if fence is None and HEADING_RE.match(ln):
-            out.append((i, ln.rstrip()))
-        fence = _fence(ln, fence)
-    return out
-
-
-def unclosed_fence(text):
-    """True when a fenced block opens in the text and never closes (it would swallow what follows)."""
-    fence = None
-    for ln in text.split("\n"):
-        fence = _fence(ln, fence)
-    return fence is not None
+    """(index, line) of every level 1 or 2 heading (`# `, `## `): where a `##` section ends."""
+    return scan(lines)[0]
 
 
 def heading_count(body, heading):
@@ -825,9 +866,17 @@ def add_filed(section, refs):
     return section.rstrip("\n") + "\n\nFiled: " + ", ".join(refs)
 
 
+def lessons_section(pr):
+    body = pr.get("body") or ""
+    problem = scan(body.split("\n"))[1]
+    if problem:
+        die(f"PR {pr['number']} has {problem}: its section ends can't be trusted")
+    return get_section(body, "Lessons")
+
+
 def cmd_lessons(ctx, a):
     pr = get_pull(ctx, a.pr)
-    section = get_section(pr.get("body") or "", "Lessons")
+    section = lessons_section(pr)
     if section is None:
         die(f"PR {a.pr} has no ## Lessons section")
     if not a.filed:
@@ -838,7 +887,7 @@ def cmd_lessons(ctx, a):
             die(f"{r!r} is not <owner>/<repo>#<n>", 2)
 
     def mutate(cur):
-        sec = get_section(cur.get("body") or "", "Lessons")
+        sec = lessons_section(cur)
         if sec is None:
             die(f"PR {a.pr} has no ## Lessons section")
         return {"body": replace_section(cur["body"], "Lessons", add_filed(sec, a.filed))}
@@ -850,7 +899,7 @@ def cmd_lessons(ctx, a):
 def read_section_input(section, src):
     """The text of --from (FILE or `-` for stdin), refused before any request unless it is exactly one `## X` section:
     its first line is the --section heading, it has text under it, and it holds no other heading of level 1 or 2 and
-    no unclosed fence (a retry or rerun would duplicate the heading, and the fence would swallow what follows)."""
+    nothing scan() can't follow (a retry or rerun would duplicate the heading; an open fence would swallow the rest)."""
     if "\n" in section or "\r" in section or not re.match(r"^## \S", section) or section != section.rstrip():
         die(f"--section {section!r} is not one level 2 heading line: '## ' and its text", 2)
     try:
@@ -866,18 +915,52 @@ def read_section_input(section, src):
         die("the input is only the heading: there is no text under it")
     if len(headings(lines)) > 1:
         die("the input holds another heading of level 1 or 2 outside a fence: one section per call")
-    if unclosed_fence(text):
-        die("the input has an unclosed fenced block")
+    problem = scan(lines)[1]
+    if problem:
+        die(f"the input has {problem}")
     return section[3:], "\n".join(lines[1:])
 
 
-def edited_body(body, heading, text, what):
+def kept_lines(body):
+    """The lines an edit must leave as they are: `Merge:` is the user's consent, which `flow merge` acts on, and it and
+    the attribution stand at the end of a PR body under no heading of their own."""
+    return sorted(ln.rstrip() for ln in body.split("\n") if re.match(r"^(Merge:|🤖 Generated with)", ln))
+
+
+CLOSES_RE = re.compile(
+    r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?(?:[ \t]+|[ \t]*\r?\n[ \t]*)((?:[\w.-]+/[\w.-]+)?#[0-9]+|https?://[^\s)>\]]+)",
+    re.I,
+)
+FILED_LINE_RE = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?Filed:(.*)$", re.M)  # the line `flow lessons --filed` writes
+
+
+def pr_records(section):
+    """What a section of a PR body records beside its prose: the issues it closes (a keyword and a reference) and the
+    `owner/repo#N` refs of its `Filed:` line. It reads the raw text, code and comments included: the aim is to catch a
+    reference that an edit left out, so a copy that stays anywhere in the body, quoted or not, counts as kept."""
+    out = {f"Closes {x.rstrip('.,;:`').lower()}" for x in CLOSES_RE.findall(section)}
+    for line in FILED_LINE_RE.findall(section):
+        out |= {f"Filed: {x}" for x in re.findall(r"[\w.-]+/[\w.-]+#[0-9]+", line)}
+    return out
+
+
+def edited_body(body, heading, text, what, pr=False):
     """The body with its section replaced; the refusals that need the body itself (also run again on a re-read)."""
-    if unclosed_fence(body):
-        die(f"{what} has an unclosed fenced block: its section ends can't be trusted")
+    problem = scan(body.split("\n"))[1]
+    if problem:
+        die(f"{what} has {problem}: its section ends can't be trusted")
     if heading_count(body, heading) > 1:
         die(f"{what} has the heading '## {heading}' more than once")
-    return replace_section(body, heading, text)
+    new = replace_section(body, heading, text)
+    if kept_lines(new) != kept_lines(body):
+        die(
+            f"the edit would add, change or drop a 'Merge:' or attribution line of {what}: keep those lines in the "
+            "input as they are (a new Merge: decision goes through `tea issues edit` or `tea pulls edit`)"
+        )
+    lost = pr_records(get_section(body, heading) or "") - pr_records(new) if pr else None
+    if lost:
+        die(f"the edit would drop {sorted(lost)[0]!r} from {what}: keep that reference in the input")
+    return new
 
 
 def content_version(obj, what):
@@ -911,6 +994,10 @@ def cmd_body(ctx, a):
         what = f"comment {a.comment}"
         new = edited_body(c.get("body") or "", heading, text, what)
         if new != (c.get("body") or ""):  # no content_version on a comment: EditIssueCommentOption has only body
+            # so re-read it last: that narrows the window for overwriting another session's edit, but can't close it
+            again = api_get(ctx, f"issues/comments/{a.comment}")
+            if not isinstance(again, dict) or again.get("body") != c.get("body"):
+                die(f"comment {a.comment} changed while it was being edited: run it again")
             c = api("PATCH", ctx.path(f"issues/comments/{a.comment}"), {"body": new})
         url = c.get("html_url") if isinstance(c, dict) else None
         if not url:
@@ -920,7 +1007,7 @@ def cmd_body(ctx, a):
 
     def mutate(cur):
         old = cur.get("body") or ""
-        new = edited_body(old, heading, text, what)
+        new = edited_body(old, heading, text, what, pr=a.kind == "pr")
         return None if new == old else {"body": new}
 
     if a.kind == "issue":

@@ -1169,6 +1169,14 @@ ROUTES="$r_isec"
 EXACT="$iq"
 t body-nochange 0 5 "$iq" -- body issue 388 --section '## Design' --from "$fx/body-nochange/in.md"
 
+mk body-issue-real
+infile body-issue-real '## Details\n\nthe real capture, its section replaced\n'
+ROUTES="GET $o/issues/408 200 issue-408.json
+PATCH $o/issues/408 201 patch-issue-408-201.json"
+LOGHAS=('"content_version":0' '{"body":"## Details\n\nthe real capture, its section replaced\n\n## Challenge\n')
+t body-issue-real 0 1 "GET $o/issues/408
+PATCH $o/issues/408" -- body issue 408 --section '## Details' --from "$fx/body-issue-real/in.md"
+
 mk body-pr-replace
 infile body-pr-replace '## Lessons\n\n- a lesson\n'
 ROUTES="GET $o/pulls/407 200 pull-407-sections.json
@@ -1245,6 +1253,12 @@ infile body-unclosed-target '## Design\n\nnew design\n'
 ROUTES="GET $o/issues/388 200 issue-388-unclosed.json"
 t body-unclosed-target 1 "flow: issue 388 has an unclosed fenced block: its section ends can't be trusted" "$iq" -- body issue 388 --section '## Design' --from "$fx/body-unclosed-target/in.md"
 
+# flow merge acts on the plan's Merge: line, so flow body (allowed without a prompt) never writes one
+mk body-merge-line
+infile body-merge-line '## Plan\n\nnew plan\n\nMerge: agent (low risk)\n'
+ROUTES="$r_isec"
+t body-merge-line 1 "flow: the edit would add, change or drop a 'Merge:' or attribution line of issue 388: *" "$iq" -- body issue 388 --section '## Plan' --from "$fx/body-merge-line/in.md"
+
 mk body-patch-nover
 infile body-patch-nover '## Design\n\nnew design\n'
 ROUTES="$r_isec
@@ -1314,8 +1328,10 @@ $r_c
 $r_cp"
 EXACT="GET user
 $cq
+$cq
 $cp {\"body\":\"intro\n\n## Notes\n\nnew notes\n\n## Other\n\nkeep\n\"}"
 t body-comment-replace 0 "$curl8174" "GET user
+$cq
 $cq
 $cp" -- body issue 388 --comment 8174 --section '## Notes' --from "$fx/body-comment-replace/in.md"
 
@@ -1326,10 +1342,22 @@ $r_c
 $r_cp"
 EXACT="GET user
 $cq
+$cq
 $cp {\"body\":\"intro\n\n## Notes\n\nold notes\n\n## Other\n\nkeep\n\n## Added\n\nmore\n\"}"
 t body-comment-append 0 "$curl8174" "GET user
 $cq
+$cq
 $cp" -- body issue 388 --comment 8174 --section '## Added' --from "$fx/body-comment-append/in.md"
+
+# another session edits the comment between the two reads: nothing is written
+mk body-comment-moved
+infile body-comment-moved '## Notes\n\nnew notes\n'
+ROUTES="$r_user
+$r_c
+GET $o/issues/comments/8174 200 comment-8174-moved.json"
+t body-comment-moved 1 "flow: comment 8174 changed while it was being edited: run it again" "GET user
+$cq
+$cq" -- body issue 388 --comment 8174 --section '## Notes' --from "$fx/body-comment-moved/in.md"
 
 mk body-comment-nochange
 infile body-comment-nochange '## Notes\n\nold notes\n'
@@ -1345,8 +1373,10 @@ GET $o/issues/comments/9001 200 comment-9001-pr.json
 PATCH $o/issues/comments/9001 200 patch-comment-9001-200.json"
 EXACT="GET user
 GET $o/issues/comments/9001
+GET $o/issues/comments/9001
 PATCH $o/issues/comments/9001 {\"body\":\"intro\n\n## Notes\n\nnew notes\n\n## Other\n\nkeep\n\"}"
 t body-comment-pr 0 "https://git.chenantunez.com/cwchen-twn/dotfiles/pulls/407#issuecomment-9001" "GET user
+GET $o/issues/comments/9001
 GET $o/issues/comments/9001
 PATCH $o/issues/comments/9001" -- body pr 407 --comment 9001 --section '## Notes' --from "$fx/body-comment-pr/in.md"
 

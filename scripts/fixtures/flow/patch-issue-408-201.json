@@ -1,0 +1,70 @@
+{
+  "id": 1162,
+  "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/dotfiles/issues/408",
+  "html_url": "https://git.chenantunez.com/cwchen-twn/dotfiles/issues/408",
+  "number": 408,
+  "user": {
+    "id": 1,
+    "login": "cwchen-twn",
+    "login_name": "",
+    "full_name": "cwchen-twn",
+    "html_url": "https://git.chenantunez.com/cwchen-twn",
+    "username": "cwchen-twn"
+  },
+  "original_author": "",
+  "original_author_id": 0,
+  "title": "flow body: a named section of an issue, PR or comment is replaced under a content_version guard",
+  "body": "## Details\n\n- `flow` is on main but reaches a machine only with `chezmoi apply` (the user's). If `command -v flow` fails, run the\n  repo's `home/dot_local/bin/executable_flow` by path for this issue's own mechanics, or use the raw forms (they now\n  ask for merges and worktree removal). Don't run `chezmoi apply` yourself.\n- The deployed skill text may also predate #407 until that apply.\n- Real API facts (#388 Design): `tea api` exits 0 on HTTP errors (use `-i`); a stale `content_version` gets 409, not the\n  412 the swagger lists; PATCH issue and PATCH PR answer 201, PATCH comment 200.\n- Decided while implementing: `flow body` refuses an edit that adds, changes or drops a `Merge:` line. `flow merge`\n  trusts that line as the user's consent, and `flow body` is allowed without a prompt, so it could otherwise approve\n  its own merge. A first `Merge:` line goes in with `tea issues edit`.\n- It also refuses Markdown whose section ends it can't trust (an unclosed fence or comment, an indented or underlined\n  heading, a fence opening on a list item's line), and re-reads a comment just before writing it.\n- Found, not part of this issue: in an agent's Bash shell `flow` resolves to mise's gflow-cli, which comes before\n  `~/.local/bin` on PATH there.\n\n## Challenge\n\n- A body edit that loses text is silent damage. Test that every byte outside the section survives (headings that are\n  prefixes of each other, a fenced block holding `## `, a trailing newline or none).\n- Open question for the user from #407: whether `flow merge-asked` should require consent outside the command text\n  (a tty confirmation). Not part of this issue; don't build it unless asked.\n\n## Reference\n\n- Umbrella and design: #388. Core: #402, PR #407 (236a75b). Lessons batch: #405.\n",
+  "ref": "",
+  "assets": [],
+  "labels": [],
+  "milestone": null,
+  "projects": [
+    {
+      "id": 2,
+      "title": "Workbench",
+      "description": "",
+      "owner_id": 1,
+      "repo_id": 0,
+      "creator_id": 1,
+      "is_closed": false,
+      "created_at": "2026-11-24T10:38:21Z",
+      "updated_at": "2026-11-24T10:38:21Z"
+    }
+  ],
+  "assignee": {
+    "id": 1,
+    "login": "cwchen-twn",
+    "login_name": "",
+    "full_name": "cwchen-twn",
+    "html_url": "https://git.chenantunez.com/cwchen-twn",
+    "username": "cwchen-twn"
+  },
+  "assignees": [
+    {
+      "id": 1,
+      "login": "cwchen-twn",
+      "login_name": "",
+      "full_name": "cwchen-twn",
+      "html_url": "https://git.chenantunez.com/cwchen-twn",
+      "username": "cwchen-twn"
+    }
+  ],
+  "state": "open",
+  "is_locked": false,
+  "comments": 2,
+  "created_at": "2026-12-15T18:53:04Z",
+  "updated_at": "2026-12-15T19:22:46Z",
+  "closed_at": null,
+  "due_date": null,
+  "time_estimate": 0,
+  "pull_request": null,
+  "repository": {
+    "id": 4,
+    "name": "dotfiles",
+    "owner": "cwchen-twn",
+    "full_name": "cwchen-twn/dotfiles"
+  },
+  "pin_order": 0,
+  "content_version": 1
+}

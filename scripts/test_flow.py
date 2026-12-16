@@ -90,11 +90,122 @@ class ReplaceSection(unittest.TestCase):
         self.assertTrue(out.startswith(before + "## Mid\n\nnew\n\n"))
         self.assertTrue(out.endswith(after))
 
-    def test_unclosed_fence_and_heading_count(self):
-        self.assertTrue(flow.unclosed_fence("a\n```\nb"))
-        self.assertFalse(flow.unclosed_fence("a\n```\nb\n```\n"))
-        self.assertFalse(flow.unclosed_fence("a\n```\nb\n```"))
+    def test_heading_count(self):
         self.assertEqual(flow.heading_count("## A\n```\n## A\n```\n## A\n## AB\n", "A"), 2)
+
+    def problem(self, text):
+        return flow.scan(text.split("\n"))[1]
+
+    def test_scan_reports_what_it_cannot_follow(self):
+        for text, want in (
+            ("a\n```\nb", "an unclosed fenced block"),
+            ("## A\n\n<!-- x\ny\n", "an unclosed HTML comment"),
+            ("## A\n\nold\n\n ## B\n\nkeep\n", "an indented heading on line 5"),
+            ("## A\n\n- ```sh\n  x\n  ```\n\n## B\n\n## C\n\n- ```sh\n  y\n  ```\n", "a fenced block that opens on"),
+            ("1. ~~~\n   x\n   ~~~\n", "a fenced block that opens on"),
+            ("## A\n\nTitle\n-----\n\nkeep\n", "an underlined heading"),
+            ("Title\n===\n", "an underlined heading"),
+            ("**Title**\n---\n", "an underlined heading"),
+            ("#388 follow-up\n---\n", "an underlined heading"),
+            ("1.5 times\n---\n", "an underlined heading"),
+            ("## A\n\n<pre>\n## x\n</pre>\n", "a <pre> block"),
+            ("<details>\n## x\n</details>\n", "right under an HTML line"),
+            ("<details>\n```\nx\n```\n</details>\n", "right under an HTML line"),
+            ("<details>\n<pre>x</pre>\n```\n\n## B\n\n```\n", "right under an HTML line"),
+            ("<br>\n```\n\n## B\n\n```\n", "right under an HTML line"),
+            ('<img src="x">\n## y\n', "right under an HTML line"),
+            ("<b>Title</b>\n---\n", "right under an HTML line"),
+        ):
+            self.assertIn(want, self.problem(text) or "", repr(text))
+
+    def test_scan_accepts_plain_structure(self):
+        for text in (
+            "a\n```\nb\n```\n",
+            "a\n```\nb\n```",
+            "a\n\n---\n\nb\n",
+            "- item\n---\n",
+            "***\n---\n",
+            "## A\n---\n",
+            "<pre>one line</pre>\n\n## A\n",
+            "<https://e.com/x>\n## B\n",
+            "<!-- a\nb\n-->\n---\n",
+            "```\nx\n```\n---\n",
+            "<details>\n<summary>s</summary>\n\n## A\n\n```\nx\n```\n\n</details>\n",
+            "| a |\n|---|\n| b |\n",
+            "- ```code``` inline\n",
+            "```\n ## x\n- ```\nT\n---\n```\n",
+            "<!-- one line -->\n## A\n",
+            "text with `<!--` in it\n",
+        ):
+            self.assertIsNone(self.problem(text), repr(text))
+
+    def test_a_heading_in_an_html_comment_does_not_end_the_section(self):
+        body = "## A\n\n<!-- example:\n## Old\n```\n-->\n\n## B\n\nkeep\n"
+        self.assertEqual(flow.replace_section(body, "A", "new"), "## A\n\nnew\n\n## B\n\nkeep\n")
+
+    def test_a_pr_edit_never_drops_a_closing_or_filed_reference(self):
+        def edit(body, text):
+            return flow.edited_body(body, "Lessons", text, "pr 1", pr=True)
+
+        for ref in (
+            "Closes #388",
+            "Fix #1",
+            "Closes: #1",
+            "Closes a/b#1",
+            "Fixed https://e.com/a/b/issues/1",
+            "Closes #388 (step 3 of #300)",
+            "- Closes #1, closes #2",
+            "- Filed: a/b#1",
+            "Filed: a/b#1, c/d#2",
+            "- rework the lexer to\n  fix #12 in the parser",
+            "1. parser\n    - closes #12",
+            "- run `flow\n  body` fixes #12 and `x`",
+            "Filed: `a/b#1`",
+            "Closes\n#12",
+        ):
+            body = f"## Lessons\n\nnone\n\n{ref}\n"
+            with self.assertRaises(SystemExit, msg=repr(body)):
+                edit(body, "- x")
+            self.assertEqual(edit(body, f"- x\n\n{ref}"), body.replace("none", "- x"))
+            elsewhere = f"{ref}\n\n{body}"  # still named above the first heading
+            self.assertEqual(edit(elsewhere, "- x"), f"{ref}\n\n## Lessons\n\n- x\n")
+
+    def test_text_around_a_kept_reference_may_change(self):
+        for old, new in (
+            ("Closes #1 (step 3 of #300)", "Closes #1 (step 4 of #300)"),
+            ("- Closes #1", "Closes #1"),
+            ("Closes #1", "Closes #1, closes #2"),
+            ("- Fix #12 in the parser", "- fixes #12, reworded"),
+            ("Filed: a/b#1", "Filed: a/b#1, c/d#2"),
+            ("Filed: a/b#1\n- see x/y#9", "Filed: a/b#1\n- see nothing"),
+            ("Filed: a/b#1 (step 3 of #300)\nCloses #5", "Filed: a/b#1\n\nCloses #5"),
+            ("This needs a fix\n\n#12 tracks it", "done"),
+        ):
+            out = flow.edited_body(f"## A\n\n{old}\n", "A", new, "pr 1", pr=True)
+            self.assertEqual(out, f"## A\n\n{new}\n")
+        self.assertEqual(flow.edited_body("## A\n\nFix #1\n", "A", "b", "issue 1"), "## A\n\nb\n")
+
+    def test_merge_and_attribution_lines_never_change(self):
+        foot = "\n\nMerge: agent (agreed in plan)\n\n🤖 Generated with [Claude Code](u)\n"
+        body = "## What\n\nw\n\n## Lessons\n\nnone" + foot
+        self.assertEqual(flow.edited_body(body, "Lessons", "- x" + foot, "pr 1"), body.replace("none", "- x"))
+        self.assertEqual(flow.edited_body(body, "What", "v", "pr 1"), body.replace("\nw\n", "\nv\n"))
+        plan = "## Plan\n\ng\n\nMerge: ask (hooks)\n\n## Z\n"
+        for b, head, text in (
+            (body, "Lessons", "- x"),  # dropped
+            (plan, "Plan", "g\n\nMerge: agent (x)"),  # changed
+            (plan, "Plan", "g"),
+            (plan, "Z", "Merge: agent (x)"),  # added
+            ("", "Plan", "Merge: agent (x)"),
+        ):
+            with self.assertRaises(SystemExit):
+                flow.edited_body(b, head, text, "x 1")
+
+    def test_a_heading_right_under_html_still_ends_the_section(self):
+        for line in ("<https://e.com>", "<b>x</b>", "<pre>x</pre>", "<details>"):
+            self.assertEqual(
+                flow.get_section(f"## Lessons\n\n- x\n{line}\n## Next\n\n- y\n", "Lessons"), f"- x\n{line}"
+            )
 
     def test_get_section(self):
         body = "## A\n\na\n\n## Lessons\n\n- x\n\n## C\n"
@@ -184,6 +295,12 @@ class Lessons(unittest.TestCase):
 
     def test_none_is_an_empty_list(self):
         self.assertEqual(flow.lesson_items("none"), [])
+
+    def test_a_body_whose_section_ends_are_unclear_fails_loud(self):
+        body = "## Lessons\n\n- one\n\n<pre>\n# cmd\n</pre>\n\n- two\n\n## Z\n"
+        with self.assertRaises(SystemExit):
+            flow.lessons_section({"number": 1, "body": body})
+        self.assertEqual(flow.lessons_section({"number": 1, "body": "## Lessons\n\n- one\n"}), "- one")
 
     def test_prose_without_items_fails_loud(self):
         with self.assertRaises(SystemExit):
