@@ -1,5 +1,5 @@
 [Desktop Entry]
-# Managed by chezmoi: the system monitor on the desktop (~/.config/conky, two windows). kanshi starts it too, on
+# Managed by chezmoi: the system monitor on the desktop (catopia-deskhud, two windows). kanshi starts it too, on
 # every monitor change, so this entry starts it only when no kanshi profile did (no Conky running after 5 s).
 Type=Application
 Name=Conky

@@ -123,13 +123,22 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
     file manager, but its desktop is off (on Wayland it spread one image over all monitors and left the external one
     black), so there are no desktop icons: right-click on the desktop opens an app menu instead
     (`~/.config/labwc/menu.xml`, apps by category from labwc-menu-generator).
-  - System monitor on the desktop: two Conky windows (`~/.config/conky/`) under all other windows, one in each outer
-    quarter of the screen. Right: CPU (per core, temperature, top apps) and memory (swap, top apps; processes summed
-    per app as in `cpu-stat`/`mem-stat`). Left: disk and network I/O, GPU busy % (from i915 RC6 residency, no root)
+  - System monitor on the desktop: two Conky windows under all other windows, one in each outer quarter of the screen.
+    Right: CPU (per core, temperature, top apps) and memory (swap, top apps). Left: disk and network I/O, GPU busy %
     and battery draw in watts. About 2.5% of one core for both. Hide with `pkill conky`, restart with `conky-desktop`.
     The windows stay on the laptop panel: kanshi restarts Conky on every plug/unplug, and `conky-desktop` first moves
     the cursor to the panel (wlrctl), since labwc opens Conky on the monitor nearest the cursor.
-    Conky is upstream's AppImage through mise (Debian 13's 1.22 drew badly on Wayland).
+    - **Where it comes from:** the release of
+      [cwchen-twn/catopia-deskhud](https://git.chenantunez.com/cwchen-twn/catopia-deskhud) pinned in
+      `run_after_38-deskhud`, which checks its SHA-256 and runs the release's `install.sh`. That writes
+      `~/.local/share/deskhud/` and links `~/.local/bin/conky-desktop` to it; this repo holds no monitor code. Script
+      39 restarts it when the pin changes. Conky is upstream's AppImage through mise (Debian 13's 1.22 drew badly on
+      Wayland).
+    - **New version:** set `DESKHUD_VERSION` and `DESKHUD_SHA256` in script 38 together, by hand (the checksum is
+      `sha256sum catopia-deskhud-X.Y.Z.tar.gz` of the release asset; Renovate would bump the version alone), then
+      `chezmoi apply`.
+    - **Rollback:** revert the change, delete `~/.local/share/deskhud` and `~/.local/bin/conky-desktop`, then
+      `chezmoi apply --force` (without it chezmoi prompts about the files it removed).
   - Screen lock: swaylock on the login screen's astronaut background (`~/.local/bin/lock-screen`), run by swayidle
     after 10 min idle, before suspend/hibernate and on LXQt's Lock screen or Ctrl+Alt+L (`loginctl lock-session`).
     There is no password box: type the password and press Enter; the ring turns red on a wrong one.
@@ -285,7 +294,7 @@ pins merge themselves on green CI.
 - **Security updates install themselves; the reboot is yours.** `unattended-upgrades` runs daily, Debian security only,
   only on AC power, and never reboots (Ansible base role, `/etc/apt/apt.conf.d/51unattended-upgrades-local`). When a
   newer kernel or a library waits for a reboot, `reboot-needed` says so: in yellow when a fish shell starts, and as a
-  red "Reboot" line on the desktop (Conky). Log: `/var/log/unattended-upgrades/`.
+  red "Reboot" line on the desktop monitor. Log: `/var/log/unattended-upgrades/`.
 - Everything else (point releases, Brave, Docker and other third-party repos): `sudo apt update && sudo apt upgrade`.
 - **Release upgrades (Debian 13 trixie -> 14 forky) are manual.** The sources name the codename, not `stable`, so a new
   release changes nothing by itself. Wait for the x.1 point release, read the release notes, then

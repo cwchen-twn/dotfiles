@@ -42,3 +42,5 @@
 .config/agents/skills/checks/references/hook-input-caps.md
 # flow was renamed devflow: mise's pipx:gflow-cli installs its own `flow` ahead of ~/.local/bin on PATH (2026-12, #409)
 .local/bin/flow
+# desktop monitor: now cwchen-twn/catopia-deskhud, installed by script 38 (2026-12, #418)
+.config/conky

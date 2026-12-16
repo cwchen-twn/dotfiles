@@ -180,7 +180,7 @@ fish/lint: chezmoi/render $(FISH_INDENT)
 fish/test:
 	@:
 
-# ---- lua: nvim config and conky widgets (stylua.toml) ----
+# ---- lua: nvim config (stylua.toml) ----
 .PHONY: lua/tidy lua/lint lua/test
 lua/tidy:
 	stylua $(LUA_FILES)

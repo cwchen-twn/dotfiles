@@ -162,7 +162,7 @@
 
 # Security updates (kernel included) install themselves daily; the reboot is left to the user. The hcloud server does
 # the opposite (reboots itself at 04:00) because nothing ever reboots a server; a laptop or desktop reboots often, and
-# rebooting one under its user loses work. reboot-needed (~/.local/bin; fish at shell start, Conky on the desktop) says
+# rebooting one under its user loses work. reboot-needed (~/.local/bin; fish at shell start, the desktop monitor) says
 # when a new kernel or library waits for one. Origins stay Debian's default (security, and point releases on stable;
 # security only on testing, below). Brave, Docker and the other third-party repos still come with a manual apt upgrade.
 # Release upgrades: debian-release-upgrade.

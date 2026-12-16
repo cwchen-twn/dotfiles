@@ -3,7 +3,7 @@
 # Waiting means: a newer kernel is installed than the one running, or a package asked for a reboot
 # (/run/reboot-required, written by unattended-upgrades' kernel hook and by packages like libc6 and dbus).
 # Security updates install themselves (ansible base role) but never reboot; this is how you hear about it.
-# Shown at fish start (conf.d/reboot-needed.fish) and on the Conky desktop (widgets.lua).
+# Shown at fish start (conf.d/reboot-needed.fish) and on the desktop monitor (catopia-deskhud).
 set -u
 running=$(uname -r)
 # shellcheck disable=SC2012 # kernel file names are plain; ls -v sorts versions

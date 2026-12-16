@@ -1,0 +1,38 @@
+{{ if and (eq .chezmoi.os "linux") .desktop -}}
+#!/usr/bin/env bash
+# Linux desktops: install the desktop system monitor, cwchen-twn/catopia-deskhud, at the pinned release. The installer
+# writes only ~/.local/share/deskhud/ and ~/.local/bin/conky-desktop (a link into the former) and starts nothing;
+# script 39, after this, starts the monitor. It needs conky on PATH: mise's, from script 20, before this.
+# Bump the version and its SHA-256 together, by hand (README "System monitor"). No Renovate annotation: it would
+# change the version alone, and CI doesn't run this script, so a broken pin could pass.
+# Runs on every apply and exits at once when the pinned version and its link are in place, so a deleted or half-done
+# install comes back (run_onchange_ would skip it while the pin stays the same). A failure exits non-zero.
+set -euo pipefail
+export PATH="$HOME/.local/share/mise/shims:$PATH"
+
+DESKHUD_VERSION="0.1.0"
+DESKHUD_SHA256="e746d2adccc45ac4d4e653f00a6c4ba06432d430466336925f289dd8946b783d"
+
+dest="$HOME/.local/share/deskhud"
+link="$HOME/.local/bin/conky-desktop"
+if [ "$(cat "$dest/VERSION" 2>/dev/null || true)" = "$DESKHUD_VERSION" ] \
+    && [ "$(readlink "$link" || true)" = "$dest/conky-desktop" ] && [ -x "$link" ]; then
+    exit 0
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tarball="catopia-deskhud-$DESKHUD_VERSION.tar.gz"
+url="https://git.chenantunez.com/cwchen-twn/catopia-deskhud/releases/download/v$DESKHUD_VERSION/$tarball"
+curl -fsSL --connect-timeout 10 --max-time 120 --retry 2 -o "$tmp/$tarball" "$url"
+echo "$DESKHUD_SHA256  $tmp/$tarball" | sha256sum -c - >/dev/null
+tar -xzf "$tmp/$tarball" -C "$tmp"
+
+# chezmoi wrote ~/.local/bin/conky-desktop as a plain file before the move, and install.sh refuses to replace one. A
+# link is the installer's own: leave it, and never list the path in .chezmoiremove (every apply would offer to delete
+# it).
+if [ -f "$link" ] && [ ! -L "$link" ]; then
+    rm -- "$link"
+fi
+"$tmp/catopia-deskhud-$DESKHUD_VERSION/install.sh"
+{{ end -}}

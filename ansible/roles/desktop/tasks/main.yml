@@ -74,7 +74,7 @@
           - libnotify-bin  # notify-send: the volume popup of ~/.local/bin/vol (volume keys)
           - pasystray      # tray volume icon that follows the default output (~/.config/autostart/pasystray.desktop)
           - mpv            # video player; YouTube via yt-dlp from mise and VA-API (~/.config/mpv/mpv.conf)
-          - libfuse2t64    # runs AppImages: conky (mise, ~/.config/conky) and Obsidian
+          - libfuse2t64    # runs AppImages: conky (mise, for the desktop monitor) and Obsidian
     # Debian testing's cups 2.4.20-3 breaks driverless network printing ("Bad device URI", Debian bug #1153943, #62),
     # so forky machines keep trixie's 2.4.10 from a trixie source that nothing else installs from (priority 1).
     # Its security updates (2.4.10-3+deb13uN) come only with a playbook run: unattended-upgrades takes forky-security.
