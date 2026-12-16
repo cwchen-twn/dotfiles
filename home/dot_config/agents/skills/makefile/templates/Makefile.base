@@ -4,6 +4,9 @@
 # Each stack snippet (templates/<stack>.mk, pasted below) defines <stack>/init, /tidy, /lint, /test,
 # /audit, /build, /updatedep (a no-op `@:` where a verb doesn't apply). The contract targets fan out
 # to every stack listed in STACKS.
+#
+# Contract targets: help init tidy lint test audit
+# (the line above is read by agents-doctor, and a test checks that each target it names is defined below)
 
 -include .env
 

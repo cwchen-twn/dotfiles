@@ -3,6 +3,8 @@
 # out as $(addsuffix /<target>,$(STACKS)): a snippet missing one breaks `make init` or `make audit` in the repo that
 # pastes it. The targets are read from Makefile.base, so the two can't drift apart. A snippet's stack is the prefix of
 # the first .PHONY entry named <stack>/<contract target> (helper entries like test/e2e or run/live don't count).
+# The `# Contract targets:` line of Makefile.base, which agents-doctor reads (#416), names only targets that
+# Makefile.base defines as rules; a missing line or an undefined target is an error.
 # A snippet that is not a stack is named in NOT_STACKS; any other snippet whose stack can't be read is an error.
 set -euo pipefail
 
@@ -21,6 +23,19 @@ if [ ${#TARGETS[@]} -eq 0 ]; then
 fi
 verbs="${TARGETS[*]}"
 
+fail=0
+contract=$(sed -n 's/^# Contract targets: *//p' "$dir/Makefile.base")
+if [ -z "$contract" ]; then
+    echo "check-stack-snippets: no '# Contract targets: ...' line in $dir/Makefile.base" >&2
+    exit 1
+fi
+for t in $contract; do
+    if ! grep -qE "^$t:" "$dir/Makefile.base"; then
+        echo "$dir/Makefile.base: contract target $t has no rule" >&2
+        fail=1
+    fi
+done
+
 shopt -s nullglob
 snippets=("$dir"/*.mk)
 if [ ${#snippets[@]} -eq 0 ]; then
@@ -28,7 +43,6 @@ if [ ${#snippets[@]} -eq 0 ]; then
     exit 1
 fi
 
-fail=0
 for f in "${snippets[@]}"; do
     name=${f##*/}
     for skip in "${NOT_STACKS[@]}"; do

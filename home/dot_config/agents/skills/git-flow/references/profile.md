@@ -22,4 +22,6 @@ image: none                      # or <registry>/<owner>/<name>, pushed by CI on
 gate: make audit                 # the check run before push and in CI (make lint runs on commit)
 deploy: <how a change reaches production, e.g. "infra repo chart, via a Renovate PR">
 rust-analyzer: mason             # or rustup, for pinned/nightly toolchains
+standard: full                   # full | light | none: which rules of standard.md agents-doctor applies
+waive: <rule-id> <reason>        # repeatable: one rule the repo is excused from, with the reason (a reason is required)
 ```

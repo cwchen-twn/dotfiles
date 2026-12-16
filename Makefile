@@ -43,7 +43,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/
 .PHONY: test
 test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow
 
-##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out
+##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
 test/snippets:
 	scripts/check-stack-snippets.sh
@@ -138,10 +138,11 @@ lint/public:
 lint/citations:
 	scripts/check-citations.sh
 
-##lint/budgets: AGENTS.md, rules, skills and agent definitions stay within their size budgets, and rules carry paths
+##lint/budgets: AGENTS.md, rules, skills and agent definitions stay within the budgets of standard.md, rules carry paths, and the README's layer table agrees
 .PHONY: lint/budgets
 lint/budgets:
 	scripts/check-budgets.sh
+	scripts/check-readme-layers.sh
 
 ##lint/rules-index: The rules index (RULES.md) and each rule's paths: frontmatter name the same patterns
 .PHONY: lint/rules-index

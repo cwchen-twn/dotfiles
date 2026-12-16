@@ -499,7 +499,7 @@ What the agents read, from always loaded to loaded on demand. Each layer has a s
 | Path-scoped rules | `home/dot_config/agents/rules/*.md`, linked to `~/.claude/rules` | when a file matching the rule's `paths:` is read or edited | 4 KB each |
 | Skills | `home/dot_config/agents/skills/<name>/SKILL.md` and its `references/` | when the skill triggers | 12 KB per SKILL.md |
 | Agent definitions | `home/dot_claude/agents/` | when the subagent runs | 8 KB each |
-| Repo `CLAUDE.md` | each repo | sessions in that repo | none |
+| Repo `CLAUDE.md` | each repo | sessions in that repo | 12 KB, warning |
 
 A lesson goes in the first layer that fits (git-flow's "Pick the lessons" step has the same ladder):
 
