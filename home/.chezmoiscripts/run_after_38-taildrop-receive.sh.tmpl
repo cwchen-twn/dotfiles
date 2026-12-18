@@ -1,0 +1,37 @@
+{{ if eq .chezmoi.os "linux" -}}
+#!/usr/bin/env bash
+# Taildrop receiver (user unit taildrop-receive): files sent to this machine land in ~/Downloads/Taildrop.
+# run_after, so every apply: the unit needs the user to be the Tailscale operator, which changes outside chezmoi
+# (ansible devops role, or by hand). A few no-op checks when nothing changed.
+set -euo pipefail
+unit=taildrop-receive.service
+{{ if has "tailscale" .devops -}}
+if ! command -v tailscale >/dev/null 2>&1; then
+    echo "taildrop-receive: tailscale not installed yet; the next chezmoi apply after the ansible run starts it" >&2
+    exit 0
+fi
+if ! tailscale debug prefs 2>/dev/null | grep -Eq "\"OperatorUser\": *\"$USER\""; then
+    echo "taildrop-receive: not started, you are not the Tailscale operator;" \
+        "run 'sudo tailscale set --operator=$USER', then chezmoi apply" >&2
+    exit 0
+fi
+# A new or changed unit file: reload, enable and restart. Otherwise only bring a stopped or failed unit back.
+if [ "$(systemctl --user show -p NeedDaemonReload --value "$unit")" = yes ] ||
+    ! systemctl --user is-enabled --quiet "$unit" 2>/dev/null; then
+    systemctl --user daemon-reload
+    systemctl --user enable "$unit"
+    systemctl --user restart "$unit" || echo "taildrop-receive: restart failed; see journalctl --user -u $unit" >&2
+elif ! systemctl --user is-active --quiet "$unit"; then
+    systemctl --user reset-failed "$unit" 2>/dev/null || true
+    systemctl --user start "$unit" || echo "taildrop-receive: start failed; see journalctl --user -u $unit" >&2
+fi
+{{ else -}}
+# tailscale is off: chezmoi ignores the unit then (.chezmoiignore) and never deletes what it ignores.
+if [ -e "$HOME/.config/systemd/user/$unit" ]; then
+    systemctl --user disable --now "$unit" 2>/dev/null || true
+    rm -f "$HOME/.config/systemd/user/$unit"
+    systemctl --user daemon-reload
+    echo "tailscale off: removed the $unit user unit"
+fi
+{{ end -}}
+{{ end -}}

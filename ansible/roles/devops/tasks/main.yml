@@ -63,6 +63,18 @@
       delay: 10
     - name: Tailscale package
       ansible.builtin.apt: { name: tailscale, update_cache: true }
+    # Operator = the user, so `tailscale file get` (Taildrop inbox) runs without sudo. tailscaled may be down or
+    # logged out on a fresh machine: then the prefs can't be read and the play goes on without changing anything.
+    - name: Tailscale prefs
+      ansible.builtin.command: tailscale debug prefs
+      register: ts_prefs
+      check_mode: false # read-only probe
+      changed_when: false
+      failed_when: false
+    - name: Tailscale operator is the user
+      ansible.builtin.command: "tailscale set --operator={{ user }}"
+      when: ts_prefs.rc == 0 and (ts_prefs.stdout | from_json).OperatorUser | default('') != user
+      changed_when: true
 
 # Local VMs from cloud images: qemu-img converts/resizes them, cloud-localds builds the cloud-init seed ISO.
 - name: QEMU (Debian/Ubuntu)

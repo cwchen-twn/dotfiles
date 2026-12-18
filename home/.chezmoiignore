@@ -50,6 +50,9 @@
 .config/fish/functions/camera-on.fish
 .config/fish/functions/camera-off.fish
 {{ end }}
+{{ if not (has "tailscale" .devops) }}
+.config/systemd/user/taildrop-receive.service
+{{ end }}
 {{ if not (has "claude-code" .extras) }}
 .claude
 {{ end }}

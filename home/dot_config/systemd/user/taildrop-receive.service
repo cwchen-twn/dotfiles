@@ -1,0 +1,15 @@
+# Managed by chezmoi (Linux with tailscale). Collects files sent with Taildrop into ~/Downloads/Taildrop.
+# Needs the user to be the Tailscale operator (ansible devops role: `tailscale set --operator=<user>`).
+[Unit]
+Description=Taildrop receive (tailscale file get)
+# No start limit: tailscaled restarts (apt upgrade) or starts after the session, and the receiver must come back.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStartPre=/usr/bin/mkdir -p %h/Downloads/Taildrop
+ExecStart=/usr/bin/tailscale file get --loop --conflict=rename %h/Downloads/Taildrop
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
