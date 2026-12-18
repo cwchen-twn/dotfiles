@@ -55,10 +55,11 @@ wrangler = "latest"      # Cloudflare (npm): Workers, R2, DNS; token from CLOUDF
 {{- if has "node" .runtimes }}
 node = "lts"
 pnpm = "latest"
-# nvim's snacks.image draws ```mermaid blocks with mmdc. It runs on the installed Brave, never its own Chrome
-# (the [env] section below skips the download and points puppeteer at Brave).
-# renovate: datasource=npm depName=@mermaid-js/mermaid-cli
-"npm:@mermaid-js/mermaid-cli" = "12.2.0"
+# A library, not a command (mise warns it installed no executables): `mermaid-check` and `mermaid-render` (nvim's
+# snacks.image draws ```mermaid blocks through it, as `mmdc`) load its dist/mermaid.min.js in headless Brave. Pinned,
+# so the check and the drawing are the same on every machine.
+# renovate: datasource=npm depName=mermaid
+"npm:mermaid" = "12.4.0"
 {{- if has "claude-code" .extras }}
 # Claude Code toolkit (README "Claude Code"): spec-driven changes, and the MCP servers its browser subagents run
 # (on the installed Brave). Playwright Test itself is a per-project dev dependency.
@@ -66,10 +67,6 @@ pnpm = "latest"
 "npm:@fission-ai/openspec" = "latest"     # `openspec init` per repo, /openspec-* skills
 "npm:@playwright/mcp" = "latest"          # e2e-tester subagent (playwright-mcp), drives Brave
 "npm:chrome-devtools-mcp" = "latest"      # perf-auditor subagent
-# A library, not a command (mise warns it installed no executables): `mermaid-check` loads its dist/mermaid.min.js in
-# headless Brave to parse the diagrams. Pinned, so the check is the same on every machine.
-# renovate: datasource=npm depName=mermaid
-"npm:mermaid" = "12.4.0"
 # LaTeX (the career repo's CV): XeTeX engine, fetches only the packages a document uses; no TeX Live from apt
 {{- $ttArch := ternary "aarch64" "x86_64" (eq .chezmoi.arch "arm64") }}
 {{- $ttOs := ternary "apple-darwin" "unknown-linux-musl" (eq .chezmoi.os "darwin") }}
@@ -90,14 +87,6 @@ go = "latest"
 java = "jetbrains-25"           # jdtls (Mason) needs Java 25 to run; projects pin their own
 maven = "latest"
 gradle = "latest"
-{{- end }}
-
-{{- if has "node" .runtimes }}
-
-# mermaid-cli's puppeteer: no Chrome download, and the installed Brave renders the diagrams.
-[env]
-PUPPETEER_SKIP_DOWNLOAD = "1"
-PUPPETEER_EXECUTABLE_PATH = "{{ if eq .chezmoi.os "darwin" }}/Applications/Brave Browser.app/Contents/MacOS/Brave Browser{{ else }}/usr/bin/brave-browser{{ end }}"
 {{- end }}
 
 [settings]

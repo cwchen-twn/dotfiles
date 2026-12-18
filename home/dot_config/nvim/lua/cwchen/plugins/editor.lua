@@ -160,7 +160,8 @@ return {
 	},
 
 	-- inline images and mermaid diagrams in markdown (kitty graphics protocol, through tmux's passthrough).
-	-- Needs ImageMagick (base role) and mmdc (mise), which runs on Brave (mise [env] PUPPETEER_EXECUTABLE_PATH).
+	-- Needs ImageMagick (base role). snacks runs `mmdc` for mermaid: ~/.local/bin/mmdc is a link to mermaid-render,
+	-- which draws on the installed Brave with the mise-pinned mermaid (no mermaid-cli, no Chrome download).
 	{ "folke/snacks.nvim", opts = { image = { enabled = true } } },
 
 	-- markdown preview (from LazyVim's markdown extra): open in the default browser, on localhost only

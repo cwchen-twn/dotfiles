@@ -2,8 +2,9 @@
 # mermaid-check <file.md>...: does every ```mermaid block in these Markdown files parse?
 #
 # A broken diagram renders as an error block on the forge, and an agent can't see that. This runs mermaid.parse() on each
-# block in the installed Brave (headless, no download): the pinned `npm:mermaid` package from mise (config.toml,
-# claude-code extra) is loaded from the page by file://, and the results come back in the dumped DOM.
+# block in the installed Brave (headless, no download, on a throwaway profile, never the user's own): the pinned
+# `npm:mermaid` package from mise (config.toml, node runtime) is loaded from the page by file://, and the results
+# come back in the dumped DOM.
 # Prints `file:block N: ok` or Mermaid's parse error per block. Exit 0 = all parse, 1 = a block failed,
 # 2 = could not check (no Brave, no mermaid package, no mermaid block, no report). KEEP=1 keeps the temp dir.
 set -euo pipefail
@@ -101,6 +102,7 @@ JS
 to=()
 if command -v timeout >/dev/null; then to=(timeout 60); elif command -v gtimeout >/dev/null; then to=(gtimeout 60); fi
 ${to[@]+"${to[@]}"} "$brave" --headless --disable-gpu --allow-file-access-from-files \
+    --no-first-run --incognito --user-data-dir="$work/profile" \
     --virtual-time-budget=10000 --dump-dom "file://$work/page.html" >"$work/dom.html" 2>/dev/null || true
 
 grep -q '^@@DONE' "$work/dom.html" || die "the page never reported (is Brave headless working?)"

@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/mermaid-render
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
@@ -92,6 +92,11 @@ test/rules-index:
 .PHONY: test/shell-files
 test/shell-files:
 	scripts/shell-files-test.sh
+
+##test/mermaid-render: mermaid-render refuses every unreadable argument form; where Brave exists it also draws a cropped transparent PNG and exits 1 on a syntax error
+.PHONY: test/mermaid-render
+test/mermaid-render:
+	scripts/mermaid-render-test.sh
 
 ##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
 .PHONY: audit

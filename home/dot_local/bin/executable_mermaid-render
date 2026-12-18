@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# mermaid-render -i <in.mmd> -o <out.png> [-b <background>] [-t <theme>] [-s <scale>]: draws one diagram as a PNG.
+#
+# nvim's snacks.image calls `mmdc` with exactly these flags (snacks/image/convert.lua hardcodes the command name,
+# only the args are configurable), and ~/.local/bin/mmdc is a symlink to this script (symlink_mmdc), so nvim draws
+# ```mermaid blocks on the installed Brave instead of mermaid-cli, whose puppeteer downloads its own Chrome. Only
+# this subset of mmdc's interface is read; any other flag is a usage error.
+#   -b  background colour: `transparent` (default) or a CSS colour such as white
+#   -t  theme: dark | neutral | default | forest (default: default)
+#   -s  scale (device pixel ratio), a positive number (default: 1)
+# (chezmoi allows no comment in a symlink_ file, so: symlink_mmdc holds only the target, mermaid-render.)
+# Like mermaid-check, it loads the pinned `npm:mermaid` package from mise (dist/mermaid.min.js, by file://) into
+# headless Brave. Pass 1 renders the SVG and reports it with its size in the dumped DOM; pass 2 screenshots that SVG
+# alone in a window of exactly its size, so the PNG is tightly cropped (transparent unless -b says otherwise).
+# Brave runs on a throwaway profile (--user-data-dir), never the user's own.
+# Exit 0 = PNG written, 1 = mermaid could not render the diagram (its message on stderr), 2 = usage error or could not
+# render (no Brave, no mermaid package, no output). KEEP=1 keeps the temp dir.
+set -euo pipefail
+
+die() {
+    echo "mermaid-render: $*" >&2
+    exit 2
+}
+usage() { die "$* (usage: mermaid-render -i <in.mmd> -o <out.png> [-b <background>] [-t <theme>] [-s <scale>])"; }
+
+in="" out="" bg=transparent theme=default scale=1
+while [ $# -gt 0 ]; do
+    case $1 in
+        -i | -o | -b | -t | -s)
+            [ $# -ge 2 ] || usage "$1 needs a value"
+            case $1 in
+                -i) in=$2 ;;
+                -o) out=$2 ;;
+                -b) bg=$2 ;;
+                -t) theme=$2 ;;
+                -s) scale=$2 ;;
+            esac
+            shift 2
+            ;;
+        *) usage "unknown argument: $1" ;;
+    esac
+done
+[ -n "$in" ] || usage "-i is required"
+[ -n "$out" ] || usage "-o is required"
+[ -f "$in" ] || die "$in: no such file"
+case $theme in dark | neutral | default | forest) ;; *) usage "unknown theme: $theme" ;; esac
+[[ $scale =~ ^[0-9]+(\.[0-9]+)?$ ]] && [ "$scale" != 0 ] || usage "-s needs a positive number, got: $scale"
+[[ $bg =~ ^[A-Za-z0-9#]+$ ]] || usage "-b needs a plain colour name or #hex, got: $bg"
+
+# The packaged binary: ~/.local/bin/brave-browser is a wrapper that adds force-dark flags.
+brave=/usr/bin/brave-browser
+[ -x "$brave" ] || brave="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+[ -x "$brave" ] || die "Brave not found (desktop role)"
+
+dir=$(mise where npm:mermaid 2>/dev/null) || die "npm:mermaid is not installed: run chezmoi apply, then mise install"
+js=$(find "$dir" -path '*/dist/mermaid.min.js' -print -quit 2>/dev/null)
+[ -n "$js" ] || die "mermaid.min.js not found under $dir"
+
+work=$(mktemp -d)
+trap '[ -n "${KEEP:-}" ] || rm -rf "$work"' EXIT
+
+# GNU timeout guards a hung browser; macOS has it only with coreutils (gtimeout).
+to=()
+if command -v timeout >/dev/null; then to=(timeout 60); elif command -v gtimeout >/dev/null; then to=(gtimeout 60); fi
+run_brave() {
+    ${to[@]+"${to[@]}"} "$brave" --headless --disable-gpu --allow-file-access-from-files --no-first-run --incognito \
+        --user-data-dir="$work/profile" --virtual-time-budget=10000 --hide-scrollbars "$@" 2>/dev/null
+}
+
+# The source as a JSON string, `<` as \u003c so a `</script>` in a label cannot end the inline script.
+src=$(jq -Rs . "$in" | sed 's/</\\u003c/g')
+{
+    echo '<!doctype html><meta charset="utf-8"><pre id="out"></pre>'
+    echo "<script src=\"file://$js\"></script><script>"
+    echo "const src = $src, theme = \"$theme\";"
+    cat <<'JS'
+(async () => {
+  const o = document.getElementById("out");
+  // base64 of the JSON, so no markup in the SVG or the message needs escaping in the dumped DOM
+  const put = (r) => { o.textContent = "@@" + btoa(unescape(encodeURIComponent(JSON.stringify(r)))) + "@@"; };
+  try {
+    mermaid.initialize({ startOnLoad: false, theme });
+    const { svg } = await mermaid.render("d", src);
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+    const vb = doc.getAttribute("viewBox").split(/[ ,]+/).map(Number);
+    const w = Math.ceil(vb[2]), h = Math.ceil(vb[3]);
+    // Mermaid sizes the root as width=100% with a max-width style: pin it to the viewBox size instead
+    doc.setAttribute("width", w); doc.setAttribute("height", h); doc.style.maxWidth = "none";
+    put({ ok: true, w, h, svg: new XMLSerializer().serializeToString(doc) });
+  } catch (e) { put({ ok: false, msg: String((e && e.message) || e) }); }
+})();
+</script>
+JS
+} >"$work/page.html"
+
+run_brave --dump-dom "file://$work/page.html" >"$work/dom.html" || true
+b64=$(sed -n 's/.*@@\([A-Za-z0-9+\/=]*\)@@.*/\1/p' "$work/dom.html" | head -1)
+[ -n "$b64" ] || die "the page never reported (is Brave headless working?)"
+base64 -d <<<"$b64" >"$work/result.json" || die "unreadable report from the page"
+if [ "$(jq -r .ok "$work/result.json")" != true ]; then
+    echo "mermaid-render: $in: $(jq -r .msg "$work/result.json")" >&2
+    exit 1
+fi
+w=$(jq -r .w "$work/result.json")
+h=$(jq -r .h "$work/result.json")
+
+# Pass 2: the SVG alone, margin 0, in a window of its own size. A colour is the page's CSS background; transparent
+# needs Brave's own default background to be transparent too.
+shot=(--default-background-color=00000000)
+style='html,body{margin:0;padding:0}svg{display:block}'
+if [ "$bg" != transparent ]; then
+    style="$style html{background:$bg}"
+    shot=()
+fi
+{
+    echo "<!doctype html><meta charset=\"utf-8\"><style>$style</style>"
+    jq -r .svg "$work/result.json"
+} >"$work/svg.html"
+tmp="$work/out.png"
+run_brave --screenshot="$tmp" --window-size="$w,$h" --force-device-scale-factor="$scale" ${shot[@]+"${shot[@]}"} \
+    "file://$work/svg.html" >/dev/null || true
+[ -s "$tmp" ] || die "Brave wrote no screenshot"
+cp "$tmp" "$out" || die "could not write $out"
