@@ -78,16 +78,29 @@ src=$(jq -Rs . "$in" | sed 's/</\\u003c/g')
   const o = document.getElementById("out");
   // base64 of the JSON, so no markup in the SVG or the message needs escaping in the dumped DOM
   const put = (r) => { o.textContent = "@@" + btoa(unescape(encodeURIComponent(JSON.stringify(r)))) + "@@"; };
+  const msg = (e) => String((e && e.message) || e);
+  let svg;
   try {
     mermaid.initialize({ startOnLoad: false, theme });
-    const { svg } = await mermaid.render("d", src);
-    const doc = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
-    const vb = doc.getAttribute("viewBox").split(/[ ,]+/).map(Number);
-    const w = Math.ceil(vb[2]), h = Math.ceil(vb[3]);
-    // Mermaid sizes the root as width=100% with a max-width style: pin it to the viewBox size instead
-    doc.setAttribute("width", w); doc.setAttribute("height", h); doc.style.maxWidth = "none";
-    put({ ok: true, w, h, svg: new XMLSerializer().serializeToString(doc) });
-  } catch (e) { put({ ok: false, msg: String((e && e.message) || e) }); }
+    ({ svg } = await mermaid.render("d", src));
+  } catch (e) { return put({ ok: false, msg: msg(e) }); }
+  try {
+    // Measured in the live page, not re-parsed as strict XML: mermaid's markup can hold HTML entities (&nbsp;)
+    // that an XML parser rejects.
+    const host = document.createElement("div");
+    host.innerHTML = svg;
+    document.body.appendChild(host);
+    const el = host.querySelector("svg");
+    if (!el) throw new Error("mermaid returned no <svg>");
+    const vb = (el.getAttribute("viewBox") || "").split(/[ ,]+/).map(Number);
+    let w, h;
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) { w = Math.ceil(vb[2]); h = Math.ceil(vb[3]); }
+    else { const b = el.getBBox(); w = Math.ceil(b.x + b.width); h = Math.ceil(b.y + b.height); }
+    if (!(w > 0 && h > 0)) throw new Error("could not measure the diagram");
+    // Mermaid sizes the root as width=100% with a max-width style: pin it to the measured size instead
+    el.setAttribute("width", w); el.setAttribute("height", h); el.style.maxWidth = "none";
+    put({ ok: true, w, h, svg: el.outerHTML });
+  } catch (e) { put({ ok: false, internal: true, msg: msg(e) }); }
 })();
 </script>
 JS
@@ -98,6 +111,8 @@ b64=$(sed -n 's/.*@@\([A-Za-z0-9+\/=]*\)@@.*/\1/p' "$work/dom.html" | head -1)
 [ -n "$b64" ] || die "the page never reported (is Brave headless working?)"
 base64 -d <<<"$b64" >"$work/result.json" || die "unreadable report from the page"
 if [ "$(jq -r .ok "$work/result.json")" != true ]; then
+    # internal: mermaid rendered, but this script could not measure the result (a bug here, not in the diagram)
+    [ "$(jq -r '.internal // false' "$work/result.json")" != true ] || die "$in: $(jq -r .msg "$work/result.json")"
     echo "mermaid-render: $in: $(jq -r .msg "$work/result.json")" >&2
     exit 1
 fi

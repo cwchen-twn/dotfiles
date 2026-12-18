@@ -63,6 +63,12 @@ else
     else
         fail "render: flowchart failed: $(<"$tmp/err")"
     fi
+    # labels with a non-breaking space and HTML entities: mermaid's SVG holds &nbsp;, which a strict XML re-parse rejected
+    if "$tool" -i "$fx/entities.mmd" -o "$tmp/ent.png" 2>"$tmp/err" && [ -s "$tmp/ent.png" ]; then
+        echo "ok  render: labels with entities"
+    else
+        fail "render: entities.mmd failed: $(<"$tmp/err")"
+    fi
     expect 1 "Parse error" "syntax error exits 1 with mermaid's message" -- -i "$fx/syntax-error.mmd" -o "$tmp/bad.png"
     [ ! -e "$tmp/bad.png" ] || fail "a failed render left an output file"
 fi

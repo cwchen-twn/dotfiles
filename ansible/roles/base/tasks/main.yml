@@ -211,7 +211,7 @@
   community.general.homebrew:
     name:
       [git, gh, fish, tmux, vim, ripgrep, fd, jq, tree, smartmontools, nmap, mtr, swaks, iperf3, whois, testssl, sslscan, ipcalc, wget,
-       p7zip, zstd, shellcheck, mise]
+       p7zip, zstd, shellcheck, mise, imagemagick]   # imagemagick: nvim snacks.image, as on Debian
 
 - name: Register fish as a login shell
   ansible.builtin.lineinfile:
