@@ -36,6 +36,9 @@
 .config/supersonic
 .local/share/applications/supersonic.desktop
 {{ end }}
+{{ if or (ne .chezmoi.os "linux") (not (has "kitty" .desktop)) }}
+.local/share/applications/nvim-md.desktop
+{{ end }}
 {{ if not (has "kitty" .desktop) }}
 .config/kitty
 {{ end }}

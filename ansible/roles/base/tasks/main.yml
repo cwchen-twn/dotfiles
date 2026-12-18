@@ -58,6 +58,7 @@
           - build-essential
           - cmake
           - p7zip-full
+          - imagemagick     # nvim snacks.image converts images and mermaid output for the terminal; mint uses it too
           - zstd
           - shellcheck
           - python3-venv    # Mason's pip packages (pyrefly, ansible-lint, sqlfluff) build a venv

@@ -1,0 +1,12 @@
+[Desktop Entry]
+# Managed by chezmoi. Markdown's default app (ansible lxqt role, markdown_ini): kitty with nvim, which draws the
+# mermaid diagrams and images inline.
+Type=Application
+Name=Neovim (Markdown)
+GenericName=Markdown viewer
+Comment=Read and edit Markdown in nvim inside kitty
+Exec=kitty -e nvim %f
+Icon=nvim
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/markdown;text/x-markdown;

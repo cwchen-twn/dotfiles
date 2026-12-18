@@ -215,6 +215,18 @@ function M.write(bufnr)
 		end
 		table.insert(h, "</table></section>")
 	end
+	-- Flog's keys exist only inside its buffer (ftplugin and our gD), so a live scan of normal buffers misses them
+	table.insert(h, "<section><h2>git graph (Space g v)</h2><table>")
+	for _, r in ipairs({
+		{ "gD", "Commit in diffview (side-by-side diffs)" },
+		{ "Enter", "Commit's changes in a split" },
+		{ "d d", "Diff the commit against its parent" },
+		{ "g ?", "All Flog keys" },
+		{ "g q", "Close the graph" },
+	}) do
+		table.insert(h, string.format("<tr><td class=k><kbd>%s</kbd></td><td>%s</td></tr>", esc(r[1]), esc(r[2])))
+	end
+	table.insert(h, "</table></section>")
 	table.insert(h, "</main><script>" .. JS .. "</script></body></html>")
 	vim.fn.mkdir(vim.fn.fnamemodify(M.path, ":h"), "p")
 	vim.fn.writefile(vim.split(table.concat(h, "\n"), "\n"), M.path)

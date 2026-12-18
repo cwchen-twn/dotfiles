@@ -37,6 +37,8 @@ lxqt_panel_plugin_sections:
 # Types the LibreOffice .desktop files list that stay with other apps (editor, browser, PDF viewer).
 lxqt_office_mime_exclude: [text/plain, text/html, application/xhtml+xml, application/pdf]
 
+lxqt_markdown_mimetypes: [text/markdown, text/x-markdown]
+
 lxqt_browser_mimetypes:
   - text/html
   - application/xhtml+xml

@@ -45,7 +45,7 @@
         # panel.conf rows go to the guarded panel step below (the running panel saves over that file); the rest here.
         lxqt_ini: >-
           {%- set out = [] -%}
-          {%- for r in panel_ini + hidpi_ini + dark_ini + browser_ini + office_ini + terminal_ini + lock_ini -%}
+          {%- for r in panel_ini + hidpi_ini + dark_ini + browser_ini + markdown_ini + office_ini + terminal_ini + lock_ini -%}
             {%- if r[0] != 'lxqt/panel.conf' -%}{%- set _ = out.append(r) -%}{%- endif -%}
           {%- endfor -%}
           {{ out }}
@@ -100,6 +100,17 @@
             {%- for f in ['mimeapps.list', 'lxqt-mimeapps.list'] -%}
               {%- for m in lxqt_browser_mimetypes -%}
                 {%- set _ = out.append([f, 'Default Applications', m, 'brave-browser.desktop']) -%}
+              {%- endfor -%}
+            {%- endfor -%}
+          {%- endif -%}
+          {{ out }}
+        # Markdown opens in nvim (kitty -e nvim, ~/.local/share/applications/nvim-md.desktop), not in Calibre's viewer.
+        markdown_ini: >-
+          {%- set out = [] -%}
+          {%- if 'kitty' in desktop -%}
+            {%- for f in ['mimeapps.list', 'lxqt-mimeapps.list'] -%}
+              {%- for m in lxqt_markdown_mimetypes -%}
+                {%- set _ = out.append([f, 'Default Applications', m, 'nvim-md.desktop']) -%}
               {%- endfor -%}
             {%- endfor -%}
           {%- endif -%}

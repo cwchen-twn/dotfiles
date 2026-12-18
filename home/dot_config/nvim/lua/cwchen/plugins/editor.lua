@@ -131,7 +131,37 @@ return {
 		keys = {
 			{ "<leader>gv", "<cmd>Flog<cr>", desc = "Git graph (Flog)" },
 		},
+		init = function()
+			-- gD on a commit in the graph: its changes in diffview, a file list with side-by-side diffs.
+			-- A FileType autocmd, not Flog's own maps: its ftplugin runs first and this only adds a key.
+			vim.api.nvim_create_autocmd("FileType", {
+				pattern = "floggraph",
+				callback = function(ev)
+					vim.keymap.set("n", "gD", function()
+						local commit = vim.fn["flog#floggraph#commit#GetAtLine"](".")
+						if type(commit) == "table" and commit.hash then
+							vim.cmd("DiffviewOpen " .. commit.hash .. "^!")
+						end
+					end, { buffer = ev.buf, desc = "Commit in diffview" })
+				end,
+			})
+		end,
 	},
+
+	-- side-by-side diffs: working tree vs index, a commit (from Flog: gD), one file's history
+	{
+		"sindrets/diffview.nvim",
+		cmd = { "DiffviewOpen", "DiffviewClose", "DiffviewFileHistory", "DiffviewToggleFiles" },
+		keys = {
+			{ "<leader>gd", "<cmd>DiffviewOpen<cr>", desc = "Diffview (working tree)" },
+			{ "<leader>gH", "<cmd>DiffviewFileHistory %<cr>", desc = "Diffview file history" },
+		},
+		opts = {},
+	},
+
+	-- inline images and mermaid diagrams in markdown (kitty graphics protocol, through tmux's passthrough).
+	-- Needs ImageMagick (base role) and mmdc (mise), which runs on Brave (mise [env] PUPPETEER_EXECUTABLE_PATH).
+	{ "folke/snacks.nvim", opts = { image = { enabled = true } } },
 
 	-- markdown preview (from LazyVim's markdown extra): open in the default browser, on localhost only
 	{

@@ -3,8 +3,9 @@
 # /opt/google/chrome/chrome. Brave stands in there through a symlink, so the browser that saved the Flow login
 # cookies is the same one that reads them back. This role runs on every Debian machine so turning the `mint`
 # extra off removes the symlink again. It only ever removes its own symlink to Brave, never a real Chrome install.
-- name: Converters mint needs (formats the backend serves, video trims, icon sizes)
-  ansible.builtin.apt: { name: [imagemagick, ffmpeg], state: present }
+# ImageMagick (formats the backend serves, icon sizes) comes from the base role, which nvim's snacks.image needs too.
+- name: Converters mint needs (video trims)
+  ansible.builtin.apt: { name: [ffmpeg], state: present }
   when: "'mint' in extras"
 
 - name: Brave stands in for Chrome at Playwright's path
