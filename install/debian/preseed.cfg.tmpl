@@ -1,23 +1,24 @@
 #_preseed_V1
-# Unattended Debian testing (forky) + LXQt on Wayland, from the stable netinst. Rendered by build-iso.sh: the
-# placeholders (Wi-Fi, password hash) only ever exist in the generated ISO, never in this public repo.
+# Unattended Debian testing (forky) + LXQt on Wayland, from the stable netinst. Rendered by catopia-disk
+# (cdisk iso build install/debian, a Go template): the values (Wi-Fi, password hash) only ever exist in the generated ISO,
+# never in this public repo.
 # WARNING: wipes the first non-USB disk without asking.
 
 ### Locale, keyboard
 d-i debian-installer/locale string en_US.UTF-8
-d-i keyboard-configuration/xkb-keymap select @@KEYMAP@@
+d-i keyboard-configuration/xkb-keymap select {{.keymap}}
 
 ### Network (the MacBook has Wi-Fi only; firmware-brcm80211 ships on the netinst ISO)
 d-i hw-detect/load_firmware boolean true
 d-i netcfg/choose_interface select auto
 d-i netcfg/link_wait_timeout string 10
-d-i netcfg/wireless_essid string @@WIFI_SSID@@
-d-i netcfg/wireless_essid_again string @@WIFI_SSID@@
+d-i netcfg/wireless_essid string {{.wifi_ssid}}
+d-i netcfg/wireless_essid_again string {{.wifi_ssid}}
 d-i netcfg/wireless_security_type select wpa
-d-i netcfg/wireless_wpa string @@WIFI_PASS@@
-d-i netcfg/get_hostname string @@HOSTNAME@@
+d-i netcfg/wireless_wpa string {{.wifi_pass}}
+d-i netcfg/get_hostname string {{.hostname}}
 d-i netcfg/get_domain string
-d-i netcfg/hostname string @@HOSTNAME@@
+d-i netcfg/hostname string {{.hostname}}
 
 ### Mirror
 d-i mirror/country string manual
@@ -27,17 +28,17 @@ d-i mirror/http/proxy string
 # The target is forky (by codename, so the machine becomes Debian 14 stable at release, #57); the installer's own
 # components stay on the netinst's release, whose kernel they match.
 d-i mirror/suite string forky
-d-i mirror/udeb/suite string @@UDEB_SUITE@@
+d-i mirror/udeb/suite string {{.suite}}
 
 ### Account: no root password, the user gets sudo
 d-i passwd/root-login boolean false
-d-i passwd/user-fullname string @@FULLNAME@@
-d-i passwd/username string @@USERNAME@@
-d-i passwd/user-password-crypted password @@PASSHASH@@
+d-i passwd/user-fullname string {{.fullname}}
+d-i passwd/username string {{.username}}
+d-i passwd/user-password-crypted password {{crypt .password}}
 
 ### Clock
 d-i clock-setup/utc boolean true
-d-i time/zone string @@TIMEZONE@@
+d-i time/zone string {{.timezone}}
 d-i clock-setup/ntp boolean true
 
 ### Disk: pick the internal disk, wipe old partition tables/LVM/RAID, GPT + EFI + ext4 root + swap (size from the build)
@@ -47,7 +48,7 @@ d-i partman-auto/expert_recipe string \
     rootswap :: \
         538 538 1075 free $iflabel{ gpt } $reusemethod{ } method{ efi } format{ } . \
         10000 1000000 -1 ext4 $primary{ } $bootable{ } method{ format } format{ } use_filesystem{ } filesystem{ ext4 } mountpoint{ / } . \
-        @@SWAP_MB@@ @@SWAP_MB@@ @@SWAP_MB@@ linux-swap $primary{ } method{ swap } format{ } .
+        {{mb .swap}} {{mb .swap}} {{mb .swap}} linux-swap $primary{ } method{ swap } format{ } .
 d-i partman-auto/choose_recipe select rootswap
 d-i partman-lvm/device_remove_lvm boolean true
 d-i partman-md/device_remove_md boolean true
@@ -79,5 +80,5 @@ d-i grub-installer/only_debian boolean true
 d-i grub-installer/force-efi-extra-removable boolean true
 
 ### Finish
-d-i preseed/late_command string sh /cdrom/preseed/late.sh @@USERNAME@@
+d-i preseed/late_command string sh /cdrom/preseed/late.sh {{.username}}
 d-i finish-install/reboot_in_progress note

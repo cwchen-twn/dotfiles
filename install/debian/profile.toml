@@ -1,0 +1,110 @@
+# The unattended Debian installer ISO (forky + LXQt on Wayland, preseeded), built by catopia-disk:
+#   cdisk iso build install/debian [--write sdX]
+# The base is the current stable netinst (its kernel and firmware know the MacBook); the system it installs is forky.
+# The repo is public, so this file holds no personal value: the user name, full name, Wi-Fi and password are asked for
+# (or come from ~/.config/catopia-disk/config.toml, CATOPIA_DISK_<KEY> or --set; the two secrets only from the form).
+name = "debian"
+description = "Debian forky + LXQt on Wayland, from the current stable netinst, preseeded"
+output = "debian-{{.version_major}}-{{.hostname}}.iso"
+
+[base]
+mirror = "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/"
+checksums = "SHA256SUMS"
+iso = 'debian-(?P<version>\d+\.\d+\.\d+)-amd64-netinst\.iso'
+
+# The installer loads its components (udebs) from the netinst's own release; the target is forky (preseed). The first
+# release is the default: pick the one that matches the netinst's major version (--set release=forky for Debian 14).
+[releases]
+trixie = "trixie"
+forky = "forky"
+
+[[field]]
+key = "hostname"
+prompt = "Hostname"
+type = "text"
+default = "mbp2015"
+validate = '^[a-z0-9-]{1,63}$'
+hint = "letters, digits and -, up to 63"
+
+[[field]]
+key = "username"
+prompt = "Username"
+type = "text"
+validate = '^[a-z][a-z0-9_-]{0,31}$'
+hint = "lower case letters, digits, _ and -, starting with a letter"
+
+[[field]]
+key = "fullname"
+prompt = "Full name"
+type = "text"
+
+[[field]]
+key = "timezone"
+prompt = "Timezone"
+type = "text"
+default = "UTC"
+validate = '^[A-Za-z0-9_+/-]+$'
+hint = "a tz name such as Europe/Madrid"
+
+[[field]]
+key = "keymap"
+prompt = "Keyboard layout (xkb)"
+type = "text"
+default = "us"
+validate = '^[a-z0-9_-]+$'
+hint = "an xkb layout such as us or latam"
+
+[[field]]
+key = "swap"
+prompt = "Swap size (at least the target's RAM, to hibernate)"
+type = "size"
+default = "16G"
+min = "1G"
+
+[[field]]
+key = "wifi_ssid"
+prompt = "Wi-Fi SSID"
+type = "text"
+
+# cdisk 1.0.0 refuses an empty text value (and a secret is always asked), so the Wi-Fi can't be optional: the old
+# "empty SSID, choose the network on the target" path is gone, and the installer always runs at priority critical.
+[[field]]
+key = "wifi_pass"
+prompt = "Wi-Fi password"
+type = "text"
+secret = true
+
+[[field]]
+key = "password"
+prompt = "Login password"
+type = "text"
+secret = true
+
+[[render]]
+from = "preseed.cfg.tmpl"
+to = "/preseed/preseed.cfg"
+
+[[render]]
+from = "boot/grub/grub.cfg.tmpl"
+to = "/boot/grub/grub.cfg"
+boot = "uefi"
+
+[[render]]
+from = "isolinux/txt.cfg.tmpl"
+to = "/isolinux/txt.cfg"
+boot = "bios"
+
+# The stock isolinux.cfg waits for a key forever (timeout 0); this copy times out after 5 seconds into the auto install.
+[[render]]
+from = "isolinux/isolinux.cfg.tmpl"
+to = "/isolinux/isolinux.cfg"
+
+[[ship]]
+from = "late.sh"
+to = "/preseed/late.sh"
+mode = "0755"
+
+[[ship]]
+from = "pick-disk.sh"
+to = "/preseed/pick-disk.sh"
+mode = "0755"
