@@ -1,7 +1,7 @@
 -- <leader>mz: draw the mermaid block under the cursor large (mermaid-render -s 3, white background) to a temp PNG and
 -- open it in the default image viewer, which can zoom and pan (an inline image can't). The block is found with
 -- treesitter: a fenced_code_block whose info_string is mermaid.
--- Headless check: nvim --headless -c 'lua print(require("cwchen.util.mermaid_zoom").render())' on a markdown buffer.
+-- Headless check: on a markdown buffer, require("cwchen.util.mermaid_zoom").zoom(print) prints the PNG path once done.
 local M = {}
 
 ---@return string? source  the block's code, or nil when the cursor is outside a mermaid block
@@ -33,44 +33,49 @@ local function block_at_cursor(buf)
 	return code
 end
 
---- Render the block under the cursor. Returns the PNG path, or nil after a vim.notify saying why.
+--- Render the block under the cursor in the background (Brave takes a few seconds), then call done(png) on the main
+--- loop. Returns false after a vim.notify saying why, true once the render has started.
+---@param done fun(png: string)
 ---@param buf? integer
-function M.render(buf)
+function M.render(done, buf)
 	buf = buf or vim.api.nvim_get_current_buf()
 	local code = block_at_cursor(buf)
 	if not code then
 		vim.notify("Cursor is not inside a ```mermaid block", vim.log.levels.WARN)
-		return nil
+		return false
 	end
 	if vim.fn.executable("mermaid-render") ~= 1 then
 		vim.notify("mermaid-render is not on PATH", vim.log.levels.ERROR)
-		return nil
+		return false
 	end
 	local dir = vim.fn.tempname()
 	vim.fn.mkdir(dir, "p")
 	local src, png = dir .. "/chart.mmd", dir .. "/chart.png"
 	vim.fn.writefile(vim.split(code, "\n", { plain = true }), src)
-	local res = vim.system({ "mermaid-render", "-i", src, "-o", png, "-b", "white", "-t", "default", "-s", "3" }):wait()
-	if res.code ~= 0 or vim.fn.filereadable(png) ~= 1 then
-		vim.notify("mermaid-render failed:\n" .. vim.trim(res.stderr or ""), vim.log.levels.ERROR)
-		return nil
-	end
-	return png
+	vim.notify("Rendering mermaid diagram…", vim.log.levels.INFO)
+	vim.system(
+		{ "mermaid-render", "-i", src, "-o", png, "-b", "white", "-t", "default", "-s", "3" },
+		{ text = true },
+		vim.schedule_wrap(function(res)
+			if res.code ~= 0 or vim.fn.filereadable(png) ~= 1 then
+				vim.notify("mermaid-render failed:\n" .. vim.trim(res.stderr or ""), vim.log.levels.ERROR)
+				return
+			end
+			done(png)
+		end)
+	)
+	return true
 end
 
 --- Render, then open the PNG detached in the default viewer. `open` is injectable for tests.
 ---@param open? fun(path: string)
 function M.zoom(open)
-	local png = M.render()
-	if not png then
-		return
-	end
 	open = open
 		or function(path)
 			local cmd = vim.fn.has("mac") == 1 and "open" or "xdg-open"
 			vim.fn.jobstart({ cmd, path }, { detach = true })
 		end
-	open(png)
+	M.render(open)
 end
 
 return M
