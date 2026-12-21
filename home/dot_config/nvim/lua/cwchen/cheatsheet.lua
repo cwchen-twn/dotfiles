@@ -152,11 +152,20 @@ local function tree_keys()
 		local k = require("nvim-tree.keymap")
 		return (k.get_keymap and k.get_keymap()) or k.get_keymap_default()
 	end)
-	local rows = {}
+	local rows, by_key = {}, {}
 	if ok and km then
+		-- nvim-tree maps some keys in normal and visual mode (act on a selection): one row, marked "visual too"
 		for _, m in ipairs(km) do
 			if m.desc and m.desc ~= "" then
-				table.insert(rows, { key = pretty(m.lhs), desc = (m.desc:gsub("^nvim%-tree: ", "")) })
+				local row = { key = pretty(m.lhs), desc = (m.desc:gsub("^nvim%-tree: ", "")) }
+				local id = row.key .. "\0" .. row.desc
+				if not by_key[id] then
+					by_key[id] = row
+					table.insert(rows, row)
+				end
+				if m.mode == "x" or m.mode == "v" then
+					by_key[id].visual = true
+				end
 			end
 		end
 		table.sort(rows, function(a, b)
@@ -246,7 +255,12 @@ function M.write(bufnr)
 		for _, r in ipairs(tree) do
 			table.insert(
 				h,
-				string.format("<tr><td class=k><kbd>%s</kbd></td><td>%s</td></tr>", esc(r.key), esc(r.desc))
+				string.format(
+					"<tr><td class=k><kbd>%s</kbd>%s</td><td>%s</td></tr>",
+					esc(r.key),
+					r.visual and "<span class=m>visual too</span>" or "",
+					esc(r.desc)
+				)
 			)
 		end
 		table.insert(h, "</table></section>")
