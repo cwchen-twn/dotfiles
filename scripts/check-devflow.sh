@@ -2273,6 +2273,24 @@ $q_status_comment" -- clean 390 --remote
 merged_ok clean-merged-remote
 ! git -C "$cbare" rev-parse --verify -q refs/heads/390-harness-log >/dev/null || bad clean-merged-remote "the remote branch is still there"
 
+# a merged PR whose remote branch got a commit after the merge: --remote refuses before anything is removed
+mk clean-merged-remote-extra
+mkbranch 390-harness-log
+git -C "$repo/.claude/worktrees/390-harness-log" push -q origin 390-harness-log
+server_merge ff 390-harness-log
+git clone -q -b 390-harness-log "$cbare" "$fx/$cur/other"
+echo y >"$fx/$cur/other/remote-only.txt"
+git -C "$fx/$cur/other" add remote-only.txt
+git -C "$fx/$cur/other" commit -q -m "feat(x): pushed after the merge"
+git -C "$fx/$cur/other" push -q origin 390-harness-log
+ROUTES="$r_plist pulls-list-390.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-empty.json"
+t clean-merged-remote-extra 1 "devflow: nothing was removed; \`--discard\` removes it anyway (agents: ask the user first)" "$q_plist
+$q_p2" -- clean 390 --remote
+grep -qF "pushed after the merge" "$fx/clean-merged-remote-extra/out" || bad clean-merged-remote-extra "the output lacks the remote-only commit"
+merged_kept clean-merged-remote-extra
+git -C "$cbare" rev-parse --verify -q refs/heads/390-harness-log >/dev/null || bad clean-merged-remote-extra "the remote branch was deleted"
+
 # a short first page (a server that caps a page below 50) is not the last: the next page holds the PR
 mk clean-shortpage
 mkbranch $cb

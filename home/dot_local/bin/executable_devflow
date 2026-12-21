@@ -1171,11 +1171,20 @@ def cmd_clean(ctx, a):
         merged = pr.get("merge_commit_sha") or ""
         if not ref_ok(base) or not SHA_RE.match(merged):
             die(f"PR {pr.get('number')} is merged, but its base or merge sha fails the allowlist")
-        lost = worktree_lost(wt) if have else []  # the merge put the commits on the base: only files can be lost
+        lost = worktree_lost(wt) if have else []  # the merge put the local commits on the base
+        tip = remote_head(ctx, branch) if a.remote else ""
+        if tip:  # a commit pushed to origin/<branch> after the merge would go with --remote
+            git("fetch", "--prune", "origin", cwd=ctx.main)
+            have_base = run(["git", "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base}"], cwd=ctx.main)
+            up = base if have_base.returncode == 0 else ctx.default
+            for ln in git("cherry", f"origin/{up}", tip, cwd=ctx.main).splitlines():
+                if ln.startswith("+"):
+                    what = git("log", "-1", "--oneline", ln[2:].strip(), cwd=ctx.main)
+                    lost.append(f"commit not on origin/{up}: {what}")
         if lost and not a.discard:
             refuse(branch, lost)
         ok = attempt(lambda: post_merge(ctx, pr, branch, base, merged, False, wt, force=bool(lost)))
-        if a.remote and remote_head(ctx, branch):  # the server usually deleted it with the merge
+        if ok and tip and remote_head(ctx, branch):  # the server usually deleted it with the merge
             if attempt(lambda: delete_remote(ctx, branch)):
                 line = f"cleaned up: PR #{pr['number']} merged, remote branch deleted"
                 ok &= attempt(lambda: update_status(ctx, a.issue, [], line))
