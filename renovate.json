@@ -39,6 +39,15 @@
   ],
   "packageRules": [
     {
+      "description": "catopia-disk (cdisk) is released on the personal Gitea, not on gitea.com: look its tags up there.",
+      "matchDepNames": [
+        "cwchen-twn/catopia-disk"
+      ],
+      "registryUrls": [
+        "https://git.chenantunez.com"
+      ]
+    },
+    {
       "description": "gitleaks runs twice in the gate, from mise.toml (make audit) and as a pre-commit hook; keep them on one version.",
       "matchDepNames": [
         "gitleaks",

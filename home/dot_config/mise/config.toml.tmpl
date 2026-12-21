@@ -40,6 +40,13 @@ hcloud = "latest"        # Hetzner Cloud; token from HCLOUD_TOKEN (hcloud repo's
 wrangler = "latest"      # Cloudflare (npm): Workers, R2, DNS; token from CLOUDFLARE_API_TOKEN
 {{- end }}
 {{- end }}
+{{- if eq .chezmoi.os "linux" }}
+# Storage CLI (list, format, check, write ISOs) and the unattended Debian installer ISO builder (`cdisk iso build
+# install/debian`, README "Fresh Debian install from USB"). From the personal Gitea; mise checks the tarball against the
+# release's SHA256SUMS. `cdisk iso build` and `iso write` need xorriso and udisks2 (desktop role).
+# renovate: datasource=gitea-releases depName=cwchen-twn/catopia-disk extractVersion=^v(?<version>.+)$
+"forgejo:cwchen-twn/catopia-disk" = { version = "1.0.0", api_url = "https://git.chenantunez.com/api/v1", bin = "cdisk" }
+{{- end }}
 {{- if and (eq .chezmoi.os "linux") .desktop }}
 # Runs the desktop system monitor (catopia-deskhud, chezmoi script 38): upstream's AppImage, which draws fully on
 # Wayland; Debian 13's conky 1.22 drew no background, no bars and broken columns there. The AppImage needs libfuse2
