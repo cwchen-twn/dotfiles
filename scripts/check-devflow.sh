@@ -1974,6 +1974,7 @@ gone clean-nopr $cb
 mk clean-remote
 mkbranch $cb
 pushed $cb
+server_merge ff $cb
 ROUTES="$r_plist pulls-list.json
 $c325_comment"
 LOGHAS=('remote branch deleted')
@@ -1981,6 +1982,89 @@ t clean-remote 0 "devflow: cleaned up: PR #335 closed unmerged, remote branch de
 $q_c325" -- clean 325 --remote
 gone clean-remote $cb
 ! git -C "$cbare" rev-parse --verify -q "refs/heads/$cb" >/dev/null || bad clean-remote "the remote branch is still there"
+
+# --remote deletes origin/<branch>: a commit only there is lost, so it is refused unless on the target (or --discard)
+mk clean-remote-unmerged
+mkbranch $cb
+pushed $cb
+ROUTES="$r_plist pulls-list.json
+$c325_comment"
+t clean-remote-unmerged 1 "devflow: nothing was removed; \`--discard\` removes it anyway (agents: ask the user first)" "$q_plist" -- clean 325 --remote
+grep -qF "commit not on origin/main:" "$fx/clean-remote-unmerged/out" || bad clean-remote-unmerged "the output does not name the commit"
+kept clean-remote-unmerged $cb
+git -C "$cbare" rev-parse --verify -q "refs/heads/$cb" >/dev/null || bad clean-remote-unmerged "the remote branch was deleted"
+mk clean-remote-discard
+mkbranch $cb
+pushed $cb
+ROUTES="$r_plist pulls-list.json
+$c325_comment"
+t clean-remote-discard 0 "devflow: cleaned up: PR #335 closed unmerged (--discard), remote branch deleted" "$q_plist
+$q_c325" -- clean 325 --remote --discard
+gone clean-remote-discard $cb
+! git -C "$cbare" rev-parse --verify -q "refs/heads/$cb" >/dev/null || bad clean-remote-discard "the remote branch is still there"
+
+# an ignored file would be deleted with the worktree: refused, and --discard removes it
+mk clean-ignored
+mkbranch $cb
+pushed $cb
+printf 'scratch/\n' >"$repo/.git/info/exclude"
+mkdir "$repo/.claude/worktrees/$cb/scratch"
+echo x >"$repo/.claude/worktrees/$cb/scratch/cache.bin"
+ROUTES="$r_plist pulls-list.json
+$c325_comment"
+t clean-ignored 1 "devflow: nothing was removed; \`--discard\` removes it anyway (agents: ask the user first)" "$q_plist" -- clean 325
+grep -qF "ignored: scratch/" "$fx/clean-ignored/out" || bad clean-ignored "the output does not name the ignored file"
+kept clean-ignored $cb
+mk clean-ignored-discard
+mkbranch $cb
+pushed $cb
+printf 'scratch/\n' >"$repo/.git/info/exclude"
+mkdir "$repo/.claude/worktrees/$cb/scratch"
+echo x >"$repo/.claude/worktrees/$cb/scratch/cache.bin"
+ROUTES="$r_plist pulls-list.json
+$c325_comment"
+t clean-ignored-discard 0 "devflow: cleaned up: PR #335 closed unmerged (--discard)" "$q_plist
+$q_c325" -- clean 325 --discard
+gone clean-ignored-discard $cb
+
+# a worktree on a detached HEAD, and a branch checked out in the main checkout: refused, --discard doesn't apply
+mk clean-detached
+mkbranch $cb
+git -C "$repo/.claude/worktrees/$cb" checkout -q --detach
+ROUTES="$r_plist pulls-list.json"
+t clean-detached 1 "devflow: the worktree $repo/.claude/worktrees/$cb of $cb is on a detached HEAD (a rebase in progress?): finish or abort it by hand" "$q_plist" -- clean 325 --discard
+[ -e "$repo/.claude/worktrees/$cb" ] || bad clean-detached "the worktree was removed"
+mk clean-maincheckout
+git -C "$repo" checkout -q -b $cb
+ROUTES="$r_plist pulls-list.json"
+t clean-maincheckout 1 "devflow: $cb is checked out in the main checkout: switch it to main first (--discard doesn't apply)" "$q_plist" -- clean 325 --discard
+git -C "$repo" rev-parse --verify -q "refs/heads/$cb" >/dev/null || bad clean-maincheckout "the branch was removed"
+
+# a merged PR whose worktree is outside .claude/worktrees: the real path is removed
+mk clean-merged-elsewhere
+git -C "$repo" worktree add -q --no-track -b 390-harness-log "$fx/$cur/elsewhere" origin/main
+echo x >"$fx/$cur/elsewhere/change.txt"
+git -C "$fx/$cur/elsewhere" add change.txt
+git -C "$fx/$cur/elsewhere" commit -q -m "feat(x): a change"
+git -C "$fx/$cur/elsewhere" push -q origin 390-harness-log:main
+ROUTES="$r_plist pulls-list-390.json
+$r_status_comment"
+t clean-merged-elsewhere 0 "$merged_sha" "$q_plist
+$q_status_comment" -- clean 390
+[ ! -e "$fx/$cur/elsewhere" ] || bad clean-merged-elsewhere "the worktree is still there"
+! git -C "$repo" rev-parse --verify -q refs/heads/390-harness-log >/dev/null || bad clean-merged-elsewhere "the branch is still there"
+
+# a short first page (a server that caps a page below 50) is not the last: the next page holds the PR
+mk clean-shortpage
+mkbranch $cb
+pushed $cb
+ROUTES="$r_plist pulls-list-390.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-list.json
+$c325_comment"
+t clean-shortpage 0 "devflow: cleaned up: PR #335 closed unmerged" "$q_plist
+GET $o/pulls?state=all&limit=50&page=2
+$q_c325" -- clean 325
+gone clean-shortpage $cb
 
 # an untracked file: nothing is removed, no status line
 mk clean-dirty
@@ -1997,7 +2081,7 @@ mk clean-unpushed
 mkbranch $cb
 ROUTES="$r_plist pulls-list.json"
 t clean-unpushed 1 "devflow: nothing was removed; \`--discard\` removes it anyway (agents: ask the user first)" "$q_plist" -- clean 325
-grep -qF "commit on neither origin/$cb nor origin/main:" "$fx/clean-unpushed/out" || bad clean-unpushed "the output does not name the commit"
+grep -qF "commit not on origin/$cb nor origin/main:" "$fx/clean-unpushed/out" || bad clean-unpushed "the output does not name the commit"
 kept clean-unpushed $cb
 mk clean-discard
 mkbranch $cb
@@ -2057,8 +2141,10 @@ mkbranch $cb
 mkbranch 390-harness-log
 mkbranch 431-mermaid-zoom-cache
 git -C "$repo" branch --no-track 999-no-pr origin/main
-ROUTES="$r_plist pulls-list-states.json"
-t clean-list 0 "999-no-pr  -  no PR" "$q_plist" -- clean --list
+ROUTES="$r_plist pulls-list-states.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-empty.json"
+t clean-list 0 "999-no-pr  -  no PR" "$q_plist
+GET $o/pulls?state=all&limit=50&page=2" -- clean --list
 for want in "$cb  $repo/.claude/worktrees/$cb  PR #335 closed unmerged" \
     "390-harness-log  $repo/.claude/worktrees/390-harness-log  PR #390 open" \
     "431-mermaid-zoom-cache  $repo/.claude/worktrees/431-mermaid-zoom-cache  PR #433 merged"; do
