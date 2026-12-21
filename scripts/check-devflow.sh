@@ -2164,6 +2164,115 @@ $q_p2
 $q_c325" -- clean 325 --discard
 gone clean-nobase-discard $cb
 
+# a base branch deleted on the server after the last fetch: clean fetches with --prune, so the fallback applies
+mk clean-stalebase
+mkbranch $cb
+git clone -q "$cbare" "$fx/$cur/other"
+git -C "$fx/$cur/other" push -q origin HEAD:refs/heads/324-parent-branch
+git -C "$repo" fetch -q origin
+git -C "$repo" rev-parse --verify -q refs/remotes/origin/324-parent-branch >/dev/null || bad clean-stalebase "the fixture has no stale ref"
+git -C "$cbare" branch -q -D 324-parent-branch
+ROUTES="$r_plist pulls-list-nobase.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-empty.json"
+t clean-stalebase 1 "devflow: nothing was removed; \`--discard\` removes it anyway (agents: ask the user first)" "$q_plist
+$q_p2" -- clean 325
+grep -qF "devflow: origin/324-parent-branch does not exist: checking against origin/main" "$fx/clean-stalebase/out" || bad clean-stalebase "no note on the fallback"
+kept clean-stalebase $cb
+
+# regenerable names match at any depth, and a long refusal list is capped
+mk clean-ignored-depth
+mkbranch $cb
+pushed $cb
+printf 'ansible/.ansible/\nweb/node_modules/\n' >"$repo/.git/info/exclude"
+mkdir -p "$repo/.claude/worktrees/$cb/ansible/.ansible" "$repo/.claude/worktrees/$cb/web/node_modules"
+echo x >"$repo/.claude/worktrees/$cb/ansible/.ansible/x"
+echo x >"$repo/.claude/worktrees/$cb/web/node_modules/x"
+ROUTES="$r_plist pulls-list.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-empty.json
+$c325_comment"
+t clean-ignored-depth 0 "devflow: cleaned up: PR #335 closed unmerged" "$q_plist
+$q_p2
+$q_c325" -- clean 325
+gone clean-ignored-depth $cb
+mk clean-ignored-many
+mkbranch $cb
+pushed $cb
+printf '.env*\n' >"$repo/.git/info/exclude"
+for i in $(seq 1 30); do echo x >"$repo/.claude/worktrees/$cb/.env$i"; done
+ROUTES="$r_plist pulls-list.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-empty.json"
+t clean-ignored-many 1 "devflow: nothing was removed; \`--discard\` removes it anyway (agents: ask the user first)" "$q_plist
+$q_p2" -- clean 325
+grep -qxF "  ... and 10 more" "$fx/clean-ignored-many/out" || bad clean-ignored-many "no cap line"
+[ "$(grep -c '^  ignored: ' "$fx/clean-ignored-many/out")" = 20 ] || bad clean-ignored-many "not 20 listed"
+kept clean-ignored-many $cb
+
+# a worktree dir deleted by hand is still registered: pruned, so the branch can go
+mk clean-gone-worktree
+mkbranch $cb
+pushed $cb
+rm -rf "$repo/.claude/worktrees/$cb"
+ROUTES="$r_plist pulls-list.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-empty.json
+$c325_comment"
+t clean-gone-worktree 0 "devflow: cleaned up: PR #335 closed unmerged" "$q_plist
+$q_p2
+$q_c325" -- clean 325
+gone clean-gone-worktree $cb
+mk clean-merged-gone-worktree
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+rm -rf "$repo/.claude/worktrees/390-harness-log"
+ROUTES="$r_plist pulls-list-390.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-empty.json
+$r_status_comment"
+t clean-merged-gone-worktree 0 "$merged_sha" "$q_plist
+$q_p2
+$q_status_comment" -- clean 390
+merged_ok clean-merged-gone-worktree
+
+# a merged PR: an ignored .env in the worktree is work too (refused, then --discard); the commits are on the base
+mk clean-merged-ignored
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+printf '.env\n' >"$repo/.git/info/exclude"
+echo x >"$repo/.claude/worktrees/390-harness-log/.env"
+ROUTES="$r_plist pulls-list-390.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-empty.json
+$r_status_comment"
+t clean-merged-ignored 1 "devflow: nothing was removed; \`--discard\` removes it anyway (agents: ask the user first)" "$q_plist
+$q_p2" -- clean 390
+grep -qF "ignored: .env" "$fx/clean-merged-ignored/out" || bad clean-merged-ignored "the output does not name the file"
+merged_kept clean-merged-ignored
+mk clean-merged-ignored-discard
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+printf '.env\n' >"$repo/.git/info/exclude"
+echo x >"$repo/.claude/worktrees/390-harness-log/.env"
+ROUTES="$r_plist pulls-list-390.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-empty.json
+$r_status_comment"
+t clean-merged-ignored-discard 0 "$merged_sha" "$q_plist
+$q_p2
+$q_status_comment" -- clean 390 --discard
+merged_ok clean-merged-ignored-discard
+
+# a merged PR with --remote deletes the remote branch when the server left it, and logs it
+mk clean-merged-remote
+mkbranch 390-harness-log
+git -C "$repo/.claude/worktrees/390-harness-log" push -q origin 390-harness-log
+server_merge ff 390-harness-log
+ROUTES="$r_plist pulls-list-390.json
+GET $o/pulls?state=all&limit=50&page=2 200 pulls-empty.json
+$r_status_comment"
+LOGHAS=('merged as `'"$H"'`' 'remote branch deleted')
+t clean-merged-remote 0 "$merged_sha" "$q_plist
+$q_p2
+$q_status_comment
+$q_status_comment" -- clean 390 --remote
+merged_ok clean-merged-remote
+! git -C "$cbare" rev-parse --verify -q refs/heads/390-harness-log >/dev/null || bad clean-merged-remote "the remote branch is still there"
+
 # a short first page (a server that caps a page below 50) is not the last: the next page holds the PR
 mk clean-shortpage
 mkbranch $cb

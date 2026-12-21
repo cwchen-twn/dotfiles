@@ -986,7 +986,7 @@ def cmd_merge(ctx, a):
     post_merge(ctx, done, label, base, merged, merge_back)
 
 
-def post_merge(ctx, pr, label, base, merged, merge_back, wt=None):
+def post_merge(ctx, pr, label, base, merged, merge_back, wt=None, force=False):
     """What follows a merge. The sha comes first, so a later failure can't hide it; each step is tried, and the exit
     status is 1 when one failed."""
     print(merged, flush=True)
@@ -995,12 +995,12 @@ def post_merge(ctx, pr, label, base, merged, merge_back, wt=None):
     if issue:
         ok &= attempt(lambda: update_status(ctx, issue, [], f"PR #{pr['number']} merged as `{merged}`", unique=True))
     if not merge_back:
-        ok &= attempt(lambda: cleanup(ctx, label, base, merged, wt))
+        ok &= attempt(lambda: cleanup(ctx, label, base, merged, wt, force))
     if not ok:
         sys.exit(1)
 
 
-def cleanup(ctx, branch, base, merged, wt=None):
+def cleanup(ctx, branch, base, merged, wt=None, force=False):
     """After the merge: update the main checkout, prove with git cherry that every patch is on the target, then
     remove the worktree (wt, default under .claude/worktrees) and the branch. A `+` line stops it before anything is
     removed."""
@@ -1020,17 +1020,47 @@ def cleanup(ctx, branch, base, merged, wt=None):
         )
     wt = pathlib.Path(wt) if wt else ctx.main / ".claude" / "worktrees" / branch
     if wt.exists():
-        git("worktree", "remove", str(wt), cwd=ctx.main)
+        git("worktree", "remove", *(["--force"] if force else []), str(wt), cwd=ctx.main)
+    else:
+        git("worktree", "prune", cwd=ctx.main)  # a worktree dir deleted by hand is still registered
     git("branch", "-D", branch, cwd=ctx.main)
 
 
-# ignored paths clean doesn't count as work: output a tool regenerates (first path component; any, for caches)
-REGENERABLE = {"build", ".cache", "node_modules", ".venv", "target", "dist", "__pycache__"}
+# ignored paths clean doesn't count as work: output a tool regenerates, a dir of this name at any depth or a *_cache
+REGENERABLE = {"build", ".cache", "node_modules", ".venv", "target", "dist", "__pycache__", ".ansible"}
 
 
 def regenerable(path):
-    parts = pathlib.PurePosixPath(path).parts
-    return bool(parts) and (parts[0] in REGENERABLE or any(c == "__pycache__" or c.endswith("_cache") for c in parts))
+    return any(c in REGENERABLE or c.endswith("_cache") for c in pathlib.PurePosixPath(path).parts)
+
+
+def worktree_lost(wt):
+    """What removing the worktree would delete: changed, untracked and ignored files (not regenerable ones)."""
+    lost = []
+    st = run(["git", "status", "--porcelain", "-z", "--ignored", "-uall"], cwd=wt)
+    if st.returncode:
+        die(f"git status failed in {wt}: {st.stderr.strip()}")
+    fields = st.stdout.split("\0")
+    i = 0
+    while i < len(fields) and fields[i]:
+        xy, path = fields[i][:2], fields[i][3:]
+        i += 1
+        if "R" in xy or "C" in xy:
+            i += 1  # a rename or copy has its origin as a second field
+        if xy != "!!":
+            lost.append(f"uncommitted or untracked: {xy} {path}")
+        elif not regenerable(path):
+            lost.append(f"ignored: {path}")
+    return lost
+
+
+def refuse(branch, lost):
+    print(f"devflow: {branch}: removing it would lose work:", file=sys.stderr)
+    for ln in lost[:20]:
+        print(f"  {ln}", file=sys.stderr)
+    if len(lost) > 20:
+        print(f"  ... and {len(lost) - 20} more", file=sys.stderr)
+    die("nothing was removed; `--discard` removes it anyway (agents: ask the user first)")
 
 
 def issue_branches(ctx):
@@ -1100,6 +1130,17 @@ def pr_state(pr):
     return f"PR #{n} " + ("open" if pr.get("state") == "open" else "closed unmerged")
 
 
+def remote_head(ctx, branch):
+    """The sha of origin's branch, or None when the remote has none."""
+    out = git("ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=ctx.main).split()
+    return out[0] if out and SHA_RE.match(out[0]) else None
+
+
+def delete_remote(ctx, branch):
+    if remote_head(ctx, branch):
+        git("push", "origin", "--delete", branch, cwd=ctx.main)
+
+
 def cmd_clean(ctx, a):
     os.chdir(ctx.main)  # the worktree removed below must not be this process's cwd
     branches = issue_branches(ctx)
@@ -1124,38 +1165,36 @@ def cmd_clean(ctx, a):
     if kind == "detached":
         die(f"the worktree {wt} of {branch} is on a detached HEAD (a rebase in progress?): finish or abort it by hand")
     pr = pick_pr(pulls_by_head(ctx, [branch]).get(branch))
+    have = bool(wt) and pathlib.Path(wt).exists()
     if pr and pr.get("merged") is True:  # the merge path: the same steps `devflow merge` runs on a merged PR
         base = (pr.get("base") or {}).get("ref") or ""
         merged = pr.get("merge_commit_sha") or ""
         if not ref_ok(base) or not SHA_RE.match(merged):
             die(f"PR {pr.get('number')} is merged, but its base or merge sha fails the allowlist")
-        return post_merge(ctx, pr, branch, base, merged, False, wt)
+        lost = worktree_lost(wt) if have else []  # the merge put the commits on the base: only files can be lost
+        if lost and not a.discard:
+            refuse(branch, lost)
+        ok = attempt(lambda: post_merge(ctx, pr, branch, base, merged, False, wt, force=bool(lost)))
+        if a.remote and remote_head(ctx, branch):  # the server usually deleted it with the merge
+            if attempt(lambda: delete_remote(ctx, branch)):
+                line = f"cleaned up: PR #{pr['number']} merged, remote branch deleted"
+                ok &= attempt(lambda: update_status(ctx, a.issue, [], line))
+            else:
+                ok = False
+        if not ok:
+            sys.exit(1)
+        return
     if pr and pr.get("state") == "open":
         die(f"PR #{pr.get('number')} of {branch} is still open: close it first")
     base = ((pr or {}).get("base") or {}).get("ref") or ctx.default
     if not ref_ok(base):
         die(f"the base {base!r} fails the allowlist")
-    git("fetch", "origin", cwd=ctx.main)
+    git("fetch", "--prune", "origin", cwd=ctx.main)  # --prune: a base deleted on the server must not survive here
     if run(["git", "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base}"], cwd=ctx.main).returncode:
         # a stacked PR's parent branch may be merged and deleted
         print(f"devflow: origin/{base} does not exist: checking against origin/{ctx.default}", file=sys.stderr)
         base = ctx.default
-    lost = []
-    if wt and pathlib.Path(wt).exists():
-        st = run(["git", "status", "--porcelain", "-z", "--ignored", "-uall"], cwd=wt)
-        if st.returncode:
-            die(f"git status failed in {wt}: {st.stderr.strip()}")
-        fields = st.stdout.split("\0")
-        i = 0
-        while i < len(fields) and fields[i]:
-            xy, path = fields[i][:2], fields[i][3:]
-            i += 1
-            if "R" in xy or "C" in xy:
-                i += 1  # a rename or copy has its origin as a second field
-            if xy != "!!":
-                lost.append(f"uncommitted or untracked: {xy} {path}")
-            elif not regenerable(path):
-                lost.append(f"ignored: {path}")
+    lost = worktree_lost(wt) if have else []
     remote = git("ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=ctx.main).split()
     on_remote = set()
     if remote and SHA_RE.match(remote[0]):
@@ -1172,15 +1211,14 @@ def cmd_clean(ctx, a):
                 where = f"origin/{base}" if a.remote else f"origin/{branch} nor origin/{base}"
                 lost.append(f"commit not on {where}: {what}")
     if lost and not a.discard:
-        print(f"devflow: {branch}: removing it would lose work:", file=sys.stderr)
-        for ln in lost:
-            print(f"  {ln}", file=sys.stderr)
-        die("nothing was removed; `--discard` removes it anyway (agents: ask the user first)")
-    if wt and pathlib.Path(wt).exists():
+        refuse(branch, lost)
+    if have:
         git("worktree", "remove", *(["--force"] if lost else []), wt, cwd=ctx.main)
+    elif wt:
+        git("worktree", "prune", cwd=ctx.main)  # a worktree dir deleted by hand is still registered
     git("branch", "-D", branch, cwd=ctx.main)
     if a.remote and remote:
-        git("push", "origin", "--delete", branch, cwd=ctx.main)
+        delete_remote(ctx, branch)
     what = f"PR #{pr['number']} closed unmerged" if pr else "no PR"
     line = f"cleaned up: {what}" + (" (--discard)" if lost else "")
     line += ", remote branch deleted" if a.remote and remote else ""
