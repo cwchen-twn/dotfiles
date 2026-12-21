@@ -16,6 +16,12 @@
                                                    A PR whose merge_base differs from base.sha (the target moved) is
                                                    rebased on the server; a merge-back PR never is
   devflow merge-asked <pr>                         the same for any PR, once the user said to merge it (it asks)
+  devflow clean <issue> [--discard] [--remote]     remove the issue's worktree and branch when its work ends without a
+                                                   merge (a merged PR: the cleanup `merge` runs). It refuses, listing
+                                                   what would be lost, on uncommitted or untracked files or a commit
+                                                   neither on the remote branch nor on the target; --discard removes
+                                                   anyway, --remote deletes the remote branch; logs one status line
+  devflow clean --list                             read-only: each issue branch, its worktree, its PR and the PR's state
   devflow lessons <pr> [--filed REF]...            the PR's `## Lessons` items as JSON, or record what was filed
   devflow body issue|pr <n> --section "## X" [--comment ID] --from FILE|-
                                                    replace or add one `##` section of an issue, PR or comment body
@@ -1017,6 +1023,115 @@ def cleanup(ctx, branch, base, merged):
     git("branch", "-D", branch, cwd=ctx.main)
 
 
+def issue_branches(ctx):
+    """Every issue branch of this repo, from its worktrees and local branches: {branch: worktree path or None}."""
+    found = {}
+    refs = git("for-each-ref", "--format=%(refname:short)", "refs/heads", cwd=ctx.main).splitlines()
+    for b in refs:
+        if BRANCH_RE.match(b):
+            found[b] = None
+    path = None
+    for ln in git("worktree", "list", "--porcelain", cwd=ctx.main).splitlines():
+        if ln.startswith("worktree "):
+            path = ln[9:]
+        elif ln.startswith("branch refs/heads/") and path and pathlib.Path(path).resolve() != ctx.main.resolve():
+            b = ln[len("branch refs/heads/") :]
+            if BRANCH_RE.match(b):
+                found[b] = path
+    return found
+
+
+def pulls_by_head(ctx, labels):
+    """The newest PR of each head label wanted, any state: {label: PR}. The list has no head filter (checked on
+    Gitea 1.27.0), so it is read newest first, 50 a page, until every label is found or the pages end."""
+    want, got, page = set(labels), {}, 1
+    while want - set(got):
+        chunk = api_get(ctx, f"pulls?state=all&limit=50&page={page}")
+        if not isinstance(chunk, list):
+            die("the pull request list is not a list")
+        for pr in chunk:
+            label = (pr.get("head") or {}).get("label") or ""
+            if label in want and label not in got:
+                got[label] = pr
+        if len(chunk) < 50:
+            break
+        page += 1
+        if page > 100:
+            die("more than 100 pages of pull requests")
+    return got
+
+
+def pr_state(pr):
+    if pr is None:
+        return "no PR"
+    n = pr.get("number")
+    if pr.get("merged") is True:
+        return f"PR #{n} merged"
+    return f"PR #{n} " + ("open" if pr.get("state") == "open" else "closed unmerged")
+
+
+def cmd_clean(ctx, a):
+    os.chdir(ctx.main)  # the worktree removed below must not be this process's cwd
+    branches = issue_branches(ctx)
+    if a.list:
+        if a.issue is not None or a.discard or a.remote:
+            die("clean --list takes no issue, --discard or --remote", 2)
+        found = pulls_by_head(ctx, branches) if branches else {}
+        for b in sorted(branches, key=lambda x: (int(x.split("-", 1)[0]), x)):
+            print(f"{b}  {branches[b] or '-'}  {pr_state(found.get(b))}")
+        return
+    if a.issue is None:
+        die("clean needs an issue number, or --list", 2)
+    mine = sorted(b for b in branches if b.startswith(f"{a.issue}-"))
+    if not mine:
+        die(f"no branch or worktree of issue {a.issue} in {ctx.main}")
+    if len(mine) > 1:
+        die(f"issue {a.issue} has {len(mine)} branches ({', '.join(mine)}): clean up by hand")
+    branch = mine[0]
+    wt = branches[branch]
+    pr = pulls_by_head(ctx, [branch]).get(branch)
+    if pr and pr.get("merged") is True:  # the merge path: the same steps `devflow merge` runs on a merged PR
+        base = (pr.get("base") or {}).get("ref") or ""
+        merged = pr.get("merge_commit_sha") or ""
+        if not ref_ok(base) or not SHA_RE.match(merged):
+            die(f"PR {pr.get('number')} is merged, but its base or merge sha fails the allowlist")
+        return post_merge(ctx, pr, branch, base, merged, False)
+    if pr and pr.get("state") == "open":
+        die(f"PR #{pr.get('number')} of {branch} is still open: close it first")
+    base = ((pr or {}).get("base") or {}).get("ref") or ctx.default
+    if not ref_ok(base):
+        die(f"the base {base!r} fails the allowlist")
+    git("fetch", "origin", cwd=ctx.main)
+    lost = []
+    if wt and pathlib.Path(wt).exists():
+        dirty = git("status", "--porcelain", cwd=wt).splitlines()
+        lost += [f"uncommitted or untracked: {ln}" for ln in dirty]
+    remote = git("ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=ctx.main).split()
+    on_remote = set()
+    if remote and SHA_RE.match(remote[0]):
+        on_remote = set(git("rev-list", remote[0], cwd=ctx.main).splitlines())
+    for ln in git("cherry", f"origin/{base}", branch, cwd=ctx.main).splitlines():
+        if ln.startswith("+") and ln[2:].strip() not in on_remote:
+            sha = ln[2:].strip()
+            what = git("log", "-1", "--oneline", sha, cwd=ctx.main)
+            lost.append(f"commit on neither origin/{branch} nor origin/{base}: {what}")
+    if lost and not a.discard:
+        print(f"devflow: {branch}: removing it would lose work:", file=sys.stderr)
+        for ln in lost:
+            print(f"  {ln}", file=sys.stderr)
+        die("nothing was removed; `--discard` removes it anyway (agents: ask the user first)")
+    if wt and pathlib.Path(wt).exists():
+        git("worktree", "remove", *(["--force"] if lost else []), wt, cwd=ctx.main)
+    git("branch", "-D", branch, cwd=ctx.main)
+    if a.remote and remote:
+        git("push", "origin", "--delete", branch, cwd=ctx.main)
+    what = f"PR #{pr['number']} closed unmerged" if pr else "no PR"
+    line = f"cleaned up: {what}" + (" (--discard)" if lost else "")
+    line += ", remote branch deleted" if a.remote and remote else ""
+    print(f"devflow: {line}", flush=True)
+    update_status(ctx, a.issue, [], line)
+
+
 FILED_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+$")
 
 
@@ -1233,6 +1348,14 @@ def parser():
     s.add_argument("pr", type=int)
     s.set_defaults(fn=cmd_merge, asked=True)
     s = sub.add_parser(
+        "clean", allow_abbrev=False, help="remove an issue's worktree and branch when its work ends without a merge"
+    )
+    s.add_argument("issue", type=int, nargs="?")
+    s.add_argument("--list", action="store_true", help="read-only: each issue branch, its worktree, PR and state")
+    s.add_argument("--discard", action="store_true", help="remove even if work would be lost")
+    s.add_argument("--remote", action="store_true", help="delete the remote branch too")
+    s.set_defaults(fn=cmd_clean)
+    s = sub.add_parser(
         "lessons", allow_abbrev=False, help="the PR's ## Lessons items as JSON, or record the issues filed"
     )
     s.add_argument("pr", type=int)
@@ -1252,7 +1375,8 @@ def parser():
 
 def main():
     a = parser().parse_args()
-    if next((getattr(a, k) for k in ("issue", "pr", "number") if hasattr(a, k)), 1) < 1:
+    num = next((getattr(a, k) for k in ("issue", "pr", "number") if hasattr(a, k)), 1)
+    if num is not None and num < 1:
         die("the issue or PR number must be positive", 2)
     if getattr(a, "comment", None) is not None and a.comment < 1:
         die("the comment id must be positive", 2)

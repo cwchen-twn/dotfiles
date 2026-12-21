@@ -1926,6 +1926,148 @@ t lessons-repo 0 '[]' "$rq
 GET $d/pulls/390" -- lessons 390 --repo cwchen-twn/catopia-deskhud
 nodotfiles lessons-repo
 
+# ---- clean: an issue's worktree and branch when its work ends without a merge (#434) ----
+cb=325-guard-worktree-to-be
+q_plist="GET $o/pulls?state=all&limit=50&page=1"
+r_plist="GET $o/pulls?state=all&limit=50&page=1 200"
+c325_comment="GET user 200 user.json
+GET $o/issues/325/comments 200 comments-flow.json
+PATCH $o/issues/comments/8069 200 patch-comment-200.json"
+q_c325="GET user
+GET $o/issues/325/comments
+PATCH $o/issues/comments/8069"
+gone() { # gone <case> <branch>: the worktree and the local branch are gone
+    [ ! -e "$repo/.claude/worktrees/$2" ] || bad "$1" "the worktree is still there"
+    ! git -C "$repo" rev-parse --verify -q "refs/heads/$2" >/dev/null || bad "$1" "the branch is still there"
+}
+kept() { # kept <case> <branch>
+    [ -e "$repo/.claude/worktrees/$2" ] || bad "$1" "the worktree was removed"
+    git -C "$repo" rev-parse --verify -q "refs/heads/$2" >/dev/null || bad "$1" "the branch was removed"
+}
+pushed() { git -C "$repo/.claude/worktrees/$1" push -q origin "$1"; } # the branch's commit is on the remote
+
+# a closed, unmerged PR: removed, the remote branch stays, one log line; run from inside the worktree it removes
+mk clean-closed
+mkbranch $cb
+pushed $cb
+ROUTES="$r_plist pulls-list.json
+$c325_comment"
+LOGHAS=('cleaned up: PR #335 closed unmerged')
+RUN_IN=$repo/.claude/worktrees/$cb
+t clean-closed 0 "devflow: cleaned up: PR #335 closed unmerged" "$q_plist
+$q_c325" -- clean 325
+gone clean-closed $cb
+git -C "$cbare" rev-parse --verify -q "refs/heads/$cb" >/dev/null || bad clean-closed "the remote branch was deleted without --remote"
+
+# no PR at all (the list is empty)
+mk clean-nopr
+mkbranch $cb
+pushed $cb
+ROUTES="$r_plist pulls-empty.json
+$c325_comment"
+LOGHAS=('cleaned up: no PR')
+t clean-nopr 0 "devflow: cleaned up: no PR" "$q_plist
+$q_c325" -- clean 325
+gone clean-nopr $cb
+
+# --remote deletes the remote branch too
+mk clean-remote
+mkbranch $cb
+pushed $cb
+ROUTES="$r_plist pulls-list.json
+$c325_comment"
+LOGHAS=('remote branch deleted')
+t clean-remote 0 "devflow: cleaned up: PR #335 closed unmerged, remote branch deleted" "$q_plist
+$q_c325" -- clean 325 --remote
+gone clean-remote $cb
+! git -C "$cbare" rev-parse --verify -q "refs/heads/$cb" >/dev/null || bad clean-remote "the remote branch is still there"
+
+# an untracked file: nothing is removed, no status line
+mk clean-dirty
+mkbranch $cb
+pushed $cb
+echo x >"$repo/.claude/worktrees/$cb/notes.txt"
+ROUTES="$r_plist pulls-list.json"
+t clean-dirty 1 "devflow: nothing was removed; \`--discard\` removes it anyway (agents: ask the user first)" "$q_plist" -- clean 325
+grep -qF "uncommitted or untracked: ?? notes.txt" "$fx/clean-dirty/out" || bad clean-dirty "the output does not name the file"
+kept clean-dirty $cb
+
+# a commit that is neither on the remote branch nor on the target: refused, then removed with --discard
+mk clean-unpushed
+mkbranch $cb
+ROUTES="$r_plist pulls-list.json"
+t clean-unpushed 1 "devflow: nothing was removed; \`--discard\` removes it anyway (agents: ask the user first)" "$q_plist" -- clean 325
+grep -qF "commit on neither origin/$cb nor origin/main:" "$fx/clean-unpushed/out" || bad clean-unpushed "the output does not name the commit"
+kept clean-unpushed $cb
+mk clean-discard
+mkbranch $cb
+echo x >"$repo/.claude/worktrees/$cb/notes.txt"
+ROUTES="$r_plist pulls-list.json
+$c325_comment"
+LOGHAS=('cleaned up: PR #335 closed unmerged (--discard)')
+t clean-discard 0 "devflow: cleaned up: PR #335 closed unmerged (--discard)" "$q_plist
+$q_c325" -- clean 325 --discard
+gone clean-discard $cb
+
+# a commit pushed and merged by rebase is on the target (git cherry), so it is not lost
+mk clean-onmain
+mkbranch $cb
+server_merge rebase $cb
+ROUTES="$r_plist pulls-empty.json
+$c325_comment"
+t clean-onmain 0 "devflow: cleaned up: no PR" "$q_plist
+$q_c325" -- clean 325
+gone clean-onmain $cb
+
+# a merged PR takes post_merge's path: the sha first, the status line, the cleanup
+mk clean-merged
+mkbranch 390-harness-log
+server_merge ff 390-harness-log
+ROUTES="$r_plist pulls-list-390.json
+$r_status_comment"
+LOGHAS=('merged as `'"$H"'`')
+t clean-merged 0 "$merged_sha" "$q_plist
+$q_status_comment" -- clean 390
+merged_ok clean-merged
+
+# an open PR, no branch, two branches, and a bad usage
+mk clean-open
+mkbranch 390-harness-log
+ROUTES="$r_plist pulls-list-states.json"
+t clean-open 1 "devflow: PR #390 of 390-harness-log is still open: close it first" "$q_plist" -- clean 390
+merged_kept clean-open
+mk clean-nobranch
+ROUTES=""
+t clean-nobranch 1 "devflow: no branch or worktree of issue 777 in $repo" "" -- clean 777
+mk clean-two
+mkbranch 325-one
+mkbranch 325-two
+ROUTES=""
+t clean-two 1 "devflow: issue 325 has 2 branches (325-one, 325-two): clean up by hand" "" -- clean 325
+kept clean-two 325-one
+kept clean-two 325-two
+mk clean-noarg
+t clean-noarg 2 "devflow: clean needs an issue number, or --list" "" -- clean
+mk clean-list-arg
+t clean-list-arg 2 "devflow: clean --list takes no issue, --discard or --remote" "" -- clean --list 325
+
+# --list: one line per issue branch with its worktree and the PR's state, and it only reads
+mk clean-list
+mkbranch $cb
+mkbranch 390-harness-log
+mkbranch 431-mermaid-zoom-cache
+git -C "$repo" branch --no-track 999-no-pr origin/main
+ROUTES="$r_plist pulls-list-states.json"
+t clean-list 0 "999-no-pr  -  no PR" "$q_plist" -- clean --list
+for want in "$cb  $repo/.claude/worktrees/$cb  PR #335 closed unmerged" \
+    "390-harness-log  $repo/.claude/worktrees/390-harness-log  PR #390 open" \
+    "431-mermaid-zoom-cache  $repo/.claude/worktrees/431-mermaid-zoom-cache  PR #433 merged"; do
+    grep -qxF "$want" "$fx/clean-list/out" || bad clean-list "the output lacks: $want"
+done
+! grep -v '^GET ' "$fx/clean-list/log" | grep -q . || bad clean-list "a request other than a GET was sent"
+for b in $cb 390-harness-log 431-mermaid-zoom-cache; do kept clean-list "$b"; done
+git -C "$repo" rev-parse --verify -q refs/heads/999-no-pr >/dev/null || bad clean-list "the branch was removed"
+
 # ---- the profile block: a fence's `## ` line is profile text, a heading with no key fails loud ----
 # the team repo's shape: the heading, a fence whose first line repeats it, then the keys. `branch:` comes last and is
 # refused by Ctx, so reaching it shows the keys after the repeated heading were read.

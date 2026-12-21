@@ -38,6 +38,9 @@ PR and the runs.
 | `pull-407-open.json` | `GET pulls/407` (200) of the open WIP PR, trimmed body |
 | `status-407-pending.json` | the combined status while CI runs: `pending`, `sha` set, one `ci / audit (pull_request)` `pending` |
 | `runs-407-pending.json` | `actions/runs?head_sha=` while CI runs: one `pull_request` run `in_progress`, without a `conclusion` key |
+| `pull-335.json` | GET a closed, unmerged PR (dotfiles #335, captured 2026-12-21): `state` closed, `merged` false, `merge_commit_sha` null, `head.label` `325-guard-worktree-to-be`; trimmed, the body cut to its `Closes #325` line |
+| `pulls-list.json` | `GET pulls?state=all&limit=50&page=1`: 200, newest first. The real page holds 50 entries (the repo had 171 PRs); kept are #433 and #432 (merged) and #335 (closed unmerged), trimmed like `pull-335.json`, so the short list reads as the last page. Gitea ignores a `head=` filter on this list (checked: the answer was the same newest PRs), so `devflow clean` reads pages |
+| `pulls-empty.json` | the same query one page past the end: 200 and `[]` |
 
 `pull-395.json` is the PR as read after a merge and `status-395.json` the CI that passed on the head commit (the head
 sha equals the merge commit: a fast-forward); `runs-395.json` is the run list with two runs.
@@ -98,6 +101,8 @@ before the PR is ready (the brief lists what is still to capture):
 | `patch-issue-empty.txt`, `patch-issue-list.json` | none | a 201 PATCH answer that is empty, and one that is `[]` (assumed malformed answers) |
 | `patch-issue-deskhud-201.json` | `patch-issue-201.json` | the board PATCH answer (201 is real, `projects` holds Workbench): `number`, URLs and `repository` as the deskhud POST |
 | `issue-deskhud-23-sections.json` | `issue-388-sections.json` | `number` 23, URLs and `repository` of catopia-deskhud |
+| `pulls-list-390.json` | `pull-390-merged.json` | the PR in a one-entry list, the answer of `pulls?state=all` for the clean cases' branch `390-harness-log` |
+| `pulls-list-states.json` | `pulls-list.json`, `pull-open-planned.json` | the real list's #433 (merged) and #335 (closed unmerged) with the open stand-in `pull-open-planned.json` (`390-harness-log`) added first: one list with a PR in each state; no PR was open when the list was captured |
 
 The PATCH of a pull request answers 201, like an issue's (captured on PR 412), and devflow takes nothing else. The merge
 call's answer (200, empty, assumed) is still to be captured when a PR merges.
