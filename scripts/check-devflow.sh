@@ -1636,6 +1636,226 @@ usage body-usage-kind "devflow body: error: argument kind: invalid choice*" body
 usage body-usage-abbrev "devflow body: error: the following arguments are required: --from" body issue 388 --section '## Design' --fro x
 usage body-usage-nofrom "devflow body: error: the following arguments are required: --from" body issue 388 --section '## Design'
 
+# ---- another repo: `devflow issue` and --repo (#427) ----
+d=repos/cwchen-twn/catopia-deskhud
+rq="GET $d"
+r_repo="GET $d 200 repo-catopia-deskhud-example.json"
+r_prepo="POST $d/issues 201 post-issue-deskhud-201.json"
+r_patch="PATCH $d/issues/23 201 patch-issue-deskhud-201.json"
+nowrite() { # nowrite <case>: the case's request log holds no POST, PATCH, PUT or DELETE
+    if grep -qE '^(POST|PATCH|PUT|DELETE) ' "$fx/$1/log"; then bad "$1" "a write was requested: $(cat "$fx/$1/log")"; fi
+}
+nodeskhud() { # nodeskhud <case>: nothing was requested under the other repo
+    if grep -qF "$d" "$fx/$1/log"; then bad "$1" "a request went to the other repo: $(cat "$fx/$1/log")"; fi
+}
+nodotfiles() { # nodotfiles <case>: nothing was requested under this checkout's own repo
+    if grep -qF "$o" "$fx/$1/log"; then bad "$1" "a request went to the current repo: $(cat "$fx/$1/log")"; fi
+}
+printf '## Description\n\nthe bug\n\n```md\n## Fenced\n```\n' >"$fx/issue-body.md"
+printf '# Title only\n\n```md\n## Description\n```\n' >"$fx/issue-body-fenced.md"
+printf 'no heading at all\n' >"$fx/issue-body-none.md"
+
+mk issue-ok
+ROUTES="$r_repo
+$r_prepo
+$r_patch"
+EXACT="$rq
+POST $d/issues {\"body\":\"## Description\n\nthe bug\n\n\`\`\`md\n## Fenced\n\`\`\`\n\",\"title\":\"A bug\"}
+PATCH $d/issues/23 {\"content_version\":0,\"projects\":[2]}"
+t issue-ok 0 23 "$rq
+POST $d/issues
+PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title "A bug" --body-file "$fx/issue-body.md"
+nodotfiles issue-ok
+
+mk issue-stdin
+ROUTES="$r_repo
+$r_prepo
+$r_patch"
+STDIN=$fx/issue-body.md
+t issue-stdin 0 23 "$rq
+POST $d/issues
+PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title "A bug" --body-file -
+
+# refused before any request: the title and the body
+bad_in() { # bad_in <case> <message glob> <devflow args after `issue cwchen-twn/catopia-deskhud`>
+    local n=$1 m=$2
+    shift 2
+    mk "$n"
+    ROUTES=""
+    t "$n" 2 "$m" "" -- issue cwchen-twn/catopia-deskhud "$@"
+}
+bad_in issue-empty-title "devflow: --title is empty or has a line break" --title " " --body-file "$fx/issue-body.md"
+bad_in issue-newline-title "devflow: --title is empty or has a line break" --title $'a\nb' --body-file "$fx/issue-body.md"
+bad_in issue-no-description "devflow: the body has no '## Description' heading*" --title T --body-file "$fx/issue-body-none.md"
+bad_in issue-fenced-description "devflow: the body has no '## Description' heading*" --title T --body-file "$fx/issue-body-fenced.md"
+bad_in issue-no-file "devflow: --body-file $fx/nope.md: *" --title T --body-file "$fx/nope.md"
+bad_in issue-no-title "devflow issue: error: the following arguments are required: --title" --body-file "$fx/issue-body.md"
+
+# a malformed or unknown owner/repo: exit 2, no request at all (or only the lookup), never a write
+for spec in a a/b/c 'a;id/b' ../x 'cwchen-twn/..' https://host/a/b 'a b/c' '' 'cwchen-twn/x$(id)'; do
+    k=$((${k:-0} + 1))
+    n=issue-badrepo-$k
+    mk "$n"
+    ROUTES=""
+    t "$n" 2 "devflow: '$spec' is not <owner>/<repo>*" "" -- issue "$spec" --title T --body-file "$fx/issue-body.md"
+done
+
+mk issue-unknown-owner
+ROUTES=""
+t issue-unknown-owner 2 "devflow: no board for owner stranger: add it to BOARDS in devflow" "" -- issue stranger/x --title T --body-file "$fx/issue-body.md"
+
+mk issue-missing-repo
+ROUTES="GET repos/cwchen-twn/nope 404 err-404.json"
+t issue-missing-repo 2 "devflow: no repo cwchen-twn/nope on git.example.org" "GET repos/cwchen-twn/nope" -- issue cwchen-twn/nope --title T --body-file "$fx/issue-body.md"
+nowrite issue-missing-repo
+
+mk issue-wrong-host
+ROUTES="GET $d 200 repo-catopia-deskhud.json"
+t issue-wrong-host 2 "devflow: cwchen-twn/catopia-deskhud is on 'git.chenantunez.com', not on origin's host git.example.org*" "$rq" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+nowrite issue-wrong-host
+
+mk issue-other-host
+ROUTES="GET $d 200 repo-catopia-deskhud-other-host.json"
+t issue-other-host 2 "devflow: cwchen-twn/catopia-deskhud is on 'git.other.example', not*" "$rq" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+nowrite issue-other-host
+
+mk issue-archived
+ROUTES="GET $d 200 repo-catopia-deskhud-archived.json"
+t issue-archived 2 "devflow: cwchen-twn/catopia-deskhud is archived*" "$rq" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+nowrite issue-archived
+
+mk issue-noissues
+ROUTES="GET $d 200 repo-catopia-deskhud-noissues.json"
+t issue-noissues 2 "devflow: cwchen-twn/catopia-deskhud has issues turned off" "$rq" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+nowrite issue-noissues
+
+mk issue-wrongname
+ROUTES="GET $d 200 repo-catopia-deskhud-wrongname.json"
+t issue-wrongname 2 "devflow: asked for cwchen-twn/catopia-deskhud, the forge answered with 'cwchen-twn/other'" "$rq" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+nowrite issue-wrongname
+
+# the POST went through: a bad answer or a failed board PATCH names the issue, and says it was created
+mk issue-post-wrongrepo
+ROUTES="$r_repo
+POST $d/issues 201 post-issue-deskhud-wrongrepo.json"
+t issue-post-wrongrepo 1 "devflow: issue 23 was created, but the answer names the repo 'cwchen-twn/other', not cwchen-twn/catopia-deskhud*" "$rq
+POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+
+mk issue-post-nonumber
+ROUTES="$r_repo
+POST $d/issues 201 post-issue-deskhud-nonumber.json"
+t issue-post-nonumber 1 "devflow: an issue may be created in cwchen-twn/catopia-deskhud, but the answer has no number*" "$rq
+POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+
+mk issue-post-200
+ROUTES="$r_repo
+POST $d/issues 200 post-issue-deskhud-201.json"
+t issue-post-200 1 "devflow: POST $d/issues: HTTP 200" "$rq
+POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+
+mk issue-board-fails
+ROUTES="$r_repo
+$r_prepo
+PATCH $d/issues/23 404 err-404.json"
+t issue-board-fails 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created WITHOUT the board (PATCH $d/issues/23: HTTP 404: not found): don't run*" "$rq
+POST $d/issues
+PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+
+mk issue-board-missing
+ROUTES="$r_repo
+$r_prepo
+PATCH $d/issues/23 201 post-issue-deskhud-201.json"
+t issue-board-missing 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created WITHOUT the board (the board PATCH answered without project 2)*" "$rq
+POST $d/issues
+PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+
+# --repo on body: the issue of the other repo, the comment check against its path; without it, this repo
+mk body-repo
+infile body-repo '## Design\n\nnew design\n'
+EXACT="$rq
+GET $d/issues/23
+PATCH $d/issues/23 {\"body\":\"$b_head$b_new$b_ref\",\"content_version\":5}"
+ROUTES="$r_repo
+GET $d/issues/23 200 issue-deskhud-23-sections.json
+PATCH $d/issues/23 201 patch-issue-sections-201.json"
+t body-repo 0 7 "$rq
+GET $d/issues/23
+PATCH $d/issues/23" -- body issue 23 --repo cwchen-twn/catopia-deskhud --section '## Design' --from "$fx/body-repo/in.md"
+nodotfiles body-repo
+
+mk body-repo-equals
+infile body-repo-equals '## Design\n\nnew design\n'
+ROUTES="$r_repo
+GET $d/issues/23 200 issue-deskhud-23-sections.json
+PATCH $d/issues/23 201 patch-issue-sections-201.json"
+t body-repo-equals 0 7 "$rq
+GET $d/issues/23
+PATCH $d/issues/23" -- body issue 23 --repo=cwchen-twn/catopia-deskhud --section '## Design' --from "$fx/body-repo-equals/in.md"
+nodotfiles body-repo-equals
+
+mk body-norepo
+infile body-norepo '## Design\n\nnew design\n'
+ROUTES="$r_isec
+$r_ipatch"
+t body-norepo 0 7 "$iq
+$ip" -- body issue 388 --section '## Design' --from "$fx/body-norepo/in.md"
+nodeskhud body-norepo
+
+# a comment is checked against the target repo's path: a comment of this repo's issue 23 is refused
+mk body-repo-comment
+infile body-repo-comment '## Notes\n\nnew\n'
+ROUTES="$r_repo
+$r_user
+GET $d/issues/comments/8174 200 comment-8174.json"
+t body-repo-comment 1 "devflow: comment 8174 does not belong to issue 23" "$rq
+GET user
+GET $d/issues/comments/8174" -- body issue 23 --repo cwchen-twn/catopia-deskhud --comment 8174 --section '## Notes' --from "$fx/body-repo-comment/in.md"
+nowrite body-repo-comment
+
+mk body-repo-bad
+infile body-repo-bad '## Design\n\nnew design\n'
+ROUTES=""
+t body-repo-bad 2 "devflow: 'a;id/b' is not <owner>/<repo>*" "" -- body issue 23 --repo 'a;id/b' --section '## Design' --from "$fx/body-repo-bad/in.md"
+mk body-repo-novalue
+ROUTES=""
+t body-repo-novalue 2 "devflow body: error: argument --repo: expected one argument" "" -- body issue 23 --section '## Design' --from x --repo
+mk body-repo-missing
+infile body-repo-missing '## Design\n\nnew design\n'
+ROUTES="GET repos/cwchen-twn/nope 404 err-404.json"
+t body-repo-missing 2 "devflow: no repo cwchen-twn/nope on git.example.org" "GET repos/cwchen-twn/nope" -- body issue 23 --repo cwchen-twn/nope --section '## Design' --from "$fx/body-repo-missing/in.md"
+nowrite body-repo-missing
+mk body-repo-wrong-host
+infile body-repo-wrong-host '## Design\n\nnew design\n'
+ROUTES="GET $d 200 repo-catopia-deskhud.json"
+t body-repo-wrong-host 2 "devflow: cwchen-twn/catopia-deskhud is on 'git.chenantunez.com'*" "$rq" -- body issue 23 --repo cwchen-twn/catopia-deskhud --section '## Design' --from "$fx/body-repo-wrong-host/in.md"
+nowrite body-repo-wrong-host
+
+# --repo on status: the other repo's issue gets the status comment
+mk status-repo
+ROUTES="$r_repo
+$r_user
+GET $d/issues/23/comments 200 comments-empty.json
+GET $d/issues/23 200 issue-deskhud-23-sections.json
+POST $d/issues/23/comments 201 post-comment-201.json"
+t status-repo 0 "$url201" "$rq
+GET user
+GET $d/issues/23/comments
+GET $d/issues/23
+POST $d/issues/23/comments" -- status 23 --repo cwchen-twn/catopia-deskhud started
+nodotfiles status-repo
+
+mk status-repo-bad
+ROUTES="GET $d 200 repo-catopia-deskhud-archived.json"
+t status-repo-bad 2 "devflow: cwchen-twn/catopia-deskhud is archived*" "$rq" -- status 23 --repo=cwchen-twn/catopia-deskhud started
+nowrite status-repo-bad
+
+mk lessons-repo
+ROUTES="$r_repo
+GET $d/pulls/390 200 pull-lessons-none.json"
+t lessons-repo 0 '[]' "$rq
+GET $d/pulls/390" -- lessons 390 --repo cwchen-twn/catopia-deskhud
+nodotfiles lessons-repo
+
 # ---- the profile block: a fence's `## ` line is profile text, a heading with no key fails loud ----
 # the team repo's shape: the heading, a fence whose first line repeats it, then the keys. `branch:` comes last and is
 # refused by Ctx, so reaching it shows the keys after the repeated heading were read.

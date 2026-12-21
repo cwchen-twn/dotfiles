@@ -4,6 +4,9 @@
   devflow start <issue> <slug>                     board check, worktree, status comment; last line: the worktree path
   devflow status <issue> [--check N]... [--] <line>   tick criteria by number and append a dated log line to the status
                                                    comment (created when there is none); last line: its URL
+  devflow issue <owner/repo> --title T --body-file FILE|-
+                                                   open an issue in any repo of this Gitea (the body needs a
+                                                   `## Description`), put it on its owner's board; last line: its number
   devflow ready <issue> --body-file FILE           push the issue's branch and open the draft PR; last line: its number.
                                                    In cwchen-twn/dotfiles, a branch changing home/dot_config/agents/ or
                                                    home/dot_claude/ needs a `Standard:` line in the body (#416)
@@ -19,6 +22,11 @@
                                                    under the content_version guard; last line: the new content_version
                                                    (a comment has none: it is re-read before the write, and the
                                                    last line is its html_url). It never changes a `Merge:` line
+
+`body`, `status` and `lessons` take `--repo <owner/repo>` to name another repo's issue or PR; without it they mean the
+repo of the checkout. An owner/repo, from --repo or `issue`, is allowlisted, its owner must be in BOARDS, and it must
+exist on origin's host with issues on and not archived (exit 2 otherwise, before any write). `start`, `ready`, `ci-wait`
+and `merge*` need the local checkout and take no --repo.
 
 Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md
 of the main checkout, and allowlists every name it reads from git or the API before it lands in a command.
@@ -162,6 +170,8 @@ class Ctx:
         return f"repos/{self.owner}/{self.repo}/{tail}"
 
 
+REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+
 # ---- the forge: every call goes through api() ----
 
 
@@ -203,6 +213,35 @@ def current_user():
     if not name_ok(login):
         die("the current user's login fails the allowlist")
     return login
+
+
+def use_repo(ctx, spec):
+    """Point ctx at another repo of the same Gitea (--repo, `devflow issue`), before any write: the name is allowlisted
+    (`owner/repo` only, not a URL), the owner must have a board, and the repo must exist, on origin's host, with issues
+    on and not archived. The host stays origin's, so a tea login that points at another server is caught here."""
+    if not REPO_RE.match(spec) or not all(name_ok(x) for x in spec.split("/")):
+        die(f"{spec!r} is not <owner>/<repo> (letters, digits, . _ - only)", 2)
+    owner, repo = spec.split("/")
+    if owner not in BOARDS:
+        die(f"no board for owner {owner}: add it to BOARDS in devflow", 2)
+    try:
+        got = api("GET", f"repos/{owner}/{repo}")
+    except ApiError as e:
+        if e.code == 404:
+            die(f"no repo {owner}/{repo} on {ctx.host}", 2)
+        raise
+    full = got.get("full_name") if isinstance(got, dict) else None
+    if not isinstance(full, str) or full.lower() != spec.lower():
+        die(f"asked for {spec}, the forge answered with {full!r}", 2)
+    url = got.get("html_url")
+    host = urllib.parse.urlsplit(url).hostname if isinstance(url, str) else None
+    if not host or host.lower() != ctx.host.lower():
+        die(f"{spec} is on {host!r}, not on origin's host {ctx.host}: tea's login may point at another server", 2)
+    if got.get("archived") is not False:
+        die(f"{spec} is archived (or its answer doesn't say it isn't)", 2)
+    if got.get("has_issues") is not True:
+        die(f"{spec} has issues turned off", 2)
+    ctx.owner, ctx.repo = owner, repo
 
 
 def get_issue(ctx, n):
@@ -352,6 +391,42 @@ def cmd_start(ctx, a):
 
 def cmd_status(ctx, a):
     print(update_status(ctx, a.issue, a.check, " ".join(a.line)))
+
+
+def cmd_issue(ctx, a):
+    if not a.title.strip() or "\n" in a.title or "\r" in a.title:
+        die("--title is empty or has a line break", 2)
+    try:
+        text = sys.stdin.read() if a.body_file == "-" else pathlib.Path(a.body_file).read_text()
+    except (OSError, UnicodeDecodeError) as e:
+        die(f"--body-file {a.body_file}: {e}", 2)
+    heads, problem, _ = scan(text.split("\n"))
+    if problem:
+        die(f"the body has {problem}", 2)
+    if not any(ln == "## Description" for _, ln in heads):
+        die("the body has no '## Description' heading (outside a fence)", 2)
+    use_repo(ctx, a.target)
+    spec = f"{ctx.owner}/{ctx.repo}"
+    board = BOARDS[ctx.owner]
+    issue = api("POST", ctx.path("issues"), {"title": a.title, "body": text}, ok=(201,))
+    n = issue.get("number") if isinstance(issue, dict) else None
+    full = (issue.get("repository") or {}).get("full_name") if isinstance(issue, dict) else None
+    if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+        die(f"an issue may be created in {spec}, but the answer has no number: check the repo before a rerun")
+    if not isinstance(full, str) or full.lower() != spec.lower():
+        die(f"issue {n} was created, but the answer names the repo {full!r}, not {spec}: check it before a rerun")
+
+    def add_board(cur):
+        ids = [p["id"] for p in cur.get("projects") or []]
+        return None if board in ids else {"projects": ids + [board]}
+
+    try:
+        issue = patch_issue(ctx, n, issue, add_board)
+        if not any(p.get("id") == board for p in issue.get("projects") or []):
+            raise ApiError(f"the board PATCH answered without project {board}")
+    except ApiError as e:
+        die(f"issue {spec}#{n} was created WITHOUT the board ({e}): don't run `devflow issue` again, add it by hand")
+    print(n)
 
 
 # ---- Markdown sections ----
@@ -1113,8 +1188,14 @@ def parser():
     s = sub.add_parser("status", allow_abbrev=False, help="tick criteria and log a line in the status comment")
     s.add_argument("issue", type=int)
     s.add_argument("--check", type=int, action="append", default=[], metavar="N")
+    s.add_argument("--repo", metavar="OWNER/REPO", help="an issue of another repo on this Gitea")
     s.add_argument("line", nargs="+")
     s.set_defaults(fn=cmd_status)
+    s = sub.add_parser("issue", allow_abbrev=False, help="open an issue in a repo of this Gitea and board it")
+    s.add_argument("target", metavar="OWNER/REPO")
+    s.add_argument("--title", required=True)
+    s.add_argument("--body-file", required=True, metavar="FILE|-")
+    s.set_defaults(fn=cmd_issue)
     s = sub.add_parser("ready", allow_abbrev=False, help="push the issue's branch and open the draft PR")
     s.add_argument("issue", type=int)
     s.add_argument("--body-file", required=True)
@@ -1135,12 +1216,14 @@ def parser():
     )
     s.add_argument("pr", type=int)
     s.add_argument("--filed", nargs="+", metavar="REF")
+    s.add_argument("--repo", metavar="OWNER/REPO", help="a PR of another repo on this Gitea")
     s.set_defaults(fn=cmd_lessons)
     s = sub.add_parser("body", allow_abbrev=False, help="replace or add one ## section of an issue, PR or comment")
     s.add_argument("kind", choices=("issue", "pr"))
     s.add_argument("number", type=int)
     s.add_argument("--section", required=True, metavar='"## X"')
     s.add_argument("--comment", type=int, metavar="ID")
+    s.add_argument("--repo", metavar="OWNER/REPO", help="an issue or PR of another repo on this Gitea")
     s.add_argument("--from", dest="src", required=True, metavar="FILE|-")
     s.set_defaults(fn=cmd_body)
     return ap
@@ -1156,6 +1239,8 @@ def main():
         die(f"slug {a.slug!r} fails the allowlist [a-z0-9-]", 2)
     ctx = Ctx()
     try:
+        if getattr(a, "repo", None) is not None:
+            use_repo(ctx, a.repo)
         a.fn(ctx, a)
     except ApiError as e:
         die(str(e))

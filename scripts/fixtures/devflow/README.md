@@ -21,9 +21,11 @@ PR and the runs.
 | `pull-412.json`, `patch-pull-412-201.json` | `devflow body pr 412 --section "## Testing done"` on the real PR: its GET (`content_version` 0) and its PATCH (**201**, `content_version` 1); the body is cut to `## Testing done` and what follows |
 | `comment-1508-pr.json` | GET a comment of PR 22: `issue_url` empty, `pull_request_url` set (the mirror image of an issue's comment) |
 | `post-comment-201.json` | POST a comment: 201 |
-| `err-404.json` | the 404 body (`tea api` exits 0 on it) |
+| `err-404.json` | the 404 body (`tea api` exits 0 on it); GET of a missing repo or owner answers the same body (checked 2026-12-21), so the repo lookups reuse it |
 | `err-409-content-version.json` | the 409 of a stale `content_version` (the swagger says 412) |
 | `hdr-409.txt`, `hdr-201.txt` | the `tea api -i` stderr of those two responses, headers cut to the ones without tokens |
+| `post-issue-201.json` | `devflow issue`: POST an issue: **201 Created** (captured 2026-12-21 on a throwaway issue, closed after): `projects` null, `content_version` 0, `repository.full_name` names the repo |
+| `repo-catopia-deskhud.json` | GET `repos/cwchen-twn/catopia-deskhud`: 200, trimmed (`full_name`, `html_url`, `has_issues`, `archived`, `owner`, ...) |
 | `pull-files-395.json` | GET `pulls/395/files`: 200, 22 entries `{filename, status, additions, deletions, changes, html_url, contents_url, raw_url}` (`X-Total-Count: 22`, the PR's `changed_files` 22) |
 | `runs-empty.json` | `actions/runs?head_sha=` of a commit without runs: `total_count` 0 and an empty `workflow_runs` |
 | `status-nostatus-404.json` | `commits/<sha>/status` of a commit the server doesn't have: 404 `object does not exist` |
@@ -89,6 +91,12 @@ before the PR is ready (the brief lists what is still to capture):
 | `comment-8174.json` | `post-comment-201.json` | used as the GET of an issue comment (the real GET has the same keys), the body replaced by one with `## Notes` and `## Other` |
 | `comment-8174-other-user.json`, `-issue-1388`, `-other-repo`, `-issue-suffix`, `-moved` | `comment-8174.json` | another author; `issue_url` of issue 1388, of another repository, and with a `/x` suffix; `moved` has another edit of `## Other` (the re-read before the PATCH) |
 | `patch-comment-8174-200.json`, `patch-comment-1508-200.json` | `comment-8174.json`, `comment-1508-pr.json` | the PATCH answer of a comment (200 is real), assumed to be the comment with its new body; `devflow body --comment` prints its `html_url` |
+| `repo-catopia-deskhud-example.json` | `repo-catopia-deskhud.json` | `html_url` host changed to `git.example.org`, the fixture origin's host |
+| `repo-catopia-deskhud-other-host.json`, `-archived`, `-noissues`, `-wrongname` | `repo-catopia-deskhud-example.json` | `html_url` on `git.other.example`; `archived` true; `has_issues` false; `full_name` and `name` another repo |
+| `post-issue-deskhud-201.json` | `post-issue-201.json` | `number` 23, `url` and `html_url` on `git.example.org` under catopia-deskhud, `repository` catopia-deskhud |
+| `post-issue-deskhud-wrongrepo.json`, `-nonumber` | `post-issue-deskhud-201.json` | `repository.full_name` another repo; `number` removed |
+| `patch-issue-deskhud-201.json` | `patch-issue-201.json` | the board PATCH answer (201 is real, `projects` holds Workbench): `number`, URLs and `repository` as the deskhud POST |
+| `issue-deskhud-23-sections.json` | `issue-388-sections.json` | `number` 23, URLs and `repository` of catopia-deskhud |
 
 The PATCH of a pull request answers 201, like an issue's (captured on PR 412), and devflow takes nothing else. The merge
 call's answer (200, empty, assumed) is still to be captured when a PR merges.

@@ -1,0 +1,31 @@
+{
+  "id": 12,
+  "owner": {
+    "id": 1,
+    "login": "cwchen-twn",
+    "login_name": "",
+    "full_name": "cwchen-twn",
+    "html_url": "https://git.chenantunez.com/cwchen-twn",
+    "username": "cwchen-twn"
+  },
+  "name": "other",
+  "full_name": "cwchen-twn/other",
+  "description": "Desktop HUD: system status and what's due, at a glance",
+  "private": false,
+  "fork": false,
+  "archived": false,
+  "empty": false,
+  "mirror": false,
+  "html_url": "https://git.example.org/cwchen-twn/catopia-deskhud",
+  "url": "https://git.chenantunez.com/api/v1/repos/cwchen-twn/catopia-deskhud",
+  "ssh_url": "git@git.chenantunez.com:cwchen-twn/catopia-deskhud.git",
+  "clone_url": "https://git.chenantunez.com/cwchen-twn/catopia-deskhud.git",
+  "has_issues": true,
+  "has_projects": true,
+  "default_branch": "main",
+  "permissions": {
+    "admin": true,
+    "push": true,
+    "pull": true
+  }
+}

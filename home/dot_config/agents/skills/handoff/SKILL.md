@@ -37,7 +37,9 @@ first value, product docs.
 
 ## 2. The next stage's issue
 
-File it with the git-flow §1 issue template, and put it on the owner's board. Its body is the next session's brief:
+File it with the git-flow §1 issue template and put it on the owner's board: in a Gitea repo,
+`devflow issue <owner/repo> --title … --body-file brief.md` does both, in any repo (never bare `tea issues create`).
+Its body is the next session's brief:
 
 - what to do: a `## Description`, and a `## Plan` in the git-flow §1 brief format (Goal, Acceptance criteria, Risk
   tier, `Merge:` line, Steps). For a proposal stage, the plan is the proposal itself, and its `Merge:` line is
