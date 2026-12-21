@@ -1062,23 +1062,33 @@ def issue_branches(ctx):
 
 
 def pulls_by_head(ctx, labels):
-    """The newest PR of each head label wanted, any state: {label: PR}. The list has no head filter (checked on
-    Gitea 1.27.0), so it is read newest first, 50 a page, until every label is found or the pages end."""
+    """Every PR of each head label wanted, any state, newest first: {label: [PR]}. The list has no head filter
+    (checked on Gitea 1.27.0), so all of it is read, 50 a page, until an empty page: an older PR may still be open."""
     want, got, page = set(labels), {}, 1
-    while want - set(got):
+    while True:
         chunk = api_get(ctx, f"pulls?state=all&limit=50&page={page}")
         if not isinstance(chunk, list):
             die("the pull request list is not a list")
         for pr in chunk:
             label = (pr.get("head") or {}).get("label") or ""
-            if label in want and label not in got:
-                got[label] = pr
+            if label in want:
+                got.setdefault(label, []).append(pr)
         if not chunk:  # a page may hold fewer than 50 when the server caps it lower: only an empty one ends the list
             break
         page += 1
         if page > 100:
-            die("more than 100 pages of pull requests: the PR of the branch was not found, not read as no PR")
+            die("more than 100 pages of pull requests: they are not read as the branch having no PR")
     return got
+
+
+def pick_pr(prs):
+    """The PR that decides a branch's fate: any open one, else a merged one, else the newest (closed unmerged)."""
+    prs = prs or []
+    for keep in (lambda p: p.get("state") == "open" and p.get("merged") is not True, lambda p: p.get("merged") is True):
+        found = [p for p in prs if keep(p)]
+        if found:
+            return found[0]
+    return prs[0] if prs else None
 
 
 def pr_state(pr):
@@ -1098,7 +1108,7 @@ def cmd_clean(ctx, a):
             die("clean --list takes no issue, --discard or --remote", 2)
         found = pulls_by_head(ctx, branches) if branches else {}
         for b in sorted(branches, key=lambda x: (int(x.split("-", 1)[0]), x)):
-            print(f"{b}  {branches[b][0] or '-'}  {pr_state(found.get(b))}")
+            print(f"{b}  {branches[b][0] or '-'}  {pr_state(pick_pr(found.get(b)))}")
         return
     if a.issue is None:
         die("clean needs an issue number, or --list", 2)
@@ -1109,7 +1119,11 @@ def cmd_clean(ctx, a):
         die(f"issue {a.issue} has {len(mine)} branches ({', '.join(mine)}): clean up by hand")
     branch = mine[0]
     wt, kind = branches[branch]
-    pr = pulls_by_head(ctx, [branch]).get(branch)
+    if kind == "main":
+        die(f"{branch} is checked out in the main checkout: switch it to {ctx.default} first (--discard doesn't apply)")
+    if kind == "detached":
+        die(f"the worktree {wt} of {branch} is on a detached HEAD (a rebase in progress?): finish or abort it by hand")
+    pr = pick_pr(pulls_by_head(ctx, [branch]).get(branch))
     if pr and pr.get("merged") is True:  # the merge path: the same steps `devflow merge` runs on a merged PR
         base = (pr.get("base") or {}).get("ref") or ""
         merged = pr.get("merge_commit_sha") or ""
@@ -1121,29 +1135,42 @@ def cmd_clean(ctx, a):
     base = ((pr or {}).get("base") or {}).get("ref") or ctx.default
     if not ref_ok(base):
         die(f"the base {base!r} fails the allowlist")
-    if kind == "main":
-        die(f"{branch} is checked out in the main checkout: switch it to {ctx.default} first (--discard doesn't apply)")
-    if kind == "detached":
-        die(f"the worktree {wt} of {branch} is on a detached HEAD (a rebase in progress?): finish or abort it by hand")
     git("fetch", "origin", cwd=ctx.main)
+    if run(["git", "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base}"], cwd=ctx.main).returncode:
+        # a stacked PR's parent branch may be merged and deleted
+        print(f"devflow: origin/{base} does not exist: checking against origin/{ctx.default}", file=sys.stderr)
+        base = ctx.default
     lost = []
     if wt and pathlib.Path(wt).exists():
-        for ln in git("status", "--porcelain", "--ignored", "-uall", cwd=wt).splitlines():
-            if not ln.startswith("!! "):
-                lost.append(f"uncommitted or untracked: {ln}")
-            elif not regenerable(ln[3:]):
-                lost.append(f"ignored: {ln[3:]}")
+        st = run(["git", "status", "--porcelain", "-z", "--ignored", "-uall"], cwd=wt)
+        if st.returncode:
+            die(f"git status failed in {wt}: {st.stderr.strip()}")
+        fields = st.stdout.split("\0")
+        i = 0
+        while i < len(fields) and fields[i]:
+            xy, path = fields[i][:2], fields[i][3:]
+            i += 1
+            if "R" in xy or "C" in xy:
+                i += 1  # a rename or copy has its origin as a second field
+            if xy != "!!":
+                lost.append(f"uncommitted or untracked: {xy} {path}")
+            elif not regenerable(path):
+                lost.append(f"ignored: {path}")
     remote = git("ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=ctx.main).split()
     on_remote = set()
     if remote and SHA_RE.match(remote[0]):
         on_remote = set(git("rev-list", remote[0], cwd=ctx.main).splitlines())
-    for ln in git("cherry", f"origin/{base}", branch, cwd=ctx.main).splitlines():
-        sha = ln[2:].strip()
-        if ln.startswith("+") and (a.remote or sha not in on_remote):
-            # --remote deletes origin/<branch>, so a commit only there is lost too
-            what = git("log", "-1", "--oneline", sha, cwd=ctx.main)
-            where = f"origin/{base}" if a.remote else f"origin/{branch} nor origin/{base}"
-            lost.append(f"commit not on {where}: {what}")
+    # --remote deletes origin/<branch>, so a commit only there is lost too, whether the local branch has it or not
+    tips = [branch] + ([remote[0]] if a.remote and remote and SHA_RE.match(remote[0]) else [])
+    seen = set()
+    for tip in tips:
+        for ln in git("cherry", f"origin/{base}", tip, cwd=ctx.main).splitlines():
+            sha = ln[2:].strip()
+            if ln.startswith("+") and sha not in seen and (a.remote or sha not in on_remote):
+                seen.add(sha)
+                what = git("log", "-1", "--oneline", sha, cwd=ctx.main)
+                where = f"origin/{base}" if a.remote else f"origin/{branch} nor origin/{base}"
+                lost.append(f"commit not on {where}: {what}")
     if lost and not a.discard:
         print(f"devflow: {branch}: removing it would lose work:", file=sys.stderr)
         for ln in lost:

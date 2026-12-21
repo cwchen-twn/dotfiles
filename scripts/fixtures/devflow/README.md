@@ -101,6 +101,8 @@ before the PR is ready (the brief lists what is still to capture):
 | `patch-issue-empty.txt`, `patch-issue-list.json` | none | a 201 PATCH answer that is empty, and one that is `[]` (assumed malformed answers) |
 | `patch-issue-deskhud-201.json` | `patch-issue-201.json` | the board PATCH answer (201 is real, `projects` holds Workbench): `number`, URLs and `repository` as the deskhud POST |
 | `issue-deskhud-23-sections.json` | `issue-388-sections.json` | `number` 23, URLs and `repository` of catopia-deskhud |
+| `pulls-list-oldopen.json` | `pulls-list.json` | #335 (closed unmerged, `325-guard-worktree-to-be`) first, then a copy of it as an older open PR on the same branch: `number` 300, `state` open, `closed_at` null |
+| `pulls-list-nobase.json` | `pulls-list.json` | #335 alone, with `base.label` and `base.ref` `324-parent-branch`, a branch the origin does not have (a stacked PR whose parent was merged and deleted) |
 | `pulls-list-390.json` | `pull-390-merged.json` | the PR in a one-entry list, the answer of `pulls?state=all` for the clean cases' branch `390-harness-log` |
 | `pulls-list-states.json` | `pulls-list.json`, `pull-open-planned.json` | the real list's #433 (merged) and #335 (closed unmerged) with the open stand-in `pull-open-planned.json` (`390-harness-log`) added first: one list with a PR in each state; no PR was open when the list was captured |
 
