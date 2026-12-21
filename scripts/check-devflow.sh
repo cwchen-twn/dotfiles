@@ -1926,6 +1926,190 @@ t lessons-repo 0 '[]' "$rq
 GET $d/pulls/390" -- lessons 390 --repo cwchen-twn/catopia-deskhud
 nodotfiles lessons-repo
 
+# ---- prs: the repo's PRs by state, read-only (#435) ----
+t433=$(printf '#433\tmerged\t431-mermaid-zoom-cache\tperf(nvim): <leader>mz opens an unchanged mermaid diagram at once from a cache')
+t432=$(printf '#432\tmerged\t427-devflow-other-repos\tfeat(devflow): devflow opens issues in other repos, and body, status and lessons take --repo')
+t335=$(printf '#335\tclosed unmerged\t325-guard-worktree-to-be\tWIP: fix(claude): The main-worktree guard lets a command write into the worktree it creates')
+t390=$(printf '#390\topen\t390-harness-log\tWIP: feat(claude): The harness logs its own use to a local JSONL file through documented hook events')
+pq() { echo "GET $o/pulls?state=$1&limit=50&page=$2"; }
+pr() { echo "GET $o/pulls?state=$1&limit=50&page=$2 200 $3"; }
+allget() { # allget <case>: every request logged is a GET
+    if grep -qvE '^GET ' "$fx/$1/log"; then bad "$1" "a request that is not a GET: $(cat "$fx/$1/log")"; fi
+}
+outis() { # outis <case> <expected output>
+    [ "$(cat "$fx/$1/out")" = "$2" ] || bad "$1" "the output is not the expected one:
+$(cat "$fx/$1/out")
+expected:
+$2"
+}
+
+# the default is all: the server is asked for all, the lines come in the server's order
+mk prs-all
+ROUTES="$(pr all 1 pulls-list-states.json)
+$(pr all 2 pulls-empty.json)"
+t prs-all 0 "$t335" "$(pq all 1)
+$(pq all 2)" -- prs
+outis prs-all "$t390
+$t433
+$t335"
+allget prs-all
+
+# open: the server filters open, the rest is kept
+mk prs-open
+ROUTES="$(pr open 1 pulls-list-states.json)
+$(pr open 2 pulls-empty.json)"
+t prs-open 0 "$t390" "$(pq open 1)
+$(pq open 2)" -- prs --state open
+outis prs-open "$t390"
+allget prs-open
+
+# merged, unmerged and closed all ask the server for closed and split the answer here
+mk prs-merged
+ROUTES="$(pr closed 1 pulls-list.json)
+$(pr closed 2 pulls-empty.json)"
+t prs-merged 0 "$t432" "$(pq closed 1)
+$(pq closed 2)" -- prs --state merged
+outis prs-merged "$t433
+$t432"
+allget prs-merged
+
+mk prs-unmerged
+ROUTES="$(pr closed 1 pulls-list.json)
+$(pr closed 2 pulls-empty.json)"
+t prs-unmerged 0 "$t335" "$(pq closed 1)
+$(pq closed 2)" -- prs --state unmerged
+outis prs-unmerged "$t335"
+allget prs-unmerged
+
+mk prs-closed
+ROUTES="$(pr closed 1 pulls-list.json)
+$(pr closed 2 pulls-empty.json)"
+t prs-closed 0 "$t335" "$(pq closed 1)
+$(pq closed 2)" -- prs --state closed
+outis prs-closed "$t433
+$t432
+$t335"
+allget prs-closed
+
+# several pages: read until an empty page, the lines in page order
+mk prs-pages
+ROUTES="$(pr all 1 pulls-prs-p1.json)
+$(pr all 2 pulls-prs-p2.json)
+$(pr all 3 pulls-empty.json)"
+t prs-pages 0 "$t335" "$(pq all 1)
+$(pq all 2)
+$(pq all 3)" -- prs
+outis prs-pages "$t390
+$t433
+$t432
+$t335"
+allget prs-pages
+
+# a title's control characters (ESC, BEL, a tab) print as spaces: the answer is the real capture with #390's title
+# given an OSC sequence, written in the case's directory (fake-tea reads an absolute fixture path as is)
+mk prs-ctrl
+python3 -I - "$fxdir/pulls-list-states.json" "$fx/prs-ctrl/pulls-ctrl.json" <<'EOF'
+import json, sys
+prs = json.load(open(sys.argv[1]))
+for pr in prs:
+    if pr["number"] == 390:
+        pr["title"] = "a\x1b]0;x\x07b\tc"
+json.dump(prs, open(sys.argv[2], "w"))
+EOF
+ROUTES="$(pr open 1 "$fx/prs-ctrl/pulls-ctrl.json")
+$(pr open 2 pulls-empty.json)"
+t prs-ctrl 0 "#390*" "$(pq open 1)
+$(pq open 2)" -- prs --state open
+outis prs-ctrl "$(printf '#390\topen\t390-harness-log\ta ]0;x b c')"
+
+# a reader that closes the pipe early (`| head -1`) ends it quietly: exit 0, nothing on stderr. The reader here is
+# `true`, which closes the pipe before devflow's first line (it runs fake-tea first), so the write always fails
+mk prs-pipe
+printf '%s\n' "$(pr all 1 pulls-prs-p1.json)" "$(pr all 2 pulls-empty.json)" >"$fx/prs-pipe/routes"
+# set +e: under -e and pipefail a failing devflow would end the subshell before its status is written
+(
+    set +e
+    cd "$repo" && env PATH="$fx/bin:$PATH" FAKE_TEA_ROUTES="$fx/prs-pipe/routes" FAKE_TEA_LOG="$fx/prs-pipe/log" \
+        python3 -I "$script" prs 2>"$fx/prs-pipe/err" | true
+    echo "${PIPESTATUS[0]}" >"$fx/prs-pipe/rc"
+)
+if [ "$(cat "$fx/prs-pipe/rc")" != 0 ] || [ -s "$fx/prs-pipe/err" ]; then
+    bad prs-pipe "exit $(cat "$fx/prs-pipe/rc"), stderr: $(cat "$fx/prs-pipe/err")"
+else
+    echo "ok   prs-pipe"
+fi
+
+# --limit stops printing and paging at N: the second page is never asked for
+mk prs-limit
+ROUTES="$(pr all 1 pulls-prs-p1.json)"
+t prs-limit 0 "$t433" "$(pq all 1)" -- prs --limit 2
+outis prs-limit "$t390
+$t433"
+allget prs-limit
+
+# a limit that the first page can't fill goes on to the next page and stops there
+mk prs-limit-page2
+ROUTES="$(pr all 1 pulls-prs-p1.json)
+$(pr all 2 pulls-prs-p2.json)"
+t prs-limit-page2 0 "$t432" "$(pq all 1)
+$(pq all 2)" -- prs --limit 3
+outis prs-limit-page2 "$t390
+$t433
+$t432"
+allget prs-limit-page2
+
+# the limit counts the lines kept, not the PRs read
+mk prs-limit-filter
+ROUTES="$(pr closed 1 pulls-list.json)"
+t prs-limit-filter 0 "$t335" "$(pq closed 1)" -- prs --state unmerged --limit 1
+outis prs-limit-filter "$t335"
+
+# an empty repo: a note on stderr, exit 0
+mk prs-empty
+ROUTES="$(pr all 1 pulls-empty.json)"
+t prs-empty 0 "devflow: no all pull requests" "$(pq all 1)" -- prs
+allget prs-empty
+
+# --repo: the other repo's list, after the repo lookup, even with issues off
+mk prs-repo
+ROUTES="$r_repo
+GET $d/pulls?state=all&limit=50&page=1 200 pulls-list.json
+GET $d/pulls?state=all&limit=50&page=2 200 pulls-empty.json"
+t prs-repo 0 "$t335" "$rq
+GET $d/pulls?state=all&limit=50&page=1
+GET $d/pulls?state=all&limit=50&page=2" -- prs --repo cwchen-twn/catopia-deskhud
+outis prs-repo "$t433
+$t432
+$t335"
+nodotfiles prs-repo
+allget prs-repo
+mk prs-repo-noissues
+ROUTES="GET $d 200 repo-catopia-deskhud-noissues.json
+GET $d/pulls?state=all&limit=50&page=1 200 pulls-empty.json"
+t prs-repo-noissues 0 "devflow: no all pull requests" "$rq
+GET $d/pulls?state=all&limit=50&page=1" -- prs --repo cwchen-twn/catopia-deskhud
+mk prs-repo-bad
+ROUTES=""
+t prs-repo-bad 2 "devflow: 'a;id/b' is not <owner>/<repo>*" "" -- prs --repo 'a;id/b'
+mk prs-repo-archived
+ROUTES="GET $d 200 repo-catopia-deskhud-archived.json"
+t prs-repo-archived 2 "devflow: cwchen-twn/catopia-deskhud is archived*" "$rq" -- prs --repo cwchen-twn/catopia-deskhud
+nowrite prs-repo-archived
+
+# a bad argument exits 2 before any request
+mk prs-bad-state
+ROUTES=""
+t prs-bad-state 2 "devflow prs: error: argument --state: invalid choice: 'nope'*" "" -- prs --state nope
+mk prs-limit-zero
+ROUTES=""
+t prs-limit-zero 2 "devflow prs: error: argument --limit: '0' is not a whole number of 1 or more" "" -- prs --limit 0
+mk prs-limit-word
+ROUTES=""
+t prs-limit-word 2 "devflow prs: error: argument --limit: 'many' is not a whole number of 1 or more" "" -- prs --limit many
+mk prs-limit-negative
+ROUTES=""
+t prs-limit-negative 2 "devflow prs: error: argument --limit: '-1' is not a whole number of 1 or more" "" -- prs --limit=-1
+
 # ---- clean: an issue's worktree and branch when its work ends without a merge (#434) ----
 cb=325-guard-worktree-to-be
 q_plist="GET $o/pulls?state=all&limit=50&page=1"

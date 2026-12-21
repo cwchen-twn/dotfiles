@@ -105,6 +105,7 @@ before the PR is ready (the brief lists what is still to capture):
 | `pulls-list-nobase.json` | `pulls-list.json` | #335 alone, with `base.label` and `base.ref` `324-parent-branch`, a branch the origin does not have (a stacked PR whose parent was merged and deleted) |
 | `pulls-list-390.json` | `pull-390-merged.json` | the PR in a one-entry list, the answer of `pulls?state=all` for the clean cases' branch `390-harness-log` |
 | `pulls-list-states.json` | `pulls-list.json`, `pull-open-planned.json` | the real list's #433 (merged) and #335 (closed unmerged) with the open stand-in `pull-open-planned.json` (`390-harness-log`) added first: one list with a PR in each state; no PR was open when the list was captured |
+| `pulls-prs-p1.json`, `pulls-prs-p2.json` | `pulls-list-states.json`, `pulls-list.json` | two pages of one list for the `devflow prs` cases: #390 (open stand-in) and #433, then #432 and #335, each entry unchanged from those files (a real page holds 50; the page size doesn't matter to devflow, which reads to an empty page) |
 
 The PATCH of a pull request answers 201, like an issue's (captured on PR 412), and devflow takes nothing else. The merge
 call's answer (200, empty, assumed) is still to be captured when a PR merges.

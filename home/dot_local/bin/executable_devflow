@@ -22,6 +22,11 @@
                                                    neither on the remote branch nor on the target; --discard removes
                                                    anyway, --remote deletes the remote branch; logs one status line
   devflow clean --list                             read-only: each issue branch, its worktree, its PR and the PR's state
+  devflow prs [--state open|merged|unmerged|closed|all] [--limit N]
+                                                   read-only: the repo's PRs, newest first, one tab-separated line
+                                                   each: #<number>, open | merged | closed unmerged, head branch, title.
+                                                   Default --state all; closed is merged plus unmerged; --limit caps
+                                                   the lines (and the paging); no match: a note on stderr, exit 0
   devflow lessons <pr> [--filed REF]...            the PR's `## Lessons` items as JSON, or record what was filed
   devflow body issue|pr <n> --section "## X" [--comment ID] --from FILE|-
                                                    replace or add one `##` section of an issue, PR or comment body
@@ -29,10 +34,11 @@
                                                    (a comment has none: it is re-read before the write, and the
                                                    last line is its html_url). It never changes a `Merge:` line
 
-`body`, `status` and `lessons` take `--repo <owner/repo>` to name another repo's issue or PR; without it they mean the
-repo of the checkout. An owner/repo, from --repo or `issue`, is allowlisted, its owner must be in BOARDS, and it must
-exist on origin's host with issues on and not archived (exit 2 otherwise, before any write). `start`, `ready`, `ci-wait`
-and `merge*` need the local checkout and take no --repo.
+`body`, `status`, `lessons` and `prs` take `--repo <owner/repo>` to name another repo's issue or PR; without it they
+mean the repo of the checkout. An owner/repo, from --repo or `issue`, is allowlisted, its owner must be in BOARDS, and
+it must exist on origin's host and not be archived, with issues on (exit 2 otherwise, before any write); `prs` doesn't
+need the issues, because it reads pull requests only. `start`, `ready`, `ci-wait` and `merge*` need the local checkout
+and take no --repo.
 
 Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md
 of the main checkout, and allowlists every name it reads from git or the API before it lands in a command.
@@ -221,10 +227,11 @@ def current_user():
     return login
 
 
-def use_repo(ctx, spec):
+def use_repo(ctx, spec, issues=True):
     """Point ctx at another repo of the same Gitea (--repo, `devflow issue`), before any write: the name is allowlisted
     (`owner/repo` only, not a URL), the owner must have a board, and the repo must exist, on origin's host, with issues
-    on and not archived. The host stays origin's, so a tea login that points at another server is caught here."""
+    on (unless issues is False: `prs` reads PRs only) and not archived. The host stays origin's,
+    so a tea login that points at another server is caught here."""
     if not REPO_RE.match(spec) or not all(name_ok(x) for x in spec.split("/")):
         die(f"{spec!r} is not <owner>/<repo> (letters, digits, . _ - only)", 2)
     owner, repo = spec.split("/")
@@ -245,7 +252,7 @@ def use_repo(ctx, spec):
         die(f"{spec} is on {host!r}, not on origin's host {ctx.host}: tea's login may point at another server", 2)
     if got.get("archived") is not False:
         die(f"{spec} is archived (or its answer doesn't say it isn't)", 2)
-    if got.get("has_issues") is not True:
+    if issues and got.get("has_issues") is not True:
         die(f"{spec} has issues turned off", 2)
     ctx.owner, ctx.repo = owner, repo
 
@@ -1091,23 +1098,28 @@ def issue_branches(ctx):
     return found
 
 
-def pulls_by_head(ctx, labels):
-    """Every PR of each head label wanted, any state, newest first: {label: [PR]}. The list has no head filter
-    (checked on Gitea 1.27.0), so all of it is read, 50 a page, until an empty page: an older PR may still be open."""
-    want, got, page = set(labels), {}, 1
-    while True:
-        chunk = api_get(ctx, f"pulls?state=all&limit=50&page={page}")
+def iter_pulls(ctx, state="all"):
+    """Every PR of the repo in a state (the server's: open, closed or all), newest first, one page at a time, so a
+    caller that has enough stops the paging. The list has no head filter (checked on Gitea 1.27.0), so it is read 50 a
+    page until an empty page: a page may hold fewer than 50 when the server caps it lower, only an empty one ends it."""
+    for page in range(1, 101):
+        chunk = api_get(ctx, f"pulls?state={state}&limit=50&page={page}")
         if not isinstance(chunk, list):
             die("the pull request list is not a list")
-        for pr in chunk:
-            label = (pr.get("head") or {}).get("label") or ""
-            if label in want:
-                got.setdefault(label, []).append(pr)
-        if not chunk:  # a page may hold fewer than 50 when the server caps it lower: only an empty one ends the list
-            break
-        page += 1
-        if page > 100:
-            die("more than 100 pages of pull requests: they are not read as the branch having no PR")
+        if not chunk:
+            return
+        yield from chunk
+    die("more than 100 pages of pull requests: the list is not read as complete")
+
+
+def pulls_by_head(ctx, labels):
+    """Every PR of each head label wanted, any state, newest first: {label: [PR]}. An older PR may still be open, so
+    all of the list is read."""
+    want, got = set(labels), {}
+    for pr in iter_pulls(ctx):
+        label = (pr.get("head") or {}).get("label") or ""
+        if label in want:
+            got.setdefault(label, []).append(pr)
     return got
 
 
@@ -1121,13 +1133,50 @@ def pick_pr(prs):
     return prs[0] if prs else None
 
 
+def pr_word(pr):
+    """A PR's state in one phrase: merged, open or closed unmerged."""
+    if pr.get("merged") is True:
+        return "merged"
+    return "open" if pr.get("state") == "open" else "closed unmerged"
+
+
 def pr_state(pr):
     if pr is None:
         return "no PR"
-    n = pr.get("number")
-    if pr.get("merged") is True:
-        return f"PR #{n} merged"
-    return f"PR #{n} " + ("open" if pr.get("state") == "open" else "closed unmerged")
+    return f"PR #{pr.get('number')} {pr_word(pr)}"
+
+
+PR_FILTERS = {  # --state -> (the server's state, the words kept)
+    "open": ("open", {"open"}),
+    "merged": ("closed", {"merged"}),
+    "unmerged": ("closed", {"closed unmerged"}),
+    "closed": ("closed", {"merged", "closed unmerged"}),
+    "all": ("all", {"open", "merged", "closed unmerged"}),
+}
+
+
+def cmd_prs(ctx, a):
+    server, words = PR_FILTERS[a.state]
+    shown = 0
+    for pr in iter_pulls(ctx, server):
+        word = pr_word(pr)
+        if word not in words:
+            continue
+        head = pr.get("head") or {}
+        cols = [f"#{pr.get('number')}", word, head.get("label") or head.get("ref") or "", pr.get("title") or ""]
+        # A title comes from whoever opened the PR: a tab or newline would split the line, and an ESC or another
+        # control character would reach the terminal as an escape sequence.
+        line = "\t".join("".join(ch if ch.isprintable() else " " for ch in c) for c in cols)
+        try:
+            print(line, flush=True)
+        except BrokenPipeError:  # `devflow prs | head -3`: the reader has all it wants
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+            sys.exit(0)
+        shown += 1
+        if a.limit is not None and shown >= a.limit:
+            return
+    if not shown:
+        print(f"devflow: no {a.state} pull requests", file=sys.stderr)
 
 
 def remote_head(ctx, branch):
@@ -1415,6 +1464,16 @@ def cmd_body(ctx, a):
     print(content_version(done, what))
 
 
+def positive(s):
+    try:
+        n = int(s)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"{s!r} is not a whole number of 1 or more")
+    return n
+
+
 def parser():
     ap = argparse.ArgumentParser(
         prog="devflow", description="git-flow's Gitea mechanics (see the header of this file)", allow_abbrev=False
@@ -1458,6 +1517,11 @@ def parser():
     s.add_argument("--discard", action="store_true", help="remove even if work would be lost")
     s.add_argument("--remote", action="store_true", help="delete the remote branch too")
     s.set_defaults(fn=cmd_clean)
+    s = sub.add_parser("prs", allow_abbrev=False, help="read-only: list the repo's PRs by state, newest first")
+    s.add_argument("--state", choices=tuple(PR_FILTERS), default="all")
+    s.add_argument("--limit", type=positive, metavar="N", help="print at most N PRs (the newest matches)")
+    s.add_argument("--repo", metavar="OWNER/REPO", help="the PRs of another repo on this Gitea")
+    s.set_defaults(fn=cmd_prs, needs_issues=False)
     s = sub.add_parser(
         "lessons", allow_abbrev=False, help="the PR's ## Lessons items as JSON, or record the issues filed"
     )
@@ -1488,7 +1552,7 @@ def main():
     ctx = Ctx()
     try:
         if getattr(a, "repo", None) is not None:
-            use_repo(ctx, a.repo)
+            use_repo(ctx, a.repo, issues=getattr(a, "needs_issues", True))
         a.fn(ctx, a)
     except ApiError as e:
         die(str(e))
