@@ -12,10 +12,13 @@ d-i keyboard-configuration/xkb-keymap select {{.keymap}}
 d-i hw-detect/load_firmware boolean true
 d-i netcfg/choose_interface select auto
 d-i netcfg/link_wait_timeout string 10
+{{- /* SSID "-": no Wi-Fi answers; the boot menu's priority=high makes the installer ask for the network. */}}
+{{- if ne .wifi_ssid "-"}}
 d-i netcfg/wireless_essid string {{.wifi_ssid}}
 d-i netcfg/wireless_essid_again string {{.wifi_ssid}}
 d-i netcfg/wireless_security_type select wpa
 d-i netcfg/wireless_wpa string {{.wifi_pass}}
+{{- end}}
 d-i netcfg/get_hostname string {{.hostname}}
 d-i netcfg/get_domain string
 d-i netcfg/hostname string {{.hostname}}

@@ -82,7 +82,9 @@ secrets (`wifi_pass`, `password`), which are only typed in or fetched. The profi
 username and full name have no default.
 
 Boot the target from the stick (Mac: hold Option, pick "EFI Boot"). The default boot entry
-**wipes the first non-USB disk** and installs without questions (~15 min, needs the Wi-Fi from the build).
+**wipes the first non-USB disk** and installs without questions (~15 min, needs the Wi-Fi from the build). With the
+SSID `-` (no Wi-Fi at build time) it stops once to ask for the network; the build still asks a Wi-Fi password, and
+ignores it.
 The login screen already runs on Wayland (weston kiosk); log into "LXQt (Wayland)", then run `~/bootstrap.sh`, which
 is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
 
