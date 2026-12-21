@@ -96,10 +96,11 @@ from = "isolinux/txt.cfg.tmpl"
 to = "/isolinux/txt.cfg"
 boot = "bios"
 
-# The stock isolinux.cfg waits for a key forever (timeout 0); this copy times out after 5 seconds into the auto install.
+# The BIOS menu's timeout lives in the stock spkgtk.cfg (included last), where it starts the speech-enabled install
+# after 30 s; this copy starts the unattended install after 5 s instead.
 [[render]]
-from = "isolinux/isolinux.cfg.tmpl"
-to = "/isolinux/isolinux.cfg"
+from = "isolinux/spkgtk.cfg.tmpl"
+to = "/isolinux/spkgtk.cfg"
 
 [[ship]]
 from = "late.sh"
