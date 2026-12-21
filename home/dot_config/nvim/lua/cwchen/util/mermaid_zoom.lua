@@ -36,27 +36,40 @@ end
 -- The render options are part of the cache key, so changing them here renders every diagram afresh.
 local OPTS = { "-b", "white", "-t", "default", "-s", "3" }
 
---- Call done(png) on the main loop with the block under the cursor drawn large. An unchanged block (same source, same
---- OPTS) reuses its PNG in stdpath("cache")/mermaid-zoom; otherwise it renders in the background (Brave takes a few
---- seconds). Returns false after a vim.notify saying why, true once the PNG is on its way.
+--- What decides the output besides the block and OPTS: the mermaid-render script's text and the mise-pinned mermaid
+--- (its install path holds the version), so a Renovate bump or a renderer fix renders afresh. Brave and its fonts
+--- are left out; <leader>mZ re-renders for those.
+---@param script string
+local function renderer_id(script)
+	local where = vim.system({ "mise", "where", "npm:mermaid" }, { text = true }):wait()
+	return vim.trim(where.stdout or "") .. "\n" .. vim.fn.sha256(table.concat(vim.fn.readfile(script), "\n"))
+end
+
+--- Call done(png) on the main loop with the block under the cursor drawn large. An unchanged block (same source, OPTS
+--- and renderer_id) reuses its PNG in stdpath("cache")/mermaid-zoom unless force is set; otherwise it renders in the
+--- background (Brave takes a few seconds). Returns false after a vim.notify saying why, true once the PNG is on its
+--- way.
 ---@param done fun(png: string)
 ---@param buf? integer
-function M.render(done, buf)
+---@param force? boolean  render even when the PNG is cached
+function M.render(done, buf, force)
 	buf = buf or vim.api.nvim_get_current_buf()
 	local code = block_at_cursor(buf)
 	if not code then
 		vim.notify("Cursor is not inside a ```mermaid block", vim.log.levels.WARN)
 		return false
 	end
-	local cache = vim.fn.stdpath("cache") .. "/mermaid-zoom"
-	local png = cache .. "/" .. vim.fn.sha256(table.concat(OPTS, " ") .. "\n" .. code) .. ".png"
-	if vim.fn.filereadable(png) == 1 then
-		done(png)
-		return true
-	end
-	if vim.fn.executable("mermaid-render") ~= 1 then
+	local script = vim.fn.exepath("mermaid-render")
+	if script == "" then
 		vim.notify("mermaid-render is not on PATH", vim.log.levels.ERROR)
 		return false
+	end
+	local cache = vim.fn.stdpath("cache") .. "/mermaid-zoom"
+	local key = table.concat(OPTS, " ") .. "\n" .. renderer_id(script) .. "\n" .. code
+	local png = cache .. "/" .. vim.fn.sha256(key) .. ".png"
+	if not force and vim.fn.filereadable(png) == 1 then
+		done(png)
+		return true
 	end
 	vim.fn.mkdir(cache, "p")
 	local src = vim.fn.tempname() .. ".mmd"
@@ -91,13 +104,14 @@ end
 
 --- Render, then open the PNG detached in the default viewer. `open` is injectable for tests.
 ---@param open? fun(path: string)
-function M.zoom(open)
+---@param force? boolean  re-render even when cached (<leader>mZ)
+function M.zoom(open, force)
 	open = open
 		or function(path)
 			local cmd = vim.fn.has("mac") == 1 and "open" or "xdg-open"
 			vim.fn.jobstart({ cmd, path }, { detach = true })
 		end
-	M.render(open)
+	M.render(open, nil, force)
 end
 
 return M

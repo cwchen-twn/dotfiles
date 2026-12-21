@@ -188,6 +188,14 @@ return {
 				desc = "Mermaid: zoom block in image viewer",
 				ft = "markdown",
 			},
+			{
+				"<leader>mZ",
+				function()
+					require("cwchen.util.mermaid_zoom").zoom(nil, true)
+				end,
+				desc = "Mermaid: re-render block (skip cache) and zoom",
+				ft = "markdown",
+			},
 		},
 	},
 
