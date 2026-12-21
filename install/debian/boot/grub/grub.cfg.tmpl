@@ -38,7 +38,7 @@ play 960 440 1 0 4 440 1
 set theme=/boot/grub/theme/1
 menuentry --hotkey=u 'Auto install (WIPES internal disk)' {
     set background_color=black
-    linux    /install.amd/vmlinuz auto=true priority=critical cdrom-detect/retry=true file=/cdrom/preseed/preseed.cfg locale=en_US.UTF-8 keymap={{.keymap}} hostname={{.hostname}} --- quiet
+    linux    /install.amd/vmlinuz auto=true priority={{if eq .wifi_ssid "-"}}high{{else}}critical{{end}} cdrom-detect/retry=true file=/cdrom/preseed/preseed.cfg locale=en_US.UTF-8 keymap={{.keymap}} hostname={{.hostname}} --- quiet
     initrd   /install.amd/initrd.gz
 }
 menuentry --hotkey=g 'Graphical install' {
