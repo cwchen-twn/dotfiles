@@ -1,0 +1,9 @@
+label autoinstall
+	menu label ^Auto install (WIPES internal disk)
+	menu default
+	kernel /install.amd/vmlinuz
+	append auto=true priority=critical cdrom-detect/retry=true file=/cdrom/preseed/preseed.cfg locale=en_US.UTF-8 keymap={{.keymap}} hostname={{.hostname}} initrd=/install.amd/initrd.gz --- quiet
+label install
+	menu label ^Install
+	kernel /install.amd/vmlinuz
+	append vga=788 initrd=/install.amd/initrd.gz --- quiet

@@ -69,16 +69,26 @@ preseed installs forky (`mirror/suite`, the installer's own components from the 
 this repo runs (#57, #66).
 
 ```sh
-install/debian/build-iso.sh --write /dev/sdX   # asks hostname, user, timezone, Wi-Fi, password; writes the stick
+cdisk iso build install/debian --write sdX   # asks username, full name, Wi-Fi and passwords; writes the stick
 ```
+
+`cdisk` is the catopia-disk CLI (mise installs it); `iso build` needs xorriso and `--write` needs udisks2, both from the
+desktop Ansible role. It downloads the current netinst once (`~/.cache/catopia-disk/`, checked against Debian's
+`SHA256SUMS`), renders the profile (`install/debian/profile.toml`) and leaves `./debian-13-<hostname>.iso` (mode 0600:
+it holds the password hash and the Wi-Fi password). Without `--write` it only builds. `sdX` is the whole USB disk, such
+as `sdb`: cdisk refuses an internal disk. Every value has a default or is asked in the form, and can come from
+`~/.config/catopia-disk/config.toml` (a `[debian]` table), `CATOPIA_DISK_<KEY>` or `--set key=value`, except the two
+secrets (`wifi_pass`, `password`), which are only typed in or fetched. The profile carries no personal value: the
+username and full name have no default.
 
 Boot the target from the stick (Mac: hold Option, pick "EFI Boot"). The default boot entry
 **wipes the first non-USB disk** and installs without questions (~15 min, needs the Wi-Fi from the build).
 The login screen already runs on Wayland (weston kiosk); log into "LXQt (Wayland)", then run `~/bootstrap.sh`, which
 is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
 
-- `preseed.cfg.tmpl`: the installer answers. Secrets are filled in at build time and only live in the ISO
-  (`~/.cache/debian-iso/`, mode 600).
+- `profile.toml`, `preseed.cfg.tmpl` and the `boot/grub/` and `isolinux/` menu templates: the profile. The installer
+  answers and the boot menus are Go templates; the values, secrets included, are filled in at build time and only live
+  in the ISO (mode 0600).
 - `pick-disk.sh`: picks the internal disk and zeroes its old partition tables (used drives, APFS, LVM).
 - `late.sh`: points SDDM's greeter at weston (2x on Retina MacBooks; forky's desktop task brings no X server), drops
   `~/bootstrap.sh` and writes a NetworkManager profile for the install's Wi-Fi (WPA2-PSK, PMF optional:
