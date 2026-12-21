@@ -1,0 +1,29 @@
+{{ if and (eq .chezmoi.os "linux") .desktop -}}
+#!/usr/bin/env bash
+# Linux desktops: the user timer vdirsyncer.timer, which syncs the to-do lists with the CalDAV server
+# (~/.config/vdirsyncer/config; vdirsyncer from mise, script 20).
+# run_after, so every apply: it waits for `vdirsyncer discover`, which is run once by hand (it asks before creating each
+# local list folder) and which chezmoi can't see. Until then sync fails, so the timer stays off and this says why. A few
+# no-op checks when nothing changed.
+set -euo pipefail
+unit=vdirsyncer.timer
+# No user manager to talk to (ssh without lingering, su): systemctl --user would fail and abort the apply.
+if ! systemctl --user show-environment >/dev/null 2>&1; then
+    echo "vdirsyncer: no systemd user session; the timer starts at the next chezmoi apply from a login session" >&2
+    exit 0
+fi
+if [ ! -e "$HOME/.local/share/vdirsyncer/status/tasks.collections" ]; then
+    echo "vdirsyncer: timer not started: run 'vdirsyncer discover' once, then chezmoi apply" >&2
+    exit 0
+fi
+# A new or changed unit file: reload, enable and restart. Otherwise only bring a stopped timer back.
+if [ "$(systemctl --user show -p NeedDaemonReload --value "$unit")" = yes ] ||
+    [ "$(systemctl --user show -p NeedDaemonReload --value vdirsyncer.service)" = yes ] ||
+    ! systemctl --user is-enabled --quiet "$unit" 2>/dev/null; then
+    systemctl --user daemon-reload
+    systemctl --user enable "$unit"
+    systemctl --user restart "$unit" || echo "vdirsyncer: restart failed; see journalctl --user -u $unit" >&2
+elif ! systemctl --user is-active --quiet "$unit"; then
+    systemctl --user start "$unit" || echo "vdirsyncer: start failed; see journalctl --user -u $unit" >&2
+fi
+{{ end -}}

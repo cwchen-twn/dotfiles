@@ -1,0 +1,37 @@
+# Managed by chezmoi (Linux desktops). Syncs the to-do lists in ~/.local/share/calendars/, which the desktop monitor's
+# to-do window reads, with the CalDAV server. The user timer vdirsyncer runs `sync` and then `metasync` (sync copies
+# only the tasks; metasync writes each list's displayname and color files). Set up once: `vdirsyncer discover`.
+# After any edit of a pair or storage here, run `vdirsyncer discover tasks` again: until then every sync fails with
+# "Detected change in config file".
+# The server's address and the login are in ./caldav (url=, username=, password= lines), an age-encrypted chezmoi
+# file: nothing of them is in this public repo.
+[general]
+status_path = "~/.local/share/vdirsyncer/status/"
+
+# "from b": only the lists on the server come down. Make a list on the phone or the server, not with mkdir: one pushed
+# up from here is not marked as a task list, and metasync fails on its name (vdirsyncer 0.21.0, Radicale 3.9.3). A
+# local-only folder, such as home, stays local.
+# conflict_resolution: a task changed on both sides between two runs keeps the server's copy (the phone writes there);
+# without it the sync stops on that task for good, with nobody at the timer to resolve it.
+[pair tasks]
+a = "tasks_local"
+b = "tasks_remote"
+collections = ["from b"]
+metadata = ["color", "displayname"]
+conflict_resolution = "b wins"
+
+[storage tasks_local]
+type = "filesystem"
+path = "~/.local/share/calendars/"
+fileext = ".ics"
+
+[storage tasks_remote]
+type = "caldav"
+# Tasks only: a calendar on the server comes down as an empty list, never with its events, into the folder the to-do
+# window and todoman read.
+item_types = ["VTODO"]
+# vdirsyncer runs each argument through os.path.normpath (and expands ~), which turns "//" into "/": hence the "|" in
+# the sed expressions, which have no slash.
+url.fetch = ["command", "sed", "-n", "s|^url=||p", "~/.config/vdirsyncer/caldav"]
+username.fetch = ["command", "sed", "-n", "s|^username=||p", "~/.config/vdirsyncer/caldav"]
+password.fetch = ["command", "sed", "-n", "s|^password=||p", "~/.config/vdirsyncer/caldav"]

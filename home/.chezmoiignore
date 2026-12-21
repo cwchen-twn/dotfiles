@@ -93,6 +93,10 @@
 {{ if or (ne .chezmoi.os "linux") (not .desktop) }}
 .local/bin/bt-codec
 .config/systemd/user/bt-codec.service
+.config/systemd/user/vdirsyncer.service
+.config/systemd/user/vdirsyncer.timer
+.config/vdirsyncer
+.config/todoman
 .config/wireplumber
 .config/autostart/conky.desktop
 .local/bin/lock-screen

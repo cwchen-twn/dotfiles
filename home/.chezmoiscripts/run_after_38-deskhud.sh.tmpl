@@ -1,22 +1,25 @@
 {{ if and (eq .chezmoi.os "linux") .desktop -}}
 #!/usr/bin/env bash
 # Linux desktops: install the desktop system monitor, cwchen-twn/catopia-deskhud, at the pinned release. The installer
-# writes only ~/.local/share/deskhud/ and ~/.local/bin/conky-desktop (a link into the former) and starts nothing;
-# script 39, after this, starts the monitor. It needs conky on PATH: mise's, from script 20, before this.
+# writes only ~/.local/share/deskhud/ and two links into it, ~/.local/bin/conky-desktop and ~/.local/bin/deskhud-todo
+# (the to-do window's reader, since 1.0.0), and starts nothing; script 39, after this, starts the monitor. It needs
+# conky on PATH: mise's, from script 20, before this.
 # Bump the version and its SHA-256 together, by hand (README "System monitor"). No Renovate annotation: it would
 # change the version alone, and CI doesn't run this script, so a broken pin could pass.
-# Runs on every apply and exits at once when the pinned version and its link are in place, so a deleted or half-done
+# Runs on every apply and exits at once when the pinned version and both links are in place, so a deleted or half-done
 # install comes back (run_onchange_ would skip it while the pin stays the same). A failure exits non-zero.
 set -euo pipefail
 export PATH="$HOME/.local/share/mise/shims:$PATH"
 
-DESKHUD_VERSION="0.1.0"
-DESKHUD_SHA256="e746d2adccc45ac4d4e653f00a6c4ba06432d430466336925f289dd8946b783d"
+DESKHUD_VERSION="1.0.0"
+DESKHUD_SHA256="9917119052913a7121cf2077d312329273d20d9f566c50fc42b713fd9f493e50"
 
 dest="$HOME/.local/share/deskhud"
 link="$HOME/.local/bin/conky-desktop"
+todo_link="$HOME/.local/bin/deskhud-todo"
 if [ "$(cat "$dest/VERSION" 2>/dev/null || true)" = "$DESKHUD_VERSION" ] \
-    && [ "$(readlink "$link" || true)" = "$dest/conky-desktop" ] && [ -x "$link" ]; then
+    && [ "$(readlink "$link" || true)" = "$dest/conky-desktop" ] && [ -x "$link" ] \
+    && [ "$(readlink "$todo_link" || true)" = "$dest/deskhud-todo" ] && [ -x "$todo_link" ]; then
     exit 0
 fi
 

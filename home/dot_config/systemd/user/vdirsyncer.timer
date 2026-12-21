@@ -1,0 +1,13 @@
+# Managed by chezmoi (Linux desktops). Runs vdirsyncer.service every five minutes on the clock, so a task made on the
+# phone shows in the to-do window within about six minutes. A wall-clock schedule, not OnUnitActiveSec: a failed run
+# (offline at login, server down) must not leave the timer with no next run.
+[Unit]
+Description=Sync the to-do lists with the CalDAV server every five minutes
+
+[Timer]
+OnCalendar=*:0/5
+# After a suspend that skipped a run, run once at resume.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

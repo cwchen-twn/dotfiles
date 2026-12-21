@@ -1,0 +1,12 @@
+# Managed by chezmoi (Linux desktops). Syncs ~/.local/share/calendars/ (the to-do window's lists) with the CalDAV
+# server: the tasks first, then each list's name and colour (sync alone writes neither). Run by vdirsyncer.timer;
+# enabled by the chezmoi script 38-vdirsyncer once `vdirsyncer discover` has run. Config: ~/.config/vdirsyncer/config.
+[Unit]
+Description=Sync the to-do lists with the CalDAV server (vdirsyncer)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/mise/shims/vdirsyncer sync
+ExecStart=%h/.local/share/mise/shims/vdirsyncer metasync

@@ -47,6 +47,12 @@ wrangler = "latest"      # Cloudflare (npm): Workers, R2, DNS; token from CLOUDF
 "github:brndnmtthws/conky" = { version = "latest", asset_pattern = "conky-x86_64-v*.AppImage", bin = "conky" }
 # Screenshot annotator for ~/.local/bin/screenshot (not packaged in Debian); GTK 4 and libadwaita from apt (labwc role).
 "github:gabm/Satty" = { version = "latest", asset_pattern = "satty-x86_64-unknown-linux-gnu.tar.gz", bin = "satty" }
+# The monitor's to-do window reads ~/.local/share/calendars/: todoman (`todo`) adds and completes tasks there, and
+# vdirsyncer syncs the folder with the CalDAV server (user timer vdirsyncer, script 38-vdirsyncer).
+"pipx:todoman" = "latest"
+# Pinned: `metasync` (list names and colours) is what the to-do window was tested with; upgrades are reviewed.
+# renovate: datasource=pypi depName=vdirsyncer versioning=pep440
+"pipx:vdirsyncer" = "0.21.0"
 {{- end }}
 {{- if and (eq .chezmoi.os "linux") (has "supersonic" .desktop) }}
 # Navidrome/Subsonic music player (Go + libmpv from apt, desktop role); menu entry in ~/.local/share/applications

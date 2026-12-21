@@ -126,22 +126,33 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
     file manager, but its desktop is off (on Wayland it spread one image over all monitors and left the external one
     black), so there are no desktop icons: right-click on the desktop opens an app menu instead
     (`~/.config/labwc/menu.xml`, apps by category from labwc-menu-generator).
-  - System monitor on the desktop: two Conky windows under all other windows, one in each outer quarter of the screen.
-    Right: CPU (per core, temperature, top apps) and memory (swap, top apps). Left: disk and network I/O, GPU busy %
-    and battery draw in watts. About 2.5% of one core for both. Hide with `pkill conky`, restart with `conky-desktop`.
+  - System monitor on the desktop: three Conky windows under all other windows. Right: CPU (per core, temperature, top
+    apps) and memory (swap, top apps). Left: disk and network I/O, GPU busy % and battery draw in watts. Middle: the
+    to-do window, what's due by Today, Next Week, Later and Someday, read from `~/.local/share/calendars/`. Hide with
+    `pkill conky`, restart with `conky-desktop`.
     The windows stay on the laptop panel: kanshi restarts Conky on every plug/unplug, and `conky-desktop` first moves
     the cursor to the panel (wlrctl), since labwc opens Conky on the monitor nearest the cursor.
     - **Where it comes from:** the release of
       [cwchen-twn/catopia-deskhud](https://git.chenantunez.com/cwchen-twn/catopia-deskhud) pinned in
       `run_after_38-deskhud`, which checks its SHA-256 and runs the release's `install.sh`. That writes
-      `~/.local/share/deskhud/` and links `~/.local/bin/conky-desktop` to it; this repo holds no monitor code. Script
+      `~/.local/share/deskhud/` and links `~/.local/bin/conky-desktop` and `~/.local/bin/deskhud-todo` (the to-do
+      reader; `deskhud-todo --check` names a file it can't read) to it; this repo holds no monitor code. Script
       39 restarts it when the pin changes. Conky is upstream's AppImage through mise (Debian 13's 1.22 drew badly on
       Wayland).
     - **New version:** set `DESKHUD_VERSION` and `DESKHUD_SHA256` in script 38 together, by hand (the checksum is
       `sha256sum catopia-deskhud-X.Y.Z.tar.gz` of the release asset; Renovate would bump the version alone), then
       `chezmoi apply`.
-    - **Rollback:** revert the change, delete `~/.local/share/deskhud` and `~/.local/bin/conky-desktop`, then
-      `chezmoi apply --force` (without it chezmoi prompts about the files it removed).
+    - **Rollback:** revert the change, delete `~/.local/share/deskhud`, `~/.local/bin/conky-desktop` and
+      `~/.local/bin/deskhud-todo`, then `chezmoi apply --force` (without it chezmoi prompts about the files it removed).
+    - **To-do lists:** `todo` (todoman, mise) adds and completes tasks; `todo new` adds to the phone's To-do list
+      (`~/.config/todoman/config.py`). The user timer `vdirsyncer.timer` syncs the folder with the CalDAV server every
+      five minutes (`vdirsyncer sync`, then `vdirsyncer metasync` for each list's name and colour), so tasks made on the
+      phone show too. Config `~/.config/vdirsyncer/config`; the server's address and the login are in the age-encrypted
+      `~/.config/vdirsyncer/caldav` (`url=`, `username=`, `password=` lines). On a new machine run `vdirsyncer discover`
+      once, then `chezmoi apply` starts the timer (`run_after_38-vdirsyncer` says so until then); after an edit of its
+      config, run `vdirsyncer discover tasks` again, or every sync fails. Make lists on the phone or the server, not
+      with `mkdir`: only the server's lists come down (`"from b"`, tasks only), and one pushed up from here isn't a task
+      list there.
   - Screen lock: swaylock on the login screen's astronaut background (`~/.local/bin/lock-screen`), run by swayidle
     after 10 min idle, before suspend/hibernate and on LXQt's Lock screen or Ctrl+Alt+L (`loginctl lock-session`).
     There is no password box: type the password and press Enter; the ring turns red on a wrong one.
