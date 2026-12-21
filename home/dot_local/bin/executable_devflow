@@ -1024,6 +1024,15 @@ def cleanup(ctx, branch, base, merged, wt=None):
     git("branch", "-D", branch, cwd=ctx.main)
 
 
+# ignored paths clean doesn't count as work: output a tool regenerates (first path component; any, for caches)
+REGENERABLE = {"build", ".cache", "node_modules", ".venv", "target", "dist", "__pycache__"}
+
+
+def regenerable(path):
+    parts = pathlib.PurePosixPath(path).parts
+    return bool(parts) and (parts[0] in REGENERABLE or any(c == "__pycache__" or c.endswith("_cache") for c in parts))
+
+
 def issue_branches(ctx):
     """Every issue branch of this repo, from its worktrees and local branches: {branch: (path or None, kind)}, kind
     `worktree`, `main` (checked out in the main checkout), `detached` (a worktree under .claude/worktrees named for
@@ -1119,8 +1128,11 @@ def cmd_clean(ctx, a):
     git("fetch", "origin", cwd=ctx.main)
     lost = []
     if wt and pathlib.Path(wt).exists():
-        for ln in git("status", "--porcelain", "--ignored", cwd=wt).splitlines():
-            lost.append(f"ignored: {ln[3:]}" if ln.startswith("!! ") else f"uncommitted or untracked: {ln}")
+        for ln in git("status", "--porcelain", "--ignored", "-uall", cwd=wt).splitlines():
+            if not ln.startswith("!! "):
+                lost.append(f"uncommitted or untracked: {ln}")
+            elif not regenerable(ln[3:]):
+                lost.append(f"ignored: {ln[3:]}")
     remote = git("ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=ctx.main).split()
     on_remote = set()
     if remote and SHA_RE.match(remote[0]):

@@ -2007,25 +2007,38 @@ gone clean-remote-discard $cb
 mk clean-ignored
 mkbranch $cb
 pushed $cb
-printf 'scratch/\n' >"$repo/.git/info/exclude"
-mkdir "$repo/.claude/worktrees/$cb/scratch"
-echo x >"$repo/.claude/worktrees/$cb/scratch/cache.bin"
+printf '.env\n' >"$repo/.git/info/exclude"
+echo x >"$repo/.claude/worktrees/$cb/.env"
 ROUTES="$r_plist pulls-list.json
 $c325_comment"
 t clean-ignored 1 "devflow: nothing was removed; \`--discard\` removes it anyway (agents: ask the user first)" "$q_plist" -- clean 325
-grep -qF "ignored: scratch/" "$fx/clean-ignored/out" || bad clean-ignored "the output does not name the ignored file"
+grep -qF "ignored: .env" "$fx/clean-ignored/out" || bad clean-ignored "the output does not name the ignored file"
 kept clean-ignored $cb
 mk clean-ignored-discard
 mkbranch $cb
 pushed $cb
-printf 'scratch/\n' >"$repo/.git/info/exclude"
-mkdir "$repo/.claude/worktrees/$cb/scratch"
-echo x >"$repo/.claude/worktrees/$cb/scratch/cache.bin"
+printf '.env\n' >"$repo/.git/info/exclude"
+echo x >"$repo/.claude/worktrees/$cb/.env"
 ROUTES="$r_plist pulls-list.json
 $c325_comment"
 t clean-ignored-discard 0 "devflow: cleaned up: PR #335 closed unmerged (--discard)" "$q_plist
 $q_c325" -- clean 325 --discard
 gone clean-ignored-discard $cb
+
+# ignored files under regenerable dirs (build/, any __pycache__ or *_cache) are not work: removed without --discard
+mk clean-ignored-build
+mkbranch $cb
+pushed $cb
+printf 'build/\n__pycache__/\n.tool_cache/\n' >"$repo/.git/info/exclude"
+mkdir -p "$repo/.claude/worktrees/$cb/build" "$repo/.claude/worktrees/$cb/src/__pycache__" "$repo/.claude/worktrees/$cb/.tool_cache"
+echo x >"$repo/.claude/worktrees/$cb/build/audit.log"
+echo x >"$repo/.claude/worktrees/$cb/src/__pycache__/m.pyc"
+echo x >"$repo/.claude/worktrees/$cb/.tool_cache/c"
+ROUTES="$r_plist pulls-list.json
+$c325_comment"
+t clean-ignored-build 0 "devflow: cleaned up: PR #335 closed unmerged" "$q_plist
+$q_c325" -- clean 325
+gone clean-ignored-build $cb
 
 # a worktree on a detached HEAD, and a branch checked out in the main checkout: refused, --discard doesn't apply
 mk clean-detached
