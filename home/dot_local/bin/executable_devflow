@@ -424,8 +424,8 @@ def cmd_issue(ctx, a):
         die(f"an issue may be created in {spec}, but the answer has no number: check the repo, {again}")
     if not isinstance(full, str) or full.lower() != spec.lower():
         die(f"issue {n} was created, but the answer names the repo {full!r}, not {spec}: check it, {again}")
-    if login not in [(u or {}).get("login") for u in issue.get("assignees") or [] if isinstance(u, dict)]:
-        die(f"issue {spec}#{n} was created, but the answer does not list {login} as assignee: {again}")
+    # read now, checked after the board step, so an issue without its assignee still lands on the board
+    assigned = login in [u.get("login") for u in issue.get("assignees") or [] if isinstance(u, dict)]
 
     def add_board(cur):
         ids = [p["id"] for p in cur.get("projects") or []]
@@ -445,6 +445,8 @@ def cmd_issue(ctx, a):
         why = f"the answer is malformed: {e!r}"
     if why:
         die(f"issue {spec}#{n} was created WITHOUT the board ({why}): {again}, add it by hand")
+    if not assigned:
+        die(f"issue {spec}#{n} was created and boarded, but the answer does not list {login} as assignee: {again}")
     print(n)
 
 

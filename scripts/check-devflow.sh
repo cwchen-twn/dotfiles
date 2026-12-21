@@ -1787,10 +1787,12 @@ PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$
 mk issue-post-noassignee
 ROUTES="$r_repo
 $r_user
-POST $d/issues 201 post-issue-deskhud-noassignee.json"
-t issue-post-noassignee 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created, but the answer does not list cwchen-twn as assignee: don't run \`devflow issue\` again" "$rq
+POST $d/issues 201 post-issue-deskhud-noassignee.json
+$r_patch"
+t issue-post-noassignee 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created and boarded, but the answer does not list cwchen-twn as assignee: don't run \`devflow issue\` again" "$rq
 GET user
-POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+POST $d/issues
+PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
 
 mk issue-post-4xx
 ROUTES="$r_repo
