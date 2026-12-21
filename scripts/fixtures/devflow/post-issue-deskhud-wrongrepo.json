@@ -20,8 +20,24 @@
   "labels": [],
   "milestone": null,
   "projects": null,
-  "assignee": null,
-  "assignees": null,
+  "assignee": {
+    "id": 1,
+    "login": "cwchen-twn",
+    "login_name": "",
+    "full_name": "cwchen-twn",
+    "html_url": "https://git.chenantunez.com/cwchen-twn",
+    "username": "cwchen-twn"
+  },
+  "assignees": [
+    {
+      "id": 1,
+      "login": "cwchen-twn",
+      "login_name": "",
+      "full_name": "cwchen-twn",
+      "html_url": "https://git.chenantunez.com/cwchen-twn",
+      "username": "cwchen-twn"
+    }
+  ],
   "state": "open",
   "is_locked": false,
   "comments": 0,

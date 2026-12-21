@@ -93,8 +93,9 @@ before the PR is ready (the brief lists what is still to capture):
 | `patch-comment-8174-200.json`, `patch-comment-1508-200.json` | `comment-8174.json`, `comment-1508-pr.json` | the PATCH answer of a comment (200 is real), assumed to be the comment with its new body; `devflow body --comment` prints its `html_url` |
 | `repo-catopia-deskhud-example.json` | `repo-catopia-deskhud.json` | `html_url` host changed to `git.example.org`, the fixture origin's host |
 | `repo-catopia-deskhud-other-host.json`, `-archived`, `-noissues`, `-wrongname` | `repo-catopia-deskhud-example.json` | `html_url` on `git.other.example`; `archived` true; `has_issues` false; `full_name` and `name` another repo |
-| `post-issue-deskhud-201.json` | `post-issue-201.json` | `number` 23, `url` and `html_url` on `git.example.org` under catopia-deskhud, `repository` catopia-deskhud |
-| `post-issue-deskhud-wrongrepo.json`, `-nonumber` | `post-issue-deskhud-201.json` | `repository.full_name` another repo; `number` removed |
+| `post-issue-deskhud-201.json` | `post-issue-201.json` | `number` 23, `url` and `html_url` on `git.example.org` under catopia-deskhud, `repository` catopia-deskhud, `assignee` and `assignees` set to the trimmed user object (the real capture posted no assignee, so it has none) |
+| `post-issue-deskhud-wrongrepo.json`, `-nonumber`, `-noassignee`, `-nover` | `post-issue-deskhud-201.json` | `repository.full_name` another repo; `number` removed; `assignee` and `assignees` null; `content_version` removed |
+| `patch-issue-empty.txt`, `patch-issue-list.json` | none | a 201 PATCH answer that is empty, and one that is `[]` (assumed malformed answers) |
 | `patch-issue-deskhud-201.json` | `patch-issue-201.json` | the board PATCH answer (201 is real, `projects` holds Workbench): `number`, URLs and `repository` as the deskhud POST |
 | `issue-deskhud-23-sections.json` | `issue-388-sections.json` | `number` 23, URLs and `repository` of catopia-deskhud |
 

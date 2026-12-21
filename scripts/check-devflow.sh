@@ -1657,22 +1657,27 @@ printf 'no heading at all\n' >"$fx/issue-body-none.md"
 
 mk issue-ok
 ROUTES="$r_repo
+$r_user
 $r_prepo
 $r_patch"
 EXACT="$rq
-POST $d/issues {\"body\":\"## Description\n\nthe bug\n\n\`\`\`md\n## Fenced\n\`\`\`\n\",\"title\":\"A bug\"}
+GET user
+POST $d/issues {\"assignees\":[\"cwchen-twn\"],\"body\":\"## Description\n\nthe bug\n\n\`\`\`md\n## Fenced\n\`\`\`\n\",\"title\":\"A bug\"}
 PATCH $d/issues/23 {\"content_version\":0,\"projects\":[2]}"
 t issue-ok 0 23 "$rq
+GET user
 POST $d/issues
 PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title "A bug" --body-file "$fx/issue-body.md"
 nodotfiles issue-ok
 
 mk issue-stdin
 ROUTES="$r_repo
+$r_user
 $r_prepo
 $r_patch"
 STDIN=$fx/issue-body.md
 t issue-stdin 0 23 "$rq
+GET user
 POST $d/issues
 PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title "A bug" --body-file -
 
@@ -1737,35 +1742,98 @@ nowrite issue-wrongname
 # the POST went through: a bad answer or a failed board PATCH names the issue, and says it was created
 mk issue-post-wrongrepo
 ROUTES="$r_repo
+$r_user
 POST $d/issues 201 post-issue-deskhud-wrongrepo.json"
 t issue-post-wrongrepo 1 "devflow: issue 23 was created, but the answer names the repo 'cwchen-twn/other', not cwchen-twn/catopia-deskhud*" "$rq
+GET user
 POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
 
 mk issue-post-nonumber
 ROUTES="$r_repo
+$r_user
 POST $d/issues 201 post-issue-deskhud-nonumber.json"
 t issue-post-nonumber 1 "devflow: an issue may be created in cwchen-twn/catopia-deskhud, but the answer has no number*" "$rq
+GET user
 POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
 
 mk issue-post-200
 ROUTES="$r_repo
+$r_user
 POST $d/issues 200 post-issue-deskhud-201.json"
-t issue-post-200 1 "devflow: POST $d/issues: HTTP 200" "$rq
+t issue-post-200 1 "devflow: POST $d/issues: HTTP 200: an issue may be created in cwchen-twn/catopia-deskhud, check the repo before a rerun" "$rq
+GET user
 POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
 
 mk issue-board-fails
 ROUTES="$r_repo
+$r_user
 $r_prepo
 PATCH $d/issues/23 404 err-404.json"
-t issue-board-fails 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created WITHOUT the board (PATCH $d/issues/23: HTTP 404: not found): don't run*" "$rq
+t issue-board-fails 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created WITHOUT the board (PATCH $d/issues/23: HTTP 404: not found): don't run \`devflow issue\` again*" "$rq
+GET user
 POST $d/issues
 PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
 
 mk issue-board-missing
 ROUTES="$r_repo
+$r_user
 $r_prepo
 PATCH $d/issues/23 201 post-issue-deskhud-201.json"
-t issue-board-missing 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created WITHOUT the board (the board PATCH answered without project 2)*" "$rq
+t issue-board-missing 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created WITHOUT the board (the board PATCH answered without project 2): don't run \`devflow issue\` again*" "$rq
+GET user
+POST $d/issues
+PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+
+mk issue-post-noassignee
+ROUTES="$r_repo
+$r_user
+POST $d/issues 201 post-issue-deskhud-noassignee.json"
+t issue-post-noassignee 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created, but the answer does not list cwchen-twn as assignee: don't run \`devflow issue\` again" "$rq
+GET user
+POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+
+mk issue-post-4xx
+ROUTES="$r_repo
+$r_user
+POST $d/issues 404 err-404.json"
+t issue-post-4xx 1 "devflow: POST $d/issues: HTTP 404: not found" "$rq
+GET user
+POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+
+mk issue-post-tea-exit
+ROUTES="$r_repo
+$r_user"
+t issue-post-tea-exit 1 "devflow: POST $d/issues: tea exited 99*an issue may be created in cwchen-twn/catopia-deskhud, check the repo before a rerun" "$rq
+GET user
+POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+
+# after the POST, every failure of the board step names the issue and says not to rerun
+mk issue-board-nover
+ROUTES="$r_repo
+$r_user
+POST $d/issues 201 post-issue-deskhud-nover.json"
+t issue-board-nover 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created WITHOUT the board (see the message above): don't run \`devflow issue\` again, add it by hand" "$rq
+GET user
+POST $d/issues" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+grep -qF "devflow: issues/23: the answer has no integer content_version" "$fx/issue-board-nover/out" || bad issue-board-nover "the first message is missing"
+
+mk issue-board-empty
+ROUTES="$r_repo
+$r_user
+$r_prepo
+PATCH $d/issues/23 201 patch-issue-empty.txt"
+t issue-board-empty 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created WITHOUT the board (the answer is malformed: *): don't run \`devflow issue\` again, add it by hand" "$rq
+GET user
+POST $d/issues
+PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
+
+mk issue-board-list
+ROUTES="$r_repo
+$r_user
+$r_prepo
+PATCH $d/issues/23 201 patch-issue-list.json"
+t issue-board-list 1 "devflow: issue cwchen-twn/catopia-deskhud#23 was created WITHOUT the board (the answer is malformed: *): don't run \`devflow issue\` again, add it by hand" "$rq
+GET user
 POST $d/issues
 PATCH $d/issues/23" -- issue cwchen-twn/catopia-deskhud --title T --body-file "$fx/issue-body.md"
 

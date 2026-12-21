@@ -408,24 +408,43 @@ def cmd_issue(ctx, a):
     use_repo(ctx, a.target)
     spec = f"{ctx.owner}/{ctx.repo}"
     board = BOARDS[ctx.owner]
-    issue = api("POST", ctx.path("issues"), {"title": a.title, "body": text}, ok=(201,))
+    login = current_user()  # before the POST, so a failure here is still before any write
+    again = "don't run `devflow issue` again"
+    try:
+        issue = api("POST", ctx.path("issues"), {"title": a.title, "body": text, "assignees": [login]}, ok=(201,))
+    except ApiError as e:
+        if 400 <= e.code < 500:  # the server refused it: nothing was created
+            raise
+        die(f"{e}: an issue may be created in {spec}, check the repo before a rerun")
+    except SystemExit:  # run() gave up (a tea timeout) after the request may have gone out
+        die(f"an issue may be created in {spec}, check the repo before a rerun")
     n = issue.get("number") if isinstance(issue, dict) else None
     full = (issue.get("repository") or {}).get("full_name") if isinstance(issue, dict) else None
     if not isinstance(n, int) or isinstance(n, bool) or n < 1:
-        die(f"an issue may be created in {spec}, but the answer has no number: check the repo before a rerun")
+        die(f"an issue may be created in {spec}, but the answer has no number: check the repo, {again}")
     if not isinstance(full, str) or full.lower() != spec.lower():
-        die(f"issue {n} was created, but the answer names the repo {full!r}, not {spec}: check it before a rerun")
+        die(f"issue {n} was created, but the answer names the repo {full!r}, not {spec}: check it, {again}")
+    if login not in [(u or {}).get("login") for u in issue.get("assignees") or [] if isinstance(u, dict)]:
+        die(f"issue {spec}#{n} was created, but the answer does not list {login} as assignee: {again}")
 
     def add_board(cur):
         ids = [p["id"] for p in cur.get("projects") or []]
         return None if board in ids else {"projects": ids + [board]}
 
+    # every way the board step can fail says the issue exists: a rerun would file it twice
+    why = None
     try:
         issue = patch_issue(ctx, n, issue, add_board)
         if not any(p.get("id") == board for p in issue.get("projects") or []):
-            raise ApiError(f"the board PATCH answered without project {board}")
+            why = f"the board PATCH answered without project {board}"
     except ApiError as e:
-        die(f"issue {spec}#{n} was created WITHOUT the board ({e}): don't run `devflow issue` again, add it by hand")
+        why = str(e)
+    except SystemExit:  # a die() inside: its own message is printed above
+        why = "see the message above"
+    except (AttributeError, TypeError, KeyError, ValueError) as e:
+        why = f"the answer is malformed: {e!r}"
+    if why:
+        die(f"issue {spec}#{n} was created WITHOUT the board ({why}): {again}, add it by hand")
     print(n)
 
 
