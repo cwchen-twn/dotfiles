@@ -78,9 +78,36 @@ end
 
 local MODES = { n = "normal", x = "visual", i = "insert", t = "terminal" }
 
+-- lazy.nvim keys declared with `ft =` exist only as buffer-local maps in buffers of that filetype, so a live scan of
+-- one buffer misses them: read them from the plugin specs instead, with the filetype appended to the description.
+local function ft_keys()
+	local ok, res = pcall(function()
+		local Plugin, Keys = require("lazy.core.plugin"), require("lazy.core.handler.keys")
+		local out = {}
+		for _, p in pairs(require("lazy.core.config").plugins) do
+			for _, k in pairs(Keys.resolve(Plugin.values(p, "keys", true))) do
+				if k.ft and k.desc and k.desc ~= "" then
+					local ft = type(k.ft) == "string" and { k.ft } or k.ft
+					table.insert(out, { lhs = k.lhs, mode = k.mode, desc = k.desc, ft = ft })
+				end
+			end
+		end
+		return out
+	end)
+	return ok and res or {}
+end
+
 local function collect(bufnr)
 	local grp, rows, seen = groups(), {}, {}
-	local function add(m, mode, origin)
+	-- the current buffer's maps that lazy.nvim set from an ft spec: listed once, from the spec, with the filetype
+	local fts, from_spec = ft_keys(), {}
+	local buf_ft = bufnr and vim.bo[bufnr].filetype or ""
+	for _, k in ipairs(fts) do
+		if vim.tbl_contains(k.ft, buf_ft) then
+			from_spec[k.mode .. "\0" .. norm(k.lhs)] = true
+		end
+	end
+	local function add(m, mode, origin, tag)
 		local desc = m.desc
 		if not desc or desc == "" or m.lhs:find("^<Plug>") or m.lhs:find("^<SNR>") then
 			return
@@ -89,7 +116,7 @@ local function collect(bufnr)
 		if desc:find("^:help ") or desc:find("action for .* pair$") or desc:find("^MiniPairs") then
 			return
 		end
-		local key = mode .. "\0" .. m.lhs
+		local key = mode .. "\0" .. m.lhs .. "\0" .. (tag or "")
 		if seen[key] then
 			return
 		end
@@ -100,11 +127,20 @@ local function collect(bufnr)
 	for mode in pairs(MODES) do
 		if bufnr then -- buffer-local first: LSP and git hunk keys override globals of the same name
 			for _, m in ipairs(vim.api.nvim_buf_get_keymap(bufnr, mode)) do
-				add(m, mode, #vim.lsp.get_clients({ bufnr = bufnr }) > 0 and "lsp" or nil)
+				if not from_spec[mode .. "\0" .. norm(m.lhs)] then
+					add(m, mode, #vim.lsp.get_clients({ bufnr = bufnr }) > 0 and "lsp" or nil)
+				end
 			end
 		end
 		for _, m in ipairs(vim.api.nvim_get_keymap(mode)) do
 			add(m, mode)
+		end
+	end
+	for _, k in ipairs(fts) do
+		if MODES[k.mode] then
+			local ft = table.concat(k.ft, ", ")
+			-- keyed by filetype too: a global map of the same lhs doesn't hide it
+			add({ lhs = k.lhs, desc = k.desc .. " (" .. ft .. ")" }, k.mode, nil, ft)
 		end
 	end
 	return rows
