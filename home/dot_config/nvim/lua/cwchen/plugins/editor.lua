@@ -162,7 +162,40 @@ return {
 	-- inline images and mermaid diagrams in markdown (kitty graphics protocol, through tmux's passthrough).
 	-- Needs ImageMagick (base role). snacks runs `mmdc` for mermaid: ~/.local/bin/mmdc is a link to mermaid-render,
 	-- which draws on the installed Brave with the mise-pinned mermaid (no mermaid-cli, no Chrome download).
-	{ "folke/snacks.nvim", opts = { image = { enabled = true } } },
+	-- doc.conceal hides a mermaid block's source (snacks' markdown query gives it lang "mermaid", type "chart") and
+	-- math (as before) while the cursor is outside; the cap is raised from 80x40 cells so tall charts stay readable.
+	-- <leader>mz zooms into a viewer for what the cap still shrinks.
+	{
+		"folke/snacks.nvim",
+		opts = {
+			image = {
+				enabled = true,
+				doc = {
+					max_width = 120,
+					max_height = 80,
+					conceal = function(lang, type)
+						return type == "math" or lang == "mermaid"
+					end,
+				},
+			},
+		},
+		keys = {
+			{
+				"<leader>mz",
+				function()
+					require("cwchen.util.mermaid_zoom").zoom()
+				end,
+				desc = "Mermaid: zoom block in image viewer",
+				ft = "markdown",
+			},
+		},
+	},
+
+	-- LazyVim's markdown extra sets heading.icons = {}; put render-markdown's own default icons back
+	{
+		"MeanderingProgrammer/render-markdown.nvim",
+		opts = { heading = { icons = { "󰲡 ", "󰲣 ", "󰲥 ", "󰲧 ", "󰲩 ", "󰲫 " } } },
+	},
 
 	-- markdown preview (from LazyVim's markdown extra): open in the default browser, on localhost only
 	{
