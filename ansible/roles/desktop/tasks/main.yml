@@ -114,6 +114,12 @@
     - name: PDF viewer
       ansible.builtin.apt: { name: [zathura] }
 
+    # cdisk (mise) builds and writes the unattended installer ISO: `cdisk iso build` remasters with xorriso, `iso write`
+    # and `--write` go through udisks2. Only machines with a desktop build or write ISOs.
+    - name: ISO tools for cdisk iso build and iso write
+      ansible.builtin.apt:
+        name: [xorriso, udisks2]
+
     # Bluetooth audio (pair with the blueman tray or bluetoothctl) and driverless printing/scanning anywhere: fish
     # `printers` lists the IPP/AirPrint printers on the network, `printer-add N` adds one (lpadmin group, no sudo).
     # PipeWire when pipewire-pulse is installed (Debian 14 desktops; PulseAudio may stay installed but inactive),
