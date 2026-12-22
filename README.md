@@ -64,17 +64,18 @@ limit: `gh auth login`, then `chezmoi apply` (re-runs only what changed or faile
 ## Fresh Debian install from USB (laptops)
 
 `install/debian/` builds an unattended Debian netinst ISO: Debian testing (forky) + LXQt on Wayland, no disk
-encryption, GPT/EFI/ext4. The ISO is the current stable netinst, whose kernel and firmware know the MacBook; its
-preseed installs forky (`mirror/suite`, the installer's own components from the netinst's release), the same system
-this repo runs (#57, #66).
+encryption, GPT/EFI/ext4. The ISO is Debian's weekly testing netinst, so the installer and the system it installs are
+both forky, the same system this repo runs (#57, #66). A stable netinst can't install testing: its installer sets the
+target to its own release whatever the preseed says.
 
 ```sh
 cdisk iso build install/debian --write sdX   # asks username, full name, Wi-Fi and passwords; writes the stick
 ```
 
 `cdisk` is the catopia-disk CLI (mise installs it); `iso build` needs xorriso and `--write` needs udisks2, both from the
-desktop Ansible role. It downloads the current netinst once (`~/.cache/catopia-disk/`, checked against Debian's
-`SHA256SUMS`), renders the profile (`install/debian/profile.toml`) and leaves `./debian-13-<hostname>.iso` (mode 0600:
+desktop Ansible role. It downloads the weekly testing netinst (`~/.cache/catopia-disk/`, checked against Debian's
+`SHA256SUMS`, downloaded again when a new weekly build is out), renders the profile (`install/debian/profile.toml`)
+and leaves `./debian-forky-<hostname>.iso` (mode 0600:
 it holds the password hash and the Wi-Fi password). Without `--write` it only builds. `sdX` is the whole USB disk, such
 as `sdb`: cdisk refuses an internal disk. Every value has a default or is asked in the form, and can come from
 `~/.config/catopia-disk/config.toml` (a `[debian]` table), `CATOPIA_DISK_<KEY>` or `--set key=value`, except the two
