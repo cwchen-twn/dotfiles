@@ -50,6 +50,11 @@
           fcitx5: [fcitx5, fcitx5-chewing, fcitx5-chinese-addons, fonts-noto-cjk]  # input methods: ~/.config/fcitx5/profile
           supersonic: [libmpv2, playerctl]  # the player itself comes from mise; playerctl drives the media keys
 
+    # nvim has no PDF viewer: PDFs from nvim and the file manager open in zathura (vim keys, catppuccin in
+    # ~/.config/zathura; #450). It brings its Poppler backend, zathura-pdf-poppler.
+    - name: PDF viewer
+      ansible.builtin.apt: { name: [zathura] }
+
     # Bluetooth audio (pair with the blueman tray or bluetoothctl) and driverless printing/scanning anywhere: fish
     # `printers` lists the IPP/AirPrint printers on the network, `printer-add N` adds one (lpadmin group, no sudo).
     # PipeWire when pipewire-pulse is installed (Debian 14 desktops; PulseAudio may stay installed but inactive),

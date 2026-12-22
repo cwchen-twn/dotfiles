@@ -45,7 +45,7 @@
         # panel.conf rows go to the guarded panel step below (the running panel saves over that file); the rest here.
         lxqt_ini: >-
           {%- set out = [] -%}
-          {%- for r in panel_ini + hidpi_ini + dark_ini + browser_ini + markdown_ini + office_ini + terminal_ini + lock_ini -%}
+          {%- for r in panel_ini + hidpi_ini + dark_ini + browser_ini + markdown_ini + pdf_ini + office_ini + terminal_ini + lock_ini -%}
             {%- if r[0] != 'lxqt/panel.conf' -%}{%- set _ = out.append(r) -%}{%- endif -%}
           {%- endfor -%}
           {{ out }}
@@ -114,6 +114,13 @@
               {%- endfor -%}
             {%- endfor -%}
           {%- endif -%}
+          {{ out }}
+        # PDFs open in zathura, not in Brave.
+        pdf_ini: >-
+          {%- set out = [] -%}
+          {%- for f in ['mimeapps.list', 'lxqt-mimeapps.list'] -%}
+            {%- set _ = out.append([f, 'Default Applications', 'application/pdf', lxqt_pdf_viewer]) -%}
+          {%- endfor -%}
           {{ out }}
         # LibreOffice: the Qt6 backend gets the LXQt palette (Qt5 has no LXQt platform theme in LXQt 2.x, so LO stayed
         # light), and it is the default for every office type it opens: Calibre claims .docx and .odt too.

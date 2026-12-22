@@ -165,11 +165,30 @@ return {
 	-- doc.conceal hides a mermaid block's source (snacks' markdown query gives it lang "mermaid", type "chart") and
 	-- math (as before) while the cursor is outside; the cap is raised from 80x40 cells so tall charts stay readable.
 	-- <leader>mz zooms into a viewer for what the cap still shrinks.
+	-- formats is snacks' list without "pdf", which cwchen.util.pdf opens in the PDF viewer; a list replaces snacks'
+	-- own, so it is given whole.
 	{
 		"folke/snacks.nvim",
 		opts = {
 			image = {
 				enabled = true,
+				formats = {
+					"png",
+					"jpg",
+					"jpeg",
+					"gif",
+					"bmp",
+					"webp",
+					"tiff",
+					"heic",
+					"avif",
+					"mp4",
+					"mov",
+					"avi",
+					"mkv",
+					"webm",
+					"icns",
+				},
 				doc = {
 					max_width = 120,
 					max_height = 80,

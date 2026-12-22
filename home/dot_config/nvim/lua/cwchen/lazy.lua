@@ -47,3 +47,4 @@ require("lazy").setup({
 	change_detection = { notify = false },
 	rocks = { enabled = false }, -- no plugin here needs luarocks
 })
+require("cwchen.util.pdf").setup()

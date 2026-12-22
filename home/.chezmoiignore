@@ -102,6 +102,7 @@
 .local/bin/lock-screen
 .config/labwc
 .config/kanshi
+.config/zathura
 .local/bin/screenshot
 .local/share/applications/screenshot.desktop
 .local/bin/sendkey

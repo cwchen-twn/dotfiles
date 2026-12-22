@@ -39,6 +39,9 @@ lxqt_office_mime_exclude: [text/plain, text/html, application/xhtml+xml, applica
 
 lxqt_markdown_mimetypes: [text/markdown, text/x-markdown]
 
+# zathura (desktop role), the menu entry that declares application/pdf: org.pwmt.zathura.desktop has no MimeType.
+lxqt_pdf_viewer: org.pwmt.zathura-pdf-poppler.desktop
+
 lxqt_browser_mimetypes:
   - text/html
   - application/xhtml+xml

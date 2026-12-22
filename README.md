@@ -110,6 +110,11 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   `/usr/lib/libreoffice/share/registry/zz-dark.xcd`); kitty as terminal (Ctrl+Alt+T); panel quick launch and
   menu favorites (file manager, Brave, kitty, VS Code, Obsidian, DBeaver, as selected); panel widgets
   (`lxqt_panel_plugins`: Debian default minus mount and the X11-only tray/keyboard widgets, plus the CPU monitor).
+- PDFs open in [zathura](https://pwmt.org/projects/zathura/) on Linux desktops and in Preview on macOS, from the file
+  manager (default for `application/pdf`, set by the `lxqt` role) and from nvim (`:e`, nvim-tree, Telescope). zathura
+  (apt, `desktop` role; `~/.config/zathura/zathurarc`, chezmoi) fits the width, recolours pages to Catppuccin Mocha
+  (Ctrl+R shows the original colours) and copies a selection to the clipboard. Keys: j/k, J/K (next/previous page),
+  +/-, `/` to search, Tab for the outline, f to follow links.
 - File manager bookmarks (pcmanfm-qt's side pane, GTK file dialogs): Documents, Downloads, Pictures and
   `~/Documents/Gitea`, each only if the folder exists (`~/.config/gtk-3.0/bookmarks`, chezmoi). One added in the GUI
   makes `chezmoi apply` ask: add it to the source too.
