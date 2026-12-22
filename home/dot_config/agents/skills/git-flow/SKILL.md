@@ -143,8 +143,8 @@ Rules for every style:
 - After the merge: `ExitWorktree` with `action: keep` first when the session is inside the worktree. `devflow merge`
   then pulls, checks `git cherry origin/<target> <branch>` and removes the worktree and branch (a `+` line stops it).
   GitLab and GitHub by hand, stacked PRs and Renovate PRs: [references/merge.md](references/merge.md).
-- No merge (PR closed unmerged, or none): `devflow clean <issue>` (`--list` finds them), which keeps
-  unsaved work unless `--discard`: ask the user first.
+- No merge: `devflow clean <issue>` (or `--prune`, [merge.md](references/merge.md)). Agents pass
+  `--yes` or `--discard` only if the user asked.
 - A merged PR that ends a stage goes on to the **handoff** skill.
 
 **Prefer a follow-up commit to rewriting pushed history;** it must still stand on its own. A `--force-with-lease`

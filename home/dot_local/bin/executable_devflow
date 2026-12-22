@@ -22,6 +22,18 @@
                                                    neither on the remote branch nor on the target; --discard removes
                                                    anyway, --remote deletes the remote branch; logs one status line
   devflow clean --list                             read-only: each issue branch, its worktree, its PR and the PR's state
+  devflow clean --prune [--abandoned] [--remote] [--yes]
+                                                   every issue branch at once: a preview (only GETs, after a
+                                                   `git fetch --prune`), removed with --yes. Merged PRs' branches go;
+                                                   --abandoned adds PRs closed unmerged and no-PR branches whose issue
+                                                   is closed. Kept, with the reason: an open PR, an open issue with no
+                                                   PR, anything that would lose work, the main checkout's branch, a
+                                                   detached or locked worktree and the one the command runs from.
+                                                   A merged or closed PR whose head is not the branch's tip (the name
+                                                   used again) decides only when the issue is closed.
+                                                   --remote deletes origin/<branch> too. Exit 1 when a check or removal
+                                                   failed (the other branches are still processed). A removed
+                                                   abandoned branch gets `clean <issue>`'s status line, merged ones none
   devflow prs [--state open|merged|unmerged|closed|all] [--limit N]
                                                    read-only: the repo's PRs, newest first, one tab-separated line
                                                    each: #<number>, open | merged | closed unmerged, head branch, title.
@@ -98,7 +110,8 @@ def ref_ok(s):
 
 def run(cmd, cwd=None, timeout=120):
     try:
-        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        # a file name need not be UTF-8: its bytes pass through as surrogates, and printable() takes them out
+        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="surrogateescape", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
         die(f"{' '.join(cmd[:3])}: {e}")
     return p
@@ -1018,18 +1031,28 @@ def cleanup(ctx, branch, base, merged, wt=None, force=False):
     git("fetch", "origin", cwd=ctx.main)
     if git("rev-parse", "--abbrev-ref", "HEAD", cwd=ctx.main) == base:
         git("pull", "--ff-only", cwd=ctx.main)
-    cherry = git("cherry", f"origin/{base}", branch, cwd=ctx.main).splitlines()
+    cherry = git("cherry", f"refs/remotes/origin/{base}", f"refs/heads/{branch}", cwd=ctx.main).splitlines()
     plus = [ln for ln in cherry if ln.startswith("+")]
     if plus:
         die(
             f"merged as {merged}, but git cherry shows {len(plus)} patch(es) of {branch} not on origin/{base} "
             f"({plus[0]}): nothing was removed"
         )
-    wt = pathlib.Path(wt) if wt else ctx.main / ".claude" / "worktrees" / branch
-    if wt.exists():
+    remove_branch(ctx, branch, wt or ctx.main / ".claude" / "worktrees" / branch, force)
+
+
+def remove_branch(ctx, branch, wt, force=False):
+    """Remove the branch's worktree (wt, None when it has none) and then the branch. The caller has checked that
+    nothing is lost, or the user asked to discard it."""
+    if wt and pathlib.Path(wt).exists():
         git("worktree", "remove", *(["--force"] if force else []), str(wt), cwd=ctx.main)
-    else:
-        git("worktree", "prune", cwd=ctx.main)  # a worktree dir deleted by hand is still registered
+    elif wt:
+        # a worktree dir deleted by hand is still registered. Only this entry goes: `worktree prune` would also
+        # unregister every other missing one (moved, or on a disk that isn't mounted)
+        gone = pathlib.Path(wt).resolve()
+        for path, _, _ in worktree_list(ctx):
+            if pathlib.Path(path).resolve() == gone:
+                git("worktree", "remove", path, cwd=ctx.main)
     git("branch", "-D", branch, cwd=ctx.main)
 
 
@@ -1064,10 +1087,23 @@ def worktree_lost(wt):
 def refuse(branch, lost):
     print(f"devflow: {branch}: removing it would lose work:", file=sys.stderr)
     for ln in lost[:20]:
-        print(f"  {ln}", file=sys.stderr)
+        print(f"  {printable(ln)}", file=sys.stderr)
     if len(lost) > 20:
         print(f"  ... and {len(lost) - 20} more", file=sys.stderr)
     die("nothing was removed; `--discard` removes it anyway (agents: ask the user first)")
+
+
+def worktree_list(ctx):
+    """git's worktrees as [(path, branch or None when detached, locked)]."""
+    trees = []
+    for ln in git("worktree", "list", "--porcelain", cwd=ctx.main).splitlines():
+        if ln.startswith("worktree "):
+            trees.append([ln[9:], None, False])
+        elif ln.startswith("branch refs/heads/") and trees:
+            trees[-1][1] = ln[len("branch refs/heads/") :]
+        elif (ln == "locked" or ln.startswith("locked ")) and trees:
+            trees[-1][2] = True
+    return [tuple(t) for t in trees]
 
 
 def issue_branches(ctx):
@@ -1075,17 +1111,12 @@ def issue_branches(ctx):
     `worktree`, `main` (checked out in the main checkout), `detached` (a worktree under .claude/worktrees named for
     the branch, its HEAD detached) or None (no worktree)."""
     found = {}
-    refs = git("for-each-ref", "--format=%(refname:short)", "refs/heads", cwd=ctx.main).splitlines()
-    for b in refs:
+    # not %(refname:short): a tag of the same name makes git shorten a branch to heads/<branch>
+    refs = git("for-each-ref", "--format=%(refname)", "refs/heads", cwd=ctx.main).splitlines()
+    for b in (ref.removeprefix("refs/heads/") for ref in refs):
         if BRANCH_RE.match(b):
             found[b] = (None, None)
-    trees, path = {}, None  # worktree path -> branch, or None when detached
-    for ln in git("worktree", "list", "--porcelain", cwd=ctx.main).splitlines():
-        if ln.startswith("worktree "):
-            path = ln[9:]
-            trees[path] = None
-        elif ln.startswith("branch refs/heads/") and path:
-            trees[path] = ln[len("branch refs/heads/") :]
+    trees = {path: b for path, b, _ in worktree_list(ctx)}  # worktree path -> branch, or None when detached
     for path, b in trees.items():
         if b and BRANCH_RE.match(b):
             main = pathlib.Path(path).resolve() == ctx.main.resolve()
@@ -1185,23 +1216,260 @@ def remote_head(ctx, branch):
     return out[0] if out and SHA_RE.match(out[0]) else None
 
 
-def delete_remote(ctx, branch):
+def delete_remote(ctx, branch, sha):
+    """Delete origin's branch only while it is still at sha, the commit checked: a push since then is refused."""
     if remote_head(ctx, branch):
-        git("push", "origin", "--delete", branch, cwd=ctx.main)
+        ref = f"refs/heads/{branch}"
+        git("push", f"--force-with-lease={ref}:{sha}", "origin", f":{ref}", cwd=ctx.main)
+
+
+def target_base(ctx, base):
+    """base when origin has it, else the default branch (a stacked PR's parent may be merged and deleted)."""
+    if run(["git", "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base}"], cwd=ctx.main).returncode:
+        return ctx.default
+    return base
+
+
+def merged_lost(ctx, wt, base, tips):
+    """What removing a merged PR's branch would lose: the files of wt (None: no worktree on disk), and the commits of
+    tips that are not on the target. The caller has fetched when tips is not empty."""
+    lost = worktree_lost(wt) if wt else []
+    if tips:
+        up = target_base(ctx, base)
+        seen = set()
+        for tip in tips:
+            for ln in git("cherry", f"refs/remotes/origin/{up}", tip, cwd=ctx.main).splitlines():
+                sha = ln[2:].strip()
+                if ln.startswith("+") and sha not in seen:
+                    seen.add(sha)
+                    what = git("log", "-1", "--oneline", sha, cwd=ctx.main)
+                    lost.append(f"commit not on origin/{up}: {what}")
+    return lost
+
+
+def unmerged_lost(ctx, wt, branch, base, remote, drop_remote):
+    """What removing a branch with no merged PR would lose: the files of wt (None: no worktree on disk), and the commits
+    neither on origin/<base> nor on the remote branch (remote: its sha or None). drop_remote says it is deleted too, so
+    a commit only there counts, whether the local branch has it or not."""
+    lost = worktree_lost(wt) if wt else []
+    on_remote = set()
+    if remote:
+        on_remote = set(git("rev-list", remote, cwd=ctx.main).splitlines())
+    tips = [f"refs/heads/{branch}"] + ([remote] if drop_remote and remote else [])
+    seen = set()
+    for tip in tips:
+        for ln in git("cherry", f"refs/remotes/origin/{base}", tip, cwd=ctx.main).splitlines():
+            sha = ln[2:].strip()
+            if ln.startswith("+") and sha not in seen and (drop_remote or sha not in on_remote):
+                seen.add(sha)
+                what = git("log", "-1", "--oneline", sha, cwd=ctx.main)
+                where = f"origin/{base}" if drop_remote else f"origin/{branch} nor origin/{base}"
+                lost.append(f"commit not on {where}: {what}")
+    return lost
+
+
+def merged_pr_refs(pr):
+    """A merged PR's base and merge sha, allowlisted."""
+    base = (pr.get("base") or {}).get("ref") or ""
+    merged = pr.get("merge_commit_sha") or ""
+    if not ref_ok(base) or not SHA_RE.match(merged):
+        die(f"PR {pr.get('number')} is merged, but its base or merge sha fails the allowlist")
+    return base, merged
+
+
+def closed_line(pr, lost, remote_gone):
+    """The status line of a branch removed without a merge."""
+    what = f"PR #{pr['number']} closed unmerged" if pr else "no PR"
+    line = f"cleaned up: {what}" + (" (--discard)" if lost else "")
+    return line + (", remote branch deleted" if remote_gone else "")
+
+
+def branch_order(branch):
+    return int(branch.split("-", 1)[0]), branch
+
+
+def printable(text):
+    """A line holding names, paths or subjects from git: no control character reaches the terminal."""
+    return "".join(ch if ch.isprintable() else " " for ch in text)
+
+
+def issue_state(ctx, n):
+    """open or closed, or None when issues/<n> can't be read as an issue (none, a PR, another number). Any other
+    failure of the forge raises."""
+    try:
+        got = api_get(ctx, f"issues/{n}")
+    except ApiError as e:
+        if e.code == 404:
+            return None
+        raise
+    if not isinstance(got, dict) or got.get("number") != n or got.get("pull_request"):
+        return None
+    return got.get("state") if got.get("state") in ("open", "closed") else None
+
+
+def merge_commits(ctx, tips, exclude):
+    """Merge commits of tips that none of exclude holds: git cherry skips merges, so it can't say they are kept."""
+    out = git("rev-list", "--merges", "--oneline", *tips, "--not", *exclude, cwd=ctx.main)
+    return [f"merge commit not on the target: {ln}" for ln in out.splitlines()]
+
+
+def not_the_prs_head(ctx, branch, pr):
+    """Why a merged or closed PR must not decide this branch's fate, or None when it may: it is at the PR's head,
+    or else its issue is closed. A name used again (a fresh `devflow start`) has another tip and an open issue."""
+    head = (pr.get("head") or {}).get("sha") or ""
+    if SHA_RE.match(head) and git("rev-parse", f"refs/heads/{branch}", cwd=ctx.main) == head:
+        return None
+    state = issue_state(ctx, int(branch.split("-", 1)[0]))
+    if state == "closed":
+        return None
+    what = "its issue is open" if state == "open" else "its issue can't be read as an issue"
+    return f"{what} and the branch is not the head of PR #{pr.get('number')}"
+
+
+def prune_one(ctx, a, here, branch, pr):
+    """Check one branch and, with --yes, remove it right after. Returns (word, reason, error): word is `keep`,
+    `would remove` or `removed`; error says what failed after a removal. A failed check or removal raises."""
+    found = issue_branches(ctx).get(branch)  # read again: an earlier branch took time
+    if found is None:
+        return "keep", "the branch is gone already", None
+    wt, kind = found
+    trees = [t for t in worktree_list(ctx) if t[1] == branch or t[0] == wt]
+    if kind == "main":
+        return "keep", "checked out in the main checkout", None
+    if kind == "detached":
+        return "keep", "its worktree is on a detached HEAD", None
+    if any(locked for _, _, locked in trees):
+        return "keep", "its worktree is locked", None
+    if len(trees) > 1:
+        return "keep", f"checked out in {len(trees)} worktrees", None
+    if wt:
+        real = pathlib.Path(wt).resolve()
+        if here == real or real in here.parents:
+            return "keep", "the command runs from its worktree", None
+    have = wt if wt and pathlib.Path(wt).exists() else None
+    merged = bool(pr) and pr.get("merged") is True
+    if merged:
+        base, _ = merged_pr_refs(pr)
+        why = "merged"
+    elif pr:
+        if pr.get("state") == "open":
+            return "keep", "open PR", None
+        if pr.get("state") != "closed" or pr.get("merged") is not False:
+            die(f"PR {pr.get('number')}: can't read whether it is open, merged or closed")
+        base = (pr.get("base") or {}).get("ref") or ctx.default
+        why = "PR closed unmerged"
+    else:
+        state = issue_state(ctx, int(branch.split("-", 1)[0]))
+        if state is None:
+            return "keep", "no PR, and its issue can't be read as an issue", None
+        if state == "open":
+            return "keep", "no PR, and its issue is open", None
+        base = ctx.default
+        why = "no PR, issue closed"
+    if not merged and not a.abandoned:
+        return "keep", f"{why}: needs --abandoned", None
+    reused = not_the_prs_head(ctx, branch, pr) if pr else None
+    if reused:
+        return "keep", reused, None
+    if not ref_ok(base):
+        die(f"the base {base!r} fails the allowlist")
+    up = target_base(ctx, base)
+    remote = remote_head(ctx, branch) if a.remote or not merged else None
+    drop = a.remote and bool(remote)
+    tips = [f"refs/heads/{branch}"] + ([remote] if drop else [])
+    if merged:
+        lost = merged_lost(ctx, have, base, tips)
+        lost += merge_commits(ctx, tips, [f"refs/remotes/origin/{up}"])
+    else:
+        lost = unmerged_lost(ctx, have, branch, up, remote, a.remote)
+        kept_on = [remote] if remote and not a.remote else []
+        lost += merge_commits(ctx, tips, [f"refs/remotes/origin/{up}", *kept_on])
+    if lost:
+        more = f" (and {len(lost) - 1} more)" if len(lost) > 1 else ""
+        return "keep", f"would lose work: {lost[0]}{more}", None
+    if drop:
+        why += f", with origin/{branch}"
+    if not a.yes:
+        return "would remove", why, None
+    remove_branch(ctx, branch, wt)
+    errors = []
+    if drop and not attempt(lambda: delete_remote(ctx, branch, remote)):
+        errors.append("the remote branch was NOT deleted")
+        drop = False
+    if not merged:
+        n, line = int(branch.split("-", 1)[0]), closed_line(pr, [], drop)
+        if not attempt(lambda: update_status(ctx, n, [], line)):
+            errors.append("the status line was NOT written")
+    return "removed", why, ", ".join(errors) or None
+
+
+def try_prune(ctx, a, here, branch, pr):
+    """prune_one's answer, or None when the check or the removal failed (the error is printed already)."""
+    out = []
+    try:
+        ok = attempt(lambda: out.append(prune_one(ctx, a, here, branch, pr)))
+    except Exception as e:  # whatever it was, the other branches are still processed
+        print(printable(f"devflow: {branch}: {type(e).__name__}: {e}"), file=sys.stderr, flush=True)
+        return None
+    return out[0] if ok and out else None
+
+
+def cmd_prune(ctx, a, here):
+    git("fetch", "--prune", "origin", cwd=ctx.main)  # --prune: a base deleted on the server must not survive here
+    branches = issue_branches(ctx)
+    found = pulls_by_head(ctx, branches) if branches else {}
+    done, kept, failed = 0, 0, 0
+    for branch in sorted(branches, key=branch_order):
+        wt = branches[branch][0]
+        pr = pick_pr(found.get(branch))
+        answer = try_prune(ctx, a, here, branch, pr)
+        if answer:
+            word, why, error = answer
+        else:
+            why = "see the error above"
+            if run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=ctx.main).returncode:
+                why += "; the branch is gone"
+            elif wt and not pathlib.Path(wt).exists():
+                why += "; its worktree is gone"
+            word, error = "failed", None
+        if error:
+            why += f"; {error}"
+        print(printable(f"{word}  {branch}  {wt or '-'}  {pr_state(pr)}  {why}"), flush=True)
+        done += word in ("removed", "would remove")
+        kept += word == "keep"
+        failed += word == "failed" or bool(error)
+    last = f"{done} {'removed' if a.yes else 'to remove'}, {kept} kept"
+    if failed:
+        last += f", {failed} failed"
+    if done and not a.yes:
+        flags = "".join(f" --{f}" for f in ("abandoned", "remote") if getattr(a, f))
+        last += f"; to remove: devflow clean --prune{flags} --yes"
+    print(last, flush=True)
+    if failed:
+        sys.exit(1)
 
 
 def cmd_clean(ctx, a):
+    if a.prune:
+        if a.issue is not None or a.list or a.discard:
+            die("clean --prune takes no issue, --list or --discard", 2)
+    elif a.yes or a.abandoned:
+        die("--yes and --abandoned go with clean --prune", 2)
+    here = pathlib.Path.cwd().resolve()  # before the chdir: --prune keeps the worktree it runs from
     os.chdir(ctx.main)  # the worktree removed below must not be this process's cwd
+    if a.prune:
+        cmd_prune(ctx, a, here)
+        return
     branches = issue_branches(ctx)
     if a.list:
         if a.issue is not None or a.discard or a.remote:
             die("clean --list takes no issue, --discard or --remote", 2)
         found = pulls_by_head(ctx, branches) if branches else {}
-        for b in sorted(branches, key=lambda x: (int(x.split("-", 1)[0]), x)):
-            print(f"{b}  {branches[b][0] or '-'}  {pr_state(pick_pr(found.get(b)))}")
+        for b in sorted(branches, key=branch_order):
+            print(printable(f"{b}  {branches[b][0] or '-'}  {pr_state(pick_pr(found.get(b)))}"))
         return
     if a.issue is None:
-        die("clean needs an issue number, or --list", 2)
+        die("clean needs an issue number, --list or --prune", 2)
     mine = sorted(b for b in branches if b.startswith(f"{a.issue}-"))
     if not mine:
         die(f"no branch or worktree of issue {a.issue} in {ctx.main}")
@@ -1216,25 +1484,17 @@ def cmd_clean(ctx, a):
     pr = pick_pr(pulls_by_head(ctx, [branch]).get(branch))
     have = bool(wt) and pathlib.Path(wt).exists()
     if pr and pr.get("merged") is True:  # the merge path: the same steps `devflow merge` runs on a merged PR
-        base = (pr.get("base") or {}).get("ref") or ""
-        merged = pr.get("merge_commit_sha") or ""
-        if not ref_ok(base) or not SHA_RE.match(merged):
-            die(f"PR {pr.get('number')} is merged, but its base or merge sha fails the allowlist")
-        lost = worktree_lost(wt) if have else []  # the merge put the local commits on the base
+        base, merged = merged_pr_refs(pr)
         tip = remote_head(ctx, branch) if a.remote else ""
         if tip:  # a commit pushed to origin/<branch> after the merge would go with --remote
             git("fetch", "--prune", "origin", cwd=ctx.main)
-            have_base = run(["git", "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base}"], cwd=ctx.main)
-            up = base if have_base.returncode == 0 else ctx.default
-            for ln in git("cherry", f"origin/{up}", tip, cwd=ctx.main).splitlines():
-                if ln.startswith("+"):
-                    what = git("log", "-1", "--oneline", ln[2:].strip(), cwd=ctx.main)
-                    lost.append(f"commit not on origin/{up}: {what}")
+        # the merge put the local commits on the base, so only the remote's are checked
+        lost = merged_lost(ctx, wt if have else None, base, [tip] if tip else [])
         if lost and not a.discard:
             refuse(branch, lost)
         ok = attempt(lambda: post_merge(ctx, pr, branch, base, merged, False, wt, force=bool(lost)))
         if ok and tip and remote_head(ctx, branch):  # the server usually deleted it with the merge
-            if attempt(lambda: delete_remote(ctx, branch)):
+            if attempt(lambda: delete_remote(ctx, branch, tip)):
                 line = f"cleaned up: PR #{pr['number']} merged, remote branch deleted"
                 ok &= attempt(lambda: update_status(ctx, a.issue, [], line))
             else:
@@ -1252,34 +1512,14 @@ def cmd_clean(ctx, a):
         # a stacked PR's parent branch may be merged and deleted
         print(f"devflow: origin/{base} does not exist: checking against origin/{ctx.default}", file=sys.stderr)
         base = ctx.default
-    lost = worktree_lost(wt) if have else []
-    remote = git("ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=ctx.main).split()
-    on_remote = set()
-    if remote and SHA_RE.match(remote[0]):
-        on_remote = set(git("rev-list", remote[0], cwd=ctx.main).splitlines())
-    # --remote deletes origin/<branch>, so a commit only there is lost too, whether the local branch has it or not
-    tips = [branch] + ([remote[0]] if a.remote and remote and SHA_RE.match(remote[0]) else [])
-    seen = set()
-    for tip in tips:
-        for ln in git("cherry", f"origin/{base}", tip, cwd=ctx.main).splitlines():
-            sha = ln[2:].strip()
-            if ln.startswith("+") and sha not in seen and (a.remote or sha not in on_remote):
-                seen.add(sha)
-                what = git("log", "-1", "--oneline", sha, cwd=ctx.main)
-                where = f"origin/{base}" if a.remote else f"origin/{branch} nor origin/{base}"
-                lost.append(f"commit not on {where}: {what}")
+    remote = remote_head(ctx, branch)
+    lost = unmerged_lost(ctx, wt if have else None, branch, base, remote, a.remote)
     if lost and not a.discard:
         refuse(branch, lost)
-    if have:
-        git("worktree", "remove", *(["--force"] if lost else []), wt, cwd=ctx.main)
-    elif wt:
-        git("worktree", "prune", cwd=ctx.main)  # a worktree dir deleted by hand is still registered
-    git("branch", "-D", branch, cwd=ctx.main)
+    remove_branch(ctx, branch, wt, force=bool(lost))
     if a.remote and remote:
-        delete_remote(ctx, branch)
-    what = f"PR #{pr['number']} closed unmerged" if pr else "no PR"
-    line = f"cleaned up: {what}" + (" (--discard)" if lost else "")
-    line += ", remote branch deleted" if a.remote and remote else ""
+        delete_remote(ctx, branch, remote)
+    line = closed_line(pr, lost, a.remote and remote)
     print(f"devflow: {line}", flush=True)
     update_status(ctx, a.issue, [], line)
 
@@ -1515,6 +1755,9 @@ def parser():
     s.add_argument("issue", type=int, nargs="?")
     s.add_argument("--list", action="store_true", help="read-only: each issue branch, its worktree, PR and state")
     s.add_argument("--discard", action="store_true", help="remove even if work would be lost")
+    s.add_argument("--prune", action="store_true", help="every finished issue branch: a preview unless --yes")
+    s.add_argument("--abandoned", action="store_true", help="with --prune: branches of abandoned work too")
+    s.add_argument("--yes", action="store_true", help="with --prune: remove, not preview")
     s.add_argument("--remote", action="store_true", help="delete the remote branch too")
     s.set_defaults(fn=cmd_clean)
     s = sub.add_parser("prs", allow_abbrev=False, help="read-only: list the repo's PRs by state, newest first")

@@ -16,6 +16,20 @@ Moved from §3 of SKILL.md.
 - When the merged PR ends a stage (its OpenSpec change archived), the **handoff** skill files the next proposal's issue
   and launches its session.
 
+**Cleaning up without a merge** (Gitea). `devflow clean <issue>` removes one issue's worktree and branch;
+`devflow clean --list` shows them all. It keeps unsaved work unless `--discard`: ask the user first.
+
+`devflow clean --prune` does it for every issue branch. It is a preview until `--yes`, which an agent passes only when
+the user asked.
+
+- Removed: branches of merged PRs. `--abandoned` adds PRs closed unmerged, and branches with no PR whose issue is
+  closed. `--remote` deletes `origin/<branch>` too.
+- A branch that is not at its merged or closed PR's head (the name used again, or commits added since) goes only when
+  its issue is closed.
+- Kept, with the reason: an open PR; no PR and an open issue (another session may be working there); anything that
+  would lose work; the branch in the main checkout; a detached or locked worktree; the one the command runs from.
+- Exit 1 means a check or removal failed: read its `failed` line, or a `removed` line that says what was not done.
+
 **Stacked PRs** (work that splits into dependent changes):
 
 - Branch each one from the previous branch's tip, not from the target, in its own worktree
