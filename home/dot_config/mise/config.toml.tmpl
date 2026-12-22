@@ -45,7 +45,7 @@ wrangler = "latest"      # Cloudflare (npm): Workers, R2, DNS; token from CLOUDF
 # install/debian`, README "Fresh Debian install from USB"). From the personal Gitea; mise checks the tarball against the
 # release's SHA256SUMS. `cdisk iso build` and `iso write` need xorriso and udisks2 (desktop role).
 # renovate: datasource=gitea-releases depName=cwchen-twn/catopia-disk extractVersion=^v(?<version>.+)$
-"forgejo:cwchen-twn/catopia-disk" = { version = "1.0.0", api_url = "https://git.chenantunez.com/api/v1", bin = "cdisk" }
+"forgejo:cwchen-twn/catopia-disk" = { version = "1.0.1", api_url = "https://git.chenantunez.com/api/v1", bin = "cdisk" }
 {{- end }}
 {{- if and (eq .chezmoi.os "linux") .desktop }}
 # Runs the desktop system monitor (catopia-deskhud, chezmoi script 38): upstream's AppImage, which draws fully on

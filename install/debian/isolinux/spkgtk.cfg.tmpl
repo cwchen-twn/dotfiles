@@ -5,5 +5,5 @@ label installspk
 # The stock file times out (30 s) into the speech-enabled install; this copy times out after 5 s into the
 # unattended install (txt.cfg's first entry). menu.cfg includes this file last, so its timeout is the one in force.
 timeout 50
-ontimeout /install.amd/vmlinuz auto=true priority={{if eq .wifi_ssid "-"}}high{{else}}critical{{end}} cdrom-detect/retry=true file=/cdrom/preseed/preseed.cfg locale=en_US.UTF-8 keymap={{.keymap}} hostname={{.hostname}} initrd=/install.amd/initrd.gz --- quiet
+ontimeout /install.amd/vmlinuz auto=true priority={{if .wifi_ssid}}critical{{else}}high{{end}} cdrom-detect/retry=true file=/cdrom/preseed/preseed.cfg locale=en_US.UTF-8 keymap={{.keymap}} hostname={{.hostname}} initrd=/install.amd/initrd.gz --- quiet
 menu autoboot Press a key, otherwise the auto install (WIPES internal disk) starts in # second{,s}...
