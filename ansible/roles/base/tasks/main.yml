@@ -107,6 +107,11 @@
       ansible.builtin.apt: { name: firmware-realtek }
       when: ansible_facts['distribution'] == 'Debian'
 
+    # Read-only access to the whole journal (kernel, logind, NetworkManager), to diagnose sleep and Wi-Fi problems; from
+    # the next login. Not adm, which also opens other files in /var/log.
+    - name: Read the system journal without sudo
+      ansible.builtin.user: { name: "{{ user }}", groups: systemd-journal, append: true }
+
 # Memory: compressed swap in RAM (zram, ~3x on typical pages) used before the disk swap, and earlyoom so a runaway
 # browser tab gets killed instead of the whole machine freezing. Disk swap (hibernation) stays as the fallback.
 - name: Memory (zram + earlyoom)
