@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Regenerate the Neovim cheat sheet (~/.local/share/nvim/cheatsheet.html) whenever the nvim config or its plugin
-# lockfile changes, so it always matches the real keymaps. In Neovim: :Cheatsheet / <Space>ch.
+# Regenerate the Neovim cheat sheet (~/.local/share/nvim/cheatsheet.html) whenever the nvim config, its plugin
+# lockfile or zathura's man page changes, so it always matches the real keys. In Neovim: :Cheatsheet / <Space>ch.
 # nvim config hash: {{ range (glob (joinPath .chezmoi.sourceDir "dot_config/nvim/**/*")) }}{{ if not (stat .).isDir }}{{ include . | sha256sum }}{{ end }}{{ end }}
+{{- $zathuraMan := "/usr/share/man/man1/zathura.1.gz" }}
+# zathura manual hash: {{ if stat $zathuraMan }}{{ include $zathuraMan | sha256sum }}{{ else }}not installed{{ end }}
 set -uo pipefail
 export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
 command -v nvim >/dev/null 2>&1 || { echo "nvim not installed, skipping cheat sheet"; exit 0; }

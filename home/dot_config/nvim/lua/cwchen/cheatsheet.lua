@@ -1,6 +1,7 @@
 -- Cheat sheet generated from the live config: every mapping that has a description (LazyVim's, the plugins' and
--- ours), grouped by which-key's groups, plus the LSP keys and the nvim-tree panel keys. Nothing is hand-written, so it
--- can't go stale.
+-- ours), grouped by which-key's groups, plus the LSP keys, the nvim-tree panel keys and, where zathura is installed,
+-- the PDF viewer's keys from its man page. Apart from the few git graph rows nothing is hand-written, so it can't go
+-- stale.
 --   :Cheatsheet          regenerate from this session and open it in the browser   (<leader>ch)
 --   headless (chezmoi):  nvim --headless -c 'lua require("cwchen.cheatsheet").headless()'
 local M = {}
@@ -175,6 +176,97 @@ local function tree_keys()
 	return rows
 end
 
+local ZATHURA_GROUPS = { "General", "Index mode", "Mouse bindings" } -- the other modes only repeat General's keys
+local ROFF = { ["-"] = "-", ["&"] = "", e = "\\", ["(aq"] = "'", ["(dq"] = '"' }
+local ZATHURA_NAMES = { space = "Space", Escape = "Esc", Return = "Enter", BackSpace = "Backspace" }
+
+local function unroff(s)
+	local function sub(e)
+		return ROFF[e] or error("unknown roff escape \\" .. e, 0)
+	end
+	return (s:gsub("\\f[BIRP]", ""):gsub("\\(%(..)", sub):gsub("\\([^(])", sub))
+end
+
+-- "^r" -> "Ctrl-r", "<S-space>" -> "Shift-Space", "gg" -> "g g" (like the rest of the sheet); names stay whole
+local function zathura_key(k)
+	k = k:gsub("^%^(.)", "Ctrl-%1"):gsub("^<(.+)>$", "%1"):gsub("%f[%a]S%-", "Shift-")
+	k = k:gsub("%a+", ZATHURA_NAMES)
+	return (k:gsub("^([gmnz'])(.)$", "%1 %2"))
+end
+
+-- Rows of the manual's "MOUSE AND KEY BINDINGS" section, in its order: a group name at the outer indent, then entries
+-- of .TP, .B <keys> and description lines. Anything else raises, so a new layout is reported instead of half-listed.
+local function parse_zathura(lines)
+	local rows, found, inside, depth, group, row = {}, {}, false, 0, nil, nil
+	local wanted = {}
+	for _, g in ipairs(ZATHURA_GROUPS) do
+		wanted[g] = true
+	end
+	for _, line in ipairs(lines) do
+		if line:find("^%.SH ") then
+			if inside then
+				break
+			end
+			inside = line:find("MOUSE AND KEY BINDINGS", 1, true) ~= nil
+		elseif inside then
+			local req, arg = line:match("^%.(%a+)%s*(.*)")
+			if req == "INDENT" then
+				depth = depth + 1
+			elseif req == "UNINDENT" then
+				depth, row = depth - 1, nil
+			elseif req == "TP" then
+				row = nil
+			elseif req == "B" and not row then
+				local keys = vim.tbl_map(zathura_key, vim.split(unroff(arg), ", ", { plain = true }))
+				row = { keys = keys, desc = "", group = group }
+				if wanted[group] then
+					found[group] = true
+					table.insert(rows, row)
+				end
+			elseif req ~= "sp" and req ~= "br" then
+				if line:find("^[.']") or (depth > 0 and not row) then
+					error("unexpected line in the manual: " .. line, 0)
+				elseif depth == 0 then
+					group = unroff(line)
+				else
+					row.desc = vim.trim(row.desc .. " " .. unroff(line))
+				end
+			end
+		end
+	end
+	for _, g in ipairs(ZATHURA_GROUPS) do
+		if not found[g] then
+			error("no " .. g .. " keys in the manual", 0)
+		end
+	end
+	return rows
+end
+
+-- nil without zathura; nil and the reason when its manual can't be read or parsed
+local function zathura_keys()
+	if vim.fn.executable("zathura") == 0 then
+		return nil
+	end
+	local ok, res = pcall(function()
+		-- stdout only: man warns on stderr (a locale that isn't generated) and still finds the page
+		local man = vim.system({ "man", "-w", "1", "zathura" }, { text = true }):wait()
+		local path = vim.split(man.stdout, "\n")[1]
+		if man.code ~= 0 or path == "" then
+			error("man -w 1 zathura found no manual", 0)
+		end
+		local page = vim.system({ "gzip", "-dcf", path }, { text = true }):wait()
+		if page.code ~= 0 then
+			error("can't read " .. path, 0)
+		end
+		local lines = vim.split(page.stdout, "\n", { trimempty = true })
+		return parse_zathura(lines)
+	end)
+	if ok then
+		return res
+	end
+	return nil, tostring(res)
+end
+
 local function lazyvim_version()
 	local ok, lock = pcall(function()
 		return vim.json.decode(table.concat(vim.fn.readfile(vim.fn.stdpath("config") .. "/lazy-lock.json"), "\n"))
@@ -195,7 +287,7 @@ section{break-inside:avoid;background:var(--panel);border:1px solid var(--line);
 h2{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
 table{width:100%;border-collapse:collapse}td{padding:3px 0;vertical-align:top;border-top:1px solid var(--line)}tr:first-child td{border-top:0}
 td.k{white-space:nowrap;padding-right:10px;width:1%}kbd{font:12px/1.2 ui-monospace,monospace;color:var(--key);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
-.m{color:var(--muted);font-size:11px;margin-left:4px}.intro{max-width:1400px;margin:0 auto 16px;color:var(--muted)}
+td.w{white-space:normal;width:45%}td.w kbd{display:inline-block}.m{color:var(--muted);font-size:11px;margin-left:4px}.intro{max-width:1400px;margin:0 auto 16px;color:var(--muted)}
 @media print{body{background:#fff;color:#000;padding:0;font-size:10px}input,.intro{display:none}main{columns:3}section{border:1px solid #ccc}kbd{color:#000;background:#fff}}
 ]]
 
@@ -265,6 +357,29 @@ function M.write(bufnr)
 		end
 		table.insert(h, "</table></section>")
 	end
+	local zathura, zathura_err = zathura_keys()
+	if zathura or zathura_err then
+		table.insert(h, "<section><h2>PDF viewer (zathura)</h2><table>")
+		if zathura_err then
+			table.insert(
+				h,
+				"<tr><td>Keys not listed: " .. esc(zathura_err) .. ". See <kbd>man zathura</kbd>.</td></tr>"
+			)
+		end
+		-- up to six keys in a row: one <kbd> each, in a column that wraps (class w)
+		for _, r in ipairs(zathura or {}) do
+			table.insert(
+				h,
+				string.format(
+					"<tr><td class='k w'><kbd>%s</kbd>%s</td><td>%s</td></tr>",
+					table.concat(vim.tbl_map(esc, r.keys), "</kbd> <kbd>"),
+					r.group ~= "General" and ("<span class=m>" .. esc(r.group) .. "</span>") or "",
+					esc(r.desc)
+				)
+			)
+		end
+		table.insert(h, "</table></section>")
+	end
 	-- Flog's keys exist only inside its buffer (ftplugin and our gD), so a live scan of normal buffers misses them
 	table.insert(h, "<section><h2>git graph (Space g v)</h2><table>")
 	for _, r in ipairs({
@@ -280,13 +395,16 @@ function M.write(bufnr)
 	table.insert(h, "</main><script>" .. JS .. "</script></body></html>")
 	vim.fn.mkdir(vim.fn.fnamemodify(M.path, ":h"), "p")
 	vim.fn.writefile(vim.split(table.concat(h, "\n"), "\n"), M.path)
-	return M.path, #rows
+	return M.path, #rows, zathura_err
 end
 
 -- From a running session: include the LSP keys of the current buffer when a server is attached.
 function M.open()
-	local path, n = M.write(vim.api.nvim_get_current_buf())
+	local path, n, err = M.write(vim.api.nvim_get_current_buf())
 	vim.notify(string.format("Cheat sheet: %d mappings -> %s", n, path))
+	if err then
+		vim.notify("Cheat sheet: zathura's keys not listed: " .. err, vim.log.levels.WARN)
+	end
 	vim.ui.open(path)
 end
 
@@ -313,8 +431,10 @@ function M.headless()
 		return #vim.lsp.get_clients({ bufnr = buf }) > 0
 	end, 500)
 	vim.wait(1000) -- let LspAttach handlers set their keys
-	local path, n = M.write(buf)
-	io.stdout:write(string.format("cheat sheet: %d mappings -> %s\n", n, path))
+	local path, n, err = M.write(buf)
+	-- one line: the chezmoi script keeps only the last
+	local note = err and (" (zathura's keys not listed: " .. err .. ")") or ""
+	io.stdout:write(string.format("cheat sheet: %d mappings -> %s%s\n", n, path, note))
 	vim.fn.delete(tmp)
 	vim.cmd("qa!")
 end
