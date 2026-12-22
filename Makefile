@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/mermaid-render
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/mermaid-render test/sleep-hook test/hibernate
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
@@ -97,6 +97,16 @@ test/shell-files:
 .PHONY: test/mermaid-render
 test/mermaid-render:
 	scripts/mermaid-render-test.sh
+
+##test/sleep-hook: The MacBook sleep hook waits for a starting Wi-Fi driver, retries, and reports a failed hibernation; a hook that doesn't wait fails the suite
+.PHONY: test/sleep-hook
+test/sleep-hook:
+	scripts/sleep-hook-test.sh
+
+##test/hibernate: hibernate.sh on a fake machine: upgrade from a small partition, rerun, swapoff and fallocate failures, a full disk, a big partition (skipped outside Linux)
+.PHONY: test/hibernate
+test/hibernate:
+	scripts/hibernate-test.sh
 
 ##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
 .PHONY: audit

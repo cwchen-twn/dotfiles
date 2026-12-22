@@ -71,7 +71,7 @@ ask USERNAME_NEW "Username" "$USER"
 ask FULLNAME "Full name" "$(getent passwd "$USER" | cut -d: -f5 | cut -d, -f1)"
 ask TIMEZONE "Timezone" "$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)"
 ask KEYMAP "Keyboard layout (xkb)" us
-ask SWAP_GB "Swap size in GB (>= the target's RAM to hibernate)" 16
+ask SWAP_GB "Swap partition in GB (below the target's RAM + 16, hibernation uses a /swapfile)" 16
 # shellcheck disable=SC2153 # SWAP_GB is set by ask (printf -v)
 [[ $SWAP_GB =~ ^[0-9]+$ ]] && [ "$SWAP_GB" -gt 0 ] || {
     echo "swap size must be a whole number of GB" >&2

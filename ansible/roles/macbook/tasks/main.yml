@@ -377,11 +377,15 @@
   ansible.builtin.apt: { name: [pipewire, wireplumber], state: absent }
   when: not pipewire_pulse.stat.exists
 
-# Hibernation: resume from a swap partition >= RAM, or create a RAM + 2 GB /swapfile. Same script as the standalone one.
+# Hibernation: resume from a swap partition >= RAM + 16 GB, or create a /swapfile of that size. Same script as the
+# standalone one.
 - name: Hibernation (swap + resume device)
   ansible.builtin.script: "{{ playbook_dir }}/../install/debian/hibernate.sh"
   register: hibernate
   changed_when: "'CHANGED' in hibernate.stdout"
+  # A full disk or a failed swapoff leaves hibernation as it was: show the error, but still install the sleep hook, the
+  # notification, earlyoom and the lid policy below.
+  ignore_errors: true
 
 # The Broadcom Wi-Fi driver (brcmfmac) doesn't survive the chip losing power, so the hook unloads it before every sleep
 # and loads it again after (Wi-Fi reconnects ~5 s after wake-up, like at boot). Seen on a MacBookPro12,1 (Debian 13,
@@ -392,36 +396,13 @@
 # Before unloading, the hook pins the card and its PCIe bridge in D0 (power/control=on). On battery TLP sets them to
 # runtime PM "auto", so the card, once unbound, drops to D3cold, and after any sleep the firmware never powers it back:
 # "Unable to change power state from D3cold to D0, device inaccessible", no Wi-Fi until a reboot.
+# Going from suspend to hibernate, the hook's post loads the driver and its pre unloads it within a second: pre waits
+# for the driver to finish starting (#442).
 - name: Sleep hook (Wi-Fi driver out during any sleep)
   ansible.builtin.copy:
+    src: sleep-hook
     dest: /usr/lib/systemd/system-sleep/50-dotfiles-macbook
     mode: "0755"
-    content: |
-      #!/bin/sh
-      # Managed by the dotfiles (ansible macbook role). $1: pre|post, $2: the sleep verb;
-      # SYSTEMD_SLEEP_ACTION: the phase of suspend-then-hibernate (suspend, hibernate, ...).
-      modules="brcmfmac_wcc brcmfmac"   # brcmfmac_wcc uses brcmfmac: unload it first
-      state=/run/dotfiles-sleep-modules
-      case "$1/${SYSTEMD_SLEEP_ACTION:-$2}" in
-          pre/*)
-              : > "$state"
-              # Keep the card and its bridge powered while unbound (no D3cold); TLP re-applies its setting after resume.
-              for d in /sys/bus/pci/drivers/brcmfmac/0000:*; do
-                  [ -e "$d" ] || continue
-                  d=$(readlink -f "$d")
-                  echo on > "$d/power/control"
-                  echo on > "$(dirname "$d")/power/control"
-              done
-              for m in $modules; do
-                  grep -q "^$m " /proc/modules || continue
-                  echo "$m" >> "$state"
-                  modprobe -r "$m" || logger -t sleep-hook "could not unload $m: resume may hang"
-              done ;;
-          post/*)
-              [ -f "$state" ] || exit 0
-              for m in $(cat "$state"); do modprobe "$m"; done
-              rm -f "$state" ;;
-      esac
 
 # The touchpad comes back as a new input device after any sleep; linux-3-finger-drag keeps reading the old one
 # (no error, so Restart=on-failure never fires). Restart it once user sessions are thawed: a unit ordered after
@@ -448,6 +429,69 @@
 
 - name: Enable it
   ansible.builtin.systemd_service: { name: dotfiles-after-sleep.service, enabled: true, daemon_reload: "{{ after_sleep.changed }}" }
+
+# A failed hibernation wakes straight back to the lock screen, so it says so, in a notification that stays until
+# dismissed. Two triggers: OnFailure of a plain hibernate (the low-battery one too), and the sleep hook for
+# suspend-then-hibernate, which goes back to suspend instead of failing.
+# yamllint disable rule:line-length
+- name: Failed hibernation notification
+  block:
+    - name: Notify-send
+      ansible.builtin.apt: { name: libnotify-bin }
+
+    - name: Drop-in directory of the hibernate service
+      ansible.builtin.file: { path: /etc/systemd/system/systemd-hibernate.service.d, state: directory, mode: "0755" }
+
+    - name: Unit and its trigger
+      ansible.builtin.copy:
+        dest: "{{ item.dest }}"
+        mode: "0644"
+        content: "{{ item.content }}"
+      loop:
+        - dest: /etc/systemd/system/dotfiles-hibernate-failed.service
+          content: |
+            # Managed by the dotfiles (ansible macbook role)
+            [Unit]
+            Description=Tell the logged-in users that hibernation failed (dotfiles)
+            # Queued by the sleep hook while user sessions are frozen: run once the sleep service is done.
+            After=systemd-suspend-then-hibernate.service
+
+            [Service]
+            Type=oneshot
+            ExecStart=/bin/sh -c 'loginctl list-users --no-legend | while read -r _ u _; do systemd-run --quiet --collect --machine="$$u@.host" --user notify-send --urgency=critical --expire-time=0 "Hibernation failed" "The machine did not hibernate. See journalctl -b -t systemd-sleep -t kernel" </dev/null || true; done'
+        - dest: /etc/systemd/system/systemd-hibernate.service.d/50-dotfiles-notify.conf
+          content: |
+            # Managed by the dotfiles (ansible macbook role)
+            [Unit]
+            OnFailure=dotfiles-hibernate-failed.service
+      loop_control: { label: "{{ item.dest }}" }
+
+    # Every run (it never reports a change): a play that died after the copy would otherwise never reload.
+    - name: Reload systemd
+      ansible.builtin.systemd_service: { daemon_reload: true }
+# yamllint enable rule:line-length
+
+# earlyoom acts below 10% free swap by default: with about 36 GB of swap a runaway app could fill the room the image
+# needs first. A percentage, not -S <KiB>: earlyoom refuses to start when the value is above the total swap.
+- name: Earlyoom leaves swap for the hibernation image
+  block:
+    - name: Drop-in directory of earlyoom
+      ansible.builtin.file: { path: /etc/systemd/system/earlyoom.service.d, state: directory, mode: "0755" }
+
+    - name: Act at 45% free swap, force-kill at 22%
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/earlyoom.service.d/50-dotfiles-swap.conf
+        mode: "0644"
+        content: |
+          # Managed by the dotfiles (ansible macbook role). $EARLYOOM_ARGS comes from /etc/default/earlyoom (base role).
+          [Service]
+          ExecStart=
+          ExecStart=/usr/bin/earlyoom $EARLYOOM_ARGS -s 45,22
+      register: earlyoom_swap
+
+    - name: Restart earlyoom  # noqa: no-handler  inline on purpose
+      ansible.builtin.systemd_service: { name: earlyoom, state: restarted, daemon_reload: true }
+      when: earlyoom_swap.changed
 
 # Lid closed: suspend, then hibernate after 2 h asleep (or earlier if the battery runs low) on battery; plain
 # suspend on AC. Wake from suspend takes ~1 s, from hibernation ~30 s but costs no battery. logind applies this
