@@ -11,11 +11,11 @@ then the repo's **Git profile** (below); then these defaults.
 **Ready to push.** Commit, push the issue branch and open its **draft** PR/MR without asking, once all of these hold:
 
 1. `make lint` passed on every commit (pre-commit hook), and the gate passes on the push (pre-push hook).
-2. The reviews the change needs found no blockers: `/code-review` on the diff; `infra-reviewer` for infra or CI;
-   `/security-review` when auth, input handling, secrets or crypto changed. Every finding is fixed, or listed in the
-   PR body. Give `/code-review` its target explicitly, the three-dot range from the target branch
-   (`origin/<target>...<branch>`), and check which diff it reviewed before counting an empty result as "no blockers"
-   ([references/review-range.md](references/review-range.md)).
+2. The reviews the change needs found no blockers: `/code-review medium` on the diff (`high` if risky, never `low`);
+   `infra-reviewer` for infra or CI; `/security-review` when auth, input handling, secrets or crypto changed. Every
+   finding is fixed, or listed in the PR body. Give `/code-review` the three-dot range from the target branch
+   (`origin/<target>...<branch>`), and check which diff it reviewed before an empty result counts.
+   Levels, ranges: [references/review-range.md](references/review-range.md).
 3. The branch is the issue's branch, never the default or maintenance one, and the push names it:
    `git push -u origin <branch>`. The server refuses pushes to those branches (renovate-config, "Branch
    protection"), and a push that can carry a tag asks (settings rules). The first push is plain; after a

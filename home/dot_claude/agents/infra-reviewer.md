@@ -3,6 +3,7 @@ name: infra-reviewer
 description: Reviews infrastructure changes (Terraform/OpenTofu, Helm charts and values, Ansible, Kubernetes manifests, Gitea/GitHub/GitLab CI workflows, Cloudflare config) using read-only checks. It flags destroys and replacements, secret leaks, and violations of the repo's CLAUDE.md invariants. Use before committing any infra diff. Never applies, deploys or edits.
 tools: Bash, Read, Grep, Glob
 model: sonnet
+effort: high
 color: orange
 permissionMode: plan
 ---

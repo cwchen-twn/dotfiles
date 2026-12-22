@@ -50,8 +50,9 @@ Moved from §1 of SKILL.md (step 1, "Issue").
 
 **A slice of more than about 10 tasks goes to the implementer in rounds by task group from the start,** named in the
 brief's Steps (pure packages, then a command, then its e2e). One round per session turn, with `/code-review` on each
-round's commit range (`review-range.md`) before the next. In cwchen-twn/catopia-disk#15 round 1 got all 30 tasks and
-ran out of context halfway, and the fresh brief per round that followed worked well. Example: cwchen-twn/dotfiles#271.
+round's commit range before the next, at the level `review-range.md` gives that round. In cwchen-twn/catopia-disk#15
+round 1 got all 30 tasks and ran out of context halfway, and the fresh brief per round that followed worked well.
+Example: cwchen-twn/dotfiles#271.
 
 **Check the brief against the remote before planning.** Run `git fetch origin` and compare the brief's claims with
 `origin/<target>`, not the local checkout: a stale checkout makes a brief describe work that has already landed. In

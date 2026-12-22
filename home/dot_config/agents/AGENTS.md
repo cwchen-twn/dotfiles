@@ -69,7 +69,7 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   1. Put the plan in the issue body in the brief format (git-flow §1: Goal, Acceptance criteria, Risk tier,
      `Merge:` line, Steps), and create the issue's worktree.
   2. Post the issue's status comment, and edit it in place at each milestone (git-flow §1).
-  3. Hand the `implementer` (Sonnet) the issue number, the worktree's absolute path and the issue body, and wait. It
+  3. Hand the `implementer` the issue number, the worktree's absolute path and the issue body, and wait. It
      edits, runs the gate and commits; it never pushes or comments. The brief names no model for the Co-Authored-By
      line: the implementer ends its commits with its own session's.
   4. Review its diff and report: "Before a PR" below. Fix small findings yourself, or resume it with `SendMessage`.
@@ -102,7 +102,7 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   - benchmarks measure the query, not the fixture (`ANALYZE` first);
   - a name read from git or a remote is allowlisted before it lands in a command, in any language (`rules/shell.md`).
 - **Before a PR:**
-  - `/code-review` on the diff;
+  - `/code-review medium` on the diff, `high` if risky, never `low`;
   - `/security-review` when auth, input handling, secrets or crypto changed;
   - `infra-reviewer` for infra diffs;
   - for code that runs privileged or shares a host namespace or mount (a `--privileged` test container,
@@ -121,5 +121,5 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
 
   The `Merge: ask` cases are the tier 4 list. A brief's **Risk tier** is the highest tier the change itself touches:
   a docs fix is 3 (it only needs to land), a change to hooks, permissions or deploys is 4, so `Merge: ask`.
-- **Usage limits are shared.** Subagents run on Sonnet or Haiku. Keep the main context lean: delegate noisy output and
-  `/compact` at natural breakpoints, rather than relying on a huge context.
+- **Usage limits are shared.** Agents run Sonnet or Haiku; `/code-review` and `codebase-memory*`, the session's
+  model. Stay lean: delegate noisy output, `/compact` at breakpoints.

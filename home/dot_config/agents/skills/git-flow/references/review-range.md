@@ -16,3 +16,19 @@ Moved from "Ready to push" in SKILL.md (item 2).
    A review that overlaps the next round gets fixed hashes (`<base-sha>...<tip-sha>`), not the branch name, which
    would pull the next round's commits in mid-review. Example: #280, where round 3 started while round 2's
    `/code-review` ran on `08c711d...8d8eaaf`.
+
+## The level
+
+Always type the level: without one, `/code-review` reuses the last level typed, even in another session, so the
+gate's depth is an accident.
+
+- **`medium`** is the default.
+- **`high`** for hooks, permissions, auth, secrets, code that runs privileged or touches the host, and anything that
+  deletes data.
+- **`low`** never counts as the gate, whatever it returns.
+- A fix round reviews only the fix's range (`<reviewed-sha>...<tip-sha>`), at the level the change itself needs: a fix
+  to a hook or guard is reviewed at `high` too.
+
+The review runs on the main session's model, so a level is also a cost: `high` was about half of the review cost.
+Example: in 30 days of local transcripts (#448, mostly Opus 5.5), 53 of 82 `low` runs came back empty, 46 of them
+after two tool calls or fewer, and none of the 291 runs at another level or with none typed did.

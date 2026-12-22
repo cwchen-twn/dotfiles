@@ -35,5 +35,5 @@ jq -n --rawfile c <file> --arg ev PreToolUse --arg id t1 --arg cwd "$PWD" \
 A case that should report fails when the hook prints nothing. Example: `scripts/check-main-worktree-state.sh`.
 
 **After fixing review findings in a guard or hook, review the fix commit's own range** before pushing, not only the
-whole branch: `/code-review` on `<before>...<after>`, pinned to the two hashes. In #293 the branch review's fixes
+whole branch: `/code-review high` on `<before>...<after>`, pinned to the two hashes. In #293 the branch review's fixes
 (8a9e1a6) had 3 regressions that only the range review caught.

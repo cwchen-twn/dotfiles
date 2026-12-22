@@ -252,7 +252,10 @@ IDE extensions and the desktop app ignore `CLAUDE_CONFIG_DIR` and keep using the
 - **Browsers:** every browser tool drives the installed Brave, so nothing downloads a second Chromium. A machine
   without Brave gets Playwright's Chromium for e2e-tester from the script, and perf-auditor there needs Chrome.
 - **Agent-scoped MCP servers** start only when their agent runs, so they cost nothing while idle. The main
-  session runs Opus; the agents run Sonnet or Haiku, because subagents draw on the same usage limits.
+  session runs Opus; the agents run Sonnet or Haiku, because subagents draw on the same usage limits
+  (`infra-reviewer` at `high` effort, since it is a safety gate). The `codebase-memory*` agents set no
+  model and `/code-review` takes none, so both run on the main session's model: a review's level is chosen on purpose
+  (git-flow `references/review-range.md`).
 - **Language servers are installed by `chezmoi apply`**: `run_onchange_after_35-nvim-mason.sh` reruns whenever the
   nvim config changes, installs every Mason package the config declares (headless, `cwchen.util.mason_sync`), and
   repairs half-finished installs. Run it by hand in nvim with `:lua require("cwchen.util.mason_sync").run()`.
