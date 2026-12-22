@@ -64,20 +64,21 @@ type = "size"
 default = "16G"
 min = "1G"
 
-# cdisk 1.0.0 refuses an empty text value and always asks a secret, so "no Wi-Fi" is the SSID "-": the preseed then
-# drops the Wi-Fi answers and the boot menus run the installer at priority high, so it asks for the network on the
-# target. The Wi-Fi password is still asked, and ignored.
+# No SSID: the preseed drops the Wi-Fi answers and the boot menus run the installer at priority high, so it asks for the
+# network on the target. The Wi-Fi password is asked only with an SSID. Both keys need cdisk 1.0.1.
 [[field]]
 key = "wifi_ssid"
-prompt = "Wi-Fi SSID (- to choose the network on the target)"
+prompt = "Wi-Fi SSID"
 type = "text"
-hint = "the network name, or - for none"
+optional = true
+hint = "the network name; empty: choose it on the target"
 
 [[field]]
 key = "wifi_pass"
-prompt = "Wi-Fi password (anything when the SSID is -)"
+prompt = "Wi-Fi password"
 type = "text"
 secret = true
+when = "wifi_ssid"
 
 [[field]]
 key = "password"
