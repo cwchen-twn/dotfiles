@@ -1,4 +1,4 @@
-# The stock trixie netinst grub.cfg with one entry first: the unattended install, the default after 5 seconds. Everything
+# The stock testing (forky) netinst grub.cfg with one entry first: the unattended install, the default after 5 seconds. Everything
 # after it is the stock menu, so the manual installs stay one keypress away.
 set default=0
 set timeout=5
@@ -17,8 +17,6 @@ if loadfont $font ; then
   insmod video_cirrus
   insmod gfxterm
   insmod png
-  # Added as a workaround for #1110759
-  echo "Loading bootloader..."
   terminal_output gfxterm
 fi
 

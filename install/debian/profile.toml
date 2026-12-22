@@ -1,21 +1,24 @@
 # The unattended Debian installer ISO (forky + LXQt on Wayland, preseeded), built by catopia-disk:
 #   cdisk iso build install/debian [--write sdX]
-# The base is the current stable netinst (its kernel and firmware know the MacBook); the system it installs is forky.
+# The base is Debian's weekly testing netinst, so the installer, its kernel and its components (udebs) are forky's, the
+# system it installs and the one this repo runs. A stable netinst won't do: its installer sets the target to its own
+# release (stable) whatever the preseed's mirror/suite says.
 # The repo is public, so this file holds no personal value: the user name, full name, Wi-Fi and password are asked for
 # (or come from ~/.config/catopia-disk/config.toml, CATOPIA_DISK_<KEY> or --set; the two secrets only from the form).
 name = "debian"
-description = "Debian forky + LXQt on Wayland, from the current stable netinst, preseeded"
-output = "debian-{{.version_major}}-{{.hostname}}.iso"
+description = "Debian forky + LXQt on Wayland, from the weekly testing netinst, preseeded"
+output = "debian-{{.release}}-{{.hostname}}.iso"
 
 [base]
-mirror = "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/"
+mirror = "https://cdimage.debian.org/cdimage/weekly-builds/amd64/iso-cd/"
 checksums = "SHA256SUMS"
-iso = 'debian-(?P<version>\d+\.\d+\.\d+)-amd64-netinst\.iso'
+# The testing image has no version number: "testing" is the version, and a new weekly build replaces the cached copy
+# (cdisk downloads again when the cached ISO no longer matches SHA256SUMS).
+iso = 'debian-(?P<version>testing)-amd64-netinst\.iso'
 
-# The installer loads its components (udebs) from the netinst's own release; the target is forky (preseed). The first
-# release is the default: pick the one that matches the netinst's major version (--set release=forky for Debian 14).
+# The installer's components (udebs) and the target both come from forky (preseed: mirror/suite, mirror/udeb/suite).
+# When forky becomes stable, the weekly testing image moves on to the next release: add it here and in the preseed.
 [releases]
-trixie = "trixie"
 forky = "forky"
 
 [[field]]

@@ -1,5 +1,5 @@
 #_preseed_V1
-# Unattended Debian testing (forky) + LXQt on Wayland, from the stable netinst. Rendered by catopia-disk
+# Unattended Debian testing (forky) + LXQt on Wayland, from the weekly testing netinst. Rendered by catopia-disk
 # (cdisk iso build install/debian, a Go template): the values (Wi-Fi, password hash) only ever exist in the generated ISO,
 # never in this public repo.
 # WARNING: wipes the first non-USB disk without asking.
@@ -29,7 +29,7 @@ d-i mirror/http/hostname string deb.debian.org
 d-i mirror/http/directory string /debian
 d-i mirror/http/proxy string
 # The target is forky (by codename, so the machine becomes Debian 14 stable at release, #57); the installer's own
-# components stay on the netinst's release, whose kernel they match.
+# components come from the same release as the testing netinst, whose kernel they match.
 d-i mirror/suite string forky
 d-i mirror/udeb/suite string {{.suite}}
 
