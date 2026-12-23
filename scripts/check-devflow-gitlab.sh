@@ -655,20 +655,47 @@ t lessons-404 1 "devflow: GET $P/merge_requests/1: HTTP 404: *" "$q_mr" -- lesso
 
 # -- ci-wait --
 ci_case() { # ci_case <case> <want status> <word> <reads of the MR> <fixture...>: the first one is read for the head
-    local name=$1 want=$2 word=$3 reads=$4 first=$5
+    # PIPES: the answer of the MR's list of pipelines, asked from the third read on that shows none for the head
+    local name=$1 want=$2 word=$3 reads=$4 first=$5 sha reqs i
     shift 4
     mk "$name"
+    case $first in /*) sha=$(sha_of "$first") ;; *) sha=$(sha_of "$G/$first") ;; esac
     ROUTES=$(mr_routes "$@")
+    reqs=$(times "$reads" "$q_mr")
+    if [ -n "${PIPES:-}" ]; then
+        ROUTES+=$'\n'"$q_pipes 200 $PIPES"
+        reqs=$(times 4 "$q_mr")
+        for ((i = 4; i <= reads; i++)); do
+            [ "$i" = 4 ] || reqs+=$'\n'$q_mr
+            reqs+=$'\n'$q_pipes
+        done
+    fi
     EXTRA_ENV=("${fast[@]}")
-    [ "$want" != 0 ] || case $first in /*) WANT_PREV=$(sha_of "$first") ;; *) WANT_PREV=$(sha_of "$G/$first") ;; esac
-    t "$name" "$want" "$word" "$(times "$reads" "$q_mr")" -- ci-wait 1
+    [ "$want" != 0 ] || WANT_PREV=$sha
+    t "$name" "$want" "$word" "$reqs" -- ci-wait 1
 }
 ci_case ci-success 0 success 2 mr-ci-success.json
 ci_case ci-failed 0 failure 2 mr-ci-failed.json
 ci_case ci-canceled 0 failure 4 mr-ci-running.json mr-ci-running.json mr-ci-canceling.json mr-ci-canceled.json
 ci_case ci-skipped 0 no-ci 2 mr-ci-skipped.json
 ci_case ci-optional 0 no-ci 2 mr-ci-optional.json
+PIPES=pipelines-none.json
 ci_case ci-none 0 no-ci 4 mr-ci-none.json
+PIPES=pipelines-filtered.json
+ci_case ci-filtered 0 no-ci 4 mr-ci-filtered.json # the push made no pipeline: GitLab shows the one before for good
+vary pipelines-head.json pipelines-filtered.json "d[0]['sha'] = '$(sha_of "$G/mr-ci-filtered.json")'"
+PIPES=$v/pipelines-head.json # it has one, which the MR doesn't show yet
+ci_case ci-not-shown 0 timeout 6 mr-ci-filtered.json
+PIPES=user.json
+ci_case ci-pipes-shape 1 error 4 mr-ci-none.json
+says ci-pipes-shape "devflow: PR 1: the answer is not a list of its pipelines"
+for s in merge train; do # a merged result's pipeline that the MR doesn't show yet: running, so not no-ci
+    vary "pipelines-$s.json" pipelines-filtered.json "d[:] = d[:1]; d[0]['ref'] = 'refs/merge-requests/1/$s'"
+    PIPES=$v/pipelines-$s.json
+    ci_case "ci-result-hidden-$s" 1 error 4 mr-ci-none.json
+    says "ci-result-hidden-$s" "devflow: PR 1: its pipeline ran on a merged result, not on its head: the user reads CI and merges"
+done
+PIPES=
 ci_case ci-timeout 0 timeout 6 mr-ci-running.json
 ci_case ci-manual 1 error 2 mr-ci-manual.json
 says ci-manual "devflow: PR 1: pipeline 1020 is blocked on a manual job: run it, then wait again"
@@ -687,7 +714,15 @@ ci_case ci-nofield 1 error 2 "$v/mr-ci-nofield.json"
 # the pipeline of another commit: never the head's, passed or not
 for s in success failed skipped manual; do
     vary "mr-ci-other-$s.json" "mr-ci-$s.json" 'd["head_pipeline"]["sha"] = "0" * 40'
+    PIPES=$v/pipelines-$s-head.json
+    vary "pipelines-$s-head.json" pipelines-filtered.json "d[0]['sha'] = '$(sha_of "$v/mr-ci-other-$s.json")'"
     ci_case "ci-other-$s" 0 timeout 6 "$v/mr-ci-other-$s.json"
+    PIPES=
+done
+for s in merge train; do # a merged results pipeline: green or not, it says nothing of the head
+    vary "mr-ci-result-$s.json" mr-ci-success.json "d['head_pipeline'].update(sha='0' * 40, ref='refs/merge-requests/1/$s')"
+    ci_case "ci-result-$s" 1 error 2 "$v/mr-ci-result-$s.json"
+    says "ci-result-$s" "devflow: PR 1: its pipeline ran on a merged result, not on its head: the user reads CI and merges"
 done
 vary mr-ci-earlier.json mr-ci-success.json 'd["head_pipeline"].update(sha="0" * 40, status="failed")'
 ci_case ci-other-then-own 0 success 3 mr-ci-success.json "$v/mr-ci-earlier.json" mr-ci-success.json

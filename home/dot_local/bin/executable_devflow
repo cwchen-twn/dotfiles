@@ -24,8 +24,9 @@ only; tea and glab keep the auth.
                                                    job no-ci, one blocked on a manual job error
   devflow merge <pr>                               merge an agent-class PR and clean up; last line: the merged sha.
                                                    A PR whose target moved is rebased on the server; a merge-back PR
-                                                   never is. On GitLab the rebase ends the command: last two lines the
-                                                   new head and `rebased`, exit 10, then `ci-wait` and `merge` again
+                                                   never is. On GitLab the rebase ends the command, once the local
+                                                   branch has followed: last two lines the new head and `rebased`,
+                                                   exit 10, then `ci-wait` and `merge` again
   devflow merge-asked <pr>                         the same for any PR, once the user said to merge it (it asks)
   devflow clean <issue> [--discard] [--remote]     remove the issue's worktree and branch when its work ends without a
                                                    merge (a merged PR: the cleanup `merge` runs). It refuses, listing
@@ -591,14 +592,15 @@ class Gitea:
         return self.diverged(pr, n) and pr["base"]["sha"] != sha
 
     def merge_pull(self, n, sha, rebase, delete_branch):
-        """Merge the PR while its head is still sha: fast-forward only, or rebased on the server first. (GitLab's
-        rebase is a call of its own: there `rebase` ends the command, and the new head needs its CI.)"""
+        """Merge the PR while its head is still sha: fast-forward only, or rebased on the server first. Returns None,
+        or the new head when the server only rebased (GitLab, where that is a call of its own)."""
         body = {
             "Do": "rebase" if rebase else "fast-forward-only",
             "head_commit_id": sha,
             "delete_branch_after_merge": delete_branch,
         }
-        return self._api("POST", self._path(f"pulls/{n}/merge"), body, ok=(200,))
+        self._api("POST", self._path(f"pulls/{n}/merge"), body, ok=(200,))
+        return None
 
 
 QUICK_ACTION_RE = re.compile(r"^ {0,3}/[A-Za-z_]+(\s|$)")
@@ -672,6 +674,7 @@ def gitlab_pull(d):
         "base": {"ref": d.get("target_branch")},
         "merge_commit_sha": landed,
         "changed_files": d.get("changes_count"),
+        "squash": d.get("squash_on_merge"),
     }
 
 
@@ -689,6 +692,7 @@ def gitlab_note(d):
     }
 
 
+MERGED_RESULT_RE = re.compile(r"refs/merge-requests/[0-9]+/(merge|train)")
 PIPELINE_STATES = {  # a pipeline's status -> ci_state's word; `manual` (blocked on a manual job) is an error
     "success": "success",
     "failed": "failure",
@@ -1043,8 +1047,9 @@ class GitLab:
     # ---- CI ----
 
     def ci_state(self, n, sha):
-        """The MR's head pipeline, in Gitea's words: (state, its answer). None means no pipeline yet, no-ci one that
-        skipped every job. A pipeline of another commit is never the head's: it counts as pending."""
+        """The MR's head pipeline, in Gitea's words: (state, its answer). None means none for the head, no-ci one that
+        skipped every job. A pipeline of another commit is never the head's: GitLab shows the one before for a while
+        after a push, and for good when the push made none."""
         mr = self._api("GET", self._path(f"merge_requests/{n}"))
         if gitlab_number(mr, f"MR {n}") != n or "head_pipeline" not in mr:
             die(f"PR {n}: the answer is not that PR with its head_pipeline")
@@ -1056,7 +1061,9 @@ class GitLab:
         if not isinstance(pipe, dict) or not isinstance(pipe.get("status"), str):
             die(f"PR {n}: its head_pipeline has no status")
         if pipe.get("sha") != sha:
-            return "pending", mr
+            if MERGED_RESULT_RE.fullmatch(str(pipe.get("ref"))):
+                self._merged_result(n)
+            return None, mr
         if pipe["status"] == "manual":
             die(f"PR {n}: pipeline {pipe.get('id')} is blocked on a manual job: run it, then wait again")
         if pipe["status"] not in PIPELINE_STATES:
@@ -1064,8 +1071,18 @@ class GitLab:
         return PIPELINE_STATES[pipe["status"]], mr
 
     def runs_verdict(self, n, sha):
-        """What Gitea's runs say when its required check is missing; here ci_state has read all there is."""
-        return "none", 0
+        """Whether the head has a pipeline that its MR doesn't show yet: (running or none, how many were read). Asked of
+        the MR, not of the sha: another branch's or a tag's pipeline on that commit is not the MR's, and a merged
+        result has another sha."""
+        got = self._api("GET", self._path(f"merge_requests/{n}/pipelines?per_page=100"))
+        if not isinstance(got, list) or not all(isinstance(p, dict) and p.get("sha") and p.get("ref") for p in got):
+            die(f"PR {n}: the answer is not a list of its pipelines")
+        if any(MERGED_RESULT_RE.fullmatch(str(p["ref"])) for p in got):
+            self._merged_result(n)
+        return ("running" if any(p["sha"] == sha for p in got) else "none"), len(got)
+
+    def _merged_result(self, n):
+        die(f"PR {n}: its pipeline ran on a merged result, not on its head: the user reads CI and merges")
 
     def ci_for_merge(self, n, sha):
         """GitLab makes the pipeline a moment after a push or a rebase, so none counts only by the third read, as in
@@ -1098,6 +1115,8 @@ class GitLab:
             die(f"the project's merge method is {how!r}: devflow merges only on `ff` (fast-forward)")
         if got.get("squash_option") == "always":
             die("the project always squashes, so what lands is not the commit CI passed on: merge it by hand")
+        if pr["squash"] is not False:  # `squash: false` in the merge call doesn't undo it
+            die(f"PR {n} is set to squash, so what lands is not the commit CI passed on: clear that option first")
 
     def _merge_view(self, n):
         """The MR with what a merge or a rebase is decided on: (the raw answer, the PR)."""
@@ -1140,19 +1159,19 @@ class GitLab:
         return self.diverged(pr, n)
 
     def merge_pull(self, n, sha, rebase, delete_branch):
-        """Fast-forward the MR while its head is still sha. With rebase the server rebases it instead, and the command
-        ends there with `rebased` and exit 10: CI has not run on the new head."""
+        """Fast-forward the MR while its head is still sha. With rebase the server rebases it instead, and nothing is
+        merged: returns the new head, on which CI has not run."""
         if rebase:
-            print(self._rebase(n, sha), "rebased", sep="\n", flush=True)
-            sys.exit(10)
+            return self._rebase(n, sha)
         fields = {"sha": sha, "squash": False, "should_remove_source_branch": delete_branch}
         got = self._api("PUT", self._path(f"merge_requests/{n}/merge"), fields)
         interval, polls = merge_polls()
         for _ in range(polls):
             if not isinstance(got, dict) or got.get("state") != "locked":  # locked: still merging
-                return
+                break
             time.sleep(interval)
             got = self._merge_view(n)[0]
+        return None
 
     def _rebase(self, n, sha):
         """One server rebase; returns the new head. The call only starts it, and neither rebase_in_progress nor the
@@ -1730,6 +1749,35 @@ def moved_in_race(ctx, n, sha):
         return False
 
 
+def follow_rebase(ctx, branch, old, new):
+    """The server rebased the branch: move the local one along, or the next push is refused and `clean` sees lost
+    work. Only when it is at the very commit that was rebased, and never over a file git would lose."""
+    if not BRANCH_RE.match(branch):
+        return  # a Renovate branch has no local worktree here
+    ref = f"refs/heads/{branch}"
+    if run(["git", "rev-parse", "--verify", "--quiet", ref], cwd=ctx.main).returncode:
+        return
+    git("fetch", "origin", cwd=ctx.main)  # first: what a refusal below advises needs the new origin/<branch>
+    if git("rev-parse", f"refs/remotes/origin/{branch}", cwd=ctx.main) != new:
+        die(f"origin/{branch} is not at {new}")
+    wt = next((path for path, b, _ in worktree_list(ctx) if b == branch), None)
+    if wt:
+        # --keep refuses over a changed or untracked file, but overwrites an ignored one
+        for name in git("diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", old, new, cwd=wt).split("\0"):
+            path = pathlib.Path(name)
+            for p in [path, *path.parents][:-1] if name else ():
+                at = pathlib.Path(wt, p)
+                if os.path.lexists(at) and (p == path or at.is_symlink() or not at.is_dir()):
+                    die(f"{str(p)!r} in {wt} is not in git, and the rebased branch would overwrite it: move it away")
+    # read last: a commit made during the fetch must not drop off the branch
+    if git("rev-parse", ref, cwd=ctx.main) != old:
+        die(f"{branch} is not at {old}, the commit that was rebased: rebase it onto origin/{branch} by hand")
+    if wt:
+        git("reset", "--keep", new, cwd=wt)
+    else:
+        git("branch", "-f", branch, new, cwd=ctx.main)
+
+
 def cmd_merge(ctx, a):
     os.chdir(ctx.main)  # the worktree removed below must not be this process's cwd
     n = a.pr
@@ -1758,7 +1806,7 @@ def cmd_merge(ctx, a):
             die(f"PR {n} is in no class (planned, docs, deps-minor): run `devflow merge-asked {n}` if the user agrees")
     state = ctx.forge.ci_for_merge(n, sha)
     if state in (None, "no-ci"):
-        verdict, total = ctx.forge.runs_verdict(a.pr, sha)
+        verdict, total = ("none", 0) if state else ctx.forge.runs_verdict(n, sha)
         if verdict == "running":
             die(f"PR {n}: CI has not finished on {sha}")
         if verdict == "failure":
@@ -1802,7 +1850,12 @@ def cmd_merge(ctx, a):
 
     def post(rebase):
         # when the PR's head is the maintenance branch, it must outlive the merge
-        return ctx.forge.merge_pull(n, sha, rebase, delete_branch=not merge_back)
+        new = ctx.forge.merge_pull(n, sha, rebase, delete_branch=not merge_back)
+        if new:  # rebased, not merged
+            if not attempt(lambda: follow_rebase(ctx, label, sha, new)):
+                print("devflow: the local branch was not moved to the rebased one", file=sys.stderr, flush=True)
+            print(new, "rebased", sep="\n", flush=True)
+            sys.exit(10)
 
     if diverged:
         post(True)  # the one try: a failure is reported as it is

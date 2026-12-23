@@ -40,8 +40,9 @@ when it exits. Then:
 - **failure, error or timeout:** report the failing job (or the message `devflow` printed) and stop. Don't retry
   the merge.
 - **`rebased` from `devflow merge`** (GitLab, exit 10): the target had moved, so GitLab rebased the MR and nothing is
-  merged yet. Start `devflow ci-wait <pr>` for the new head, then `devflow merge <pr>` again. (On Gitea the rebase and
-  the merge are one call. A merge-back PR is never rebased: build a fresh merge-back branch, §5.)
+  merged yet; the local branch follows when it was at the MR's head. Start `devflow ci-wait <pr>` for the new head,
+  then `devflow merge <pr>` again. (On Gitea the rebase and the merge are one call. A merge-back PR is never rebased:
+  build a fresh merge-back branch, §5.)
 - **No final word** (killed, or the output ends without one of the words, whatever the exit code): the wait didn't
   finish. Check the status once by hand and act on it. If it is still pending, don't restart the same loop: report "not
   watching", or schedule a re-check (`ScheduleWakeup` in a `/loop`).

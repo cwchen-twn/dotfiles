@@ -145,14 +145,22 @@ to the fields devflow may read; a diff's text is emptied.
 | `mr-moved.json`, `mr-moved-stale.json`, `mr-moved-unchecked.json`, `mr-moved-ready.json` | a server rebase of an MR with a pipeline: before (`unchecked`, `diverged_commits_count` 1); the GET right after the 202 (**the old `sha` and `need_rebase`, but `diverged_commits_count` 0**); the new `sha`, whose own pipeline runs; settled |
 | `mr-moved-merge.json`, `mr-moved-merged.json` | the answer of its merge and the GET after it |
 | `mr-conflict.json`, `mr-conflict-error.json` | a rebase that conflicts: before, and the first GET after the 202, with `merge_error` set and the `sha` unchanged. A fast-forward project calls a conflict `need_rebase` too, so only the rebase tells |
+| `mr-ci-filtered.json`, `pipelines-filtered.json`, `pipelines-none.json` | an MR whose last push made no pipeline (`workflow: rules`): `head_pipeline` is still the one of the commit before; `GET merge_requests/<n>/pipelines` of that MR (only the commit before's, one of the MR and one of the branch), and of an MR that has none |
+| `mr-squash.json`, `mr-squash-merge.json` | an MR with its squash option on, and the answer of its merge with `squash: false`: it was squashed all the same, into `squash_commit_sha` |
 
-The `mr-ci-*`, `mr-moved*` and `mr-conflict*` files were captured on 2026-12-23, from one MR per state; their `iid`,
-branch and title are renumbered to those of the other files, the shas are their own.
+The `mr-ci-*`, `mr-moved*`, `mr-squash*` and `mr-conflict*` files were captured on 2026-12-23, from one MR per state;
+their `iid`, branch and title are renumbered to those of the other files, the shas are their own.
 
 Not captured: `rebase_in_progress` true in a GET (polled without a pause, three rebases never showed it).
 
-**Rebases** (probed on 2026-12-23): `merge_error` survives into the next rebase, with the same text when it fails again;
-a push to the branch clears it. A pipeline of the new head showed up within 2 s of a push or a rebase.
+**Rebases** (probed on 2026-12-23): `merge_error` survives into the next rebase, with the same text when it fails
+again; a push to the branch clears it. A pipeline of the new head usually showed up within 2 s of a push or a rebase,
+but once `head_pipeline` was still the commit before's 15 s after a push, though the new one had existed since the
+first second; `merge_requests/<n>/pipelines` says whether the head has one.
+
+**Projects without CI** (read on public projects, 2026-12-23): with CI turned off `head_pipeline` is there and null; the
+field is missing only when the user may not see the pipelines. A merged results pipeline has the `ref`
+`refs/merge-requests/<n>/merge` and the `sha` of a merge commit, not of the head.
 
 **Quick actions** (probed on 2026-12-22 and 23 on the same project): a line `/title x` or `/close` in a note or a
 description sent through the API (POST and PUT, issue and note) **runs** as a command and is dropped from the stored
@@ -196,12 +204,18 @@ suite's build directory), so they can't drift from them.
 | `issue-title.json`, `issue-slash.json` | `issue-get.json` | a title holding a line break and a command; a criterion starting with a slash word |
 | `mr-ci-<status>.json`, `mr-ci-weird.json`, `mr-ci-nofield.json`, `mr-ci-nopipe.json` | `mr-ci-success.json` | another status of the pipeline: those GitLab documents and no capture has (`created`, `pending`, ...), and an unknown one; no `head_pipeline` field; a null one |
 | `mr-ci-other-<status>.json`, `mr-ci-earlier.json` | `mr-ci-<status>.json` | the pipeline's `sha` is another commit's |
+| `mr-ci-result-merge.json`, `mr-ci-result-train.json` | `mr-ci-success.json` | a merged results pipeline: another `sha`, and the `ref` seen on a public project (`merge`), or of a merge train (from GitLab's docs) |
 | `mr-ok.json`, `mr-draft.json`, `mr-checking.json`, `mr-<status>.json`, `mr-landed.json`, `mr-locked.json` | `mr-ci-success.json` | a body that says `Merge: agent`, and another `detailed_merge_status`, `state` or title |
 | `mr-files-many.json`, `mr-files-null.json`, `mr-nocount.json`, `mr-pushed.json` | `mr-ci-success.json` | `changes_count` `1000+` (from GitLab's docs) and null; no `diverged_commits_count`; another `sha` |
 | `mr-fork.json`, `mr-release.json`, `mr-back.json`, `mr-back-moved.json` | `mr-ci-success.json` | another `source_project_id`; the source branch `release`, and a merge-back branch, its target moved |
 | `mr-need-rebase.json`, `mr-old-error.json`, `mr-new-error.json` | `mr-moved.json`, `mr-conflict-error.json` | settled as `need_rebase`; the `sha` of `mr-moved.json`, with the same `merge_error` or another |
 | `project-merge.json`, `project-semi.json`, `project-nomethod.json`, `project-squash.json` | `project.json` | another `merge_method`, or none; `squash_option` `always` |
 | `mr-diffs-code.json`, `mr-diffs-nopath.json`, `mr-diffs-one.json` | `mr-diffs.json` | a path that is no docs path; no path; one file less |
+| `mr-earlier.json`, `mr-nopipe.json`, `mr-skipped.json` | `mr-ci-success.json` | the pipeline is another commit's, null or skipped |
+| `pipelines-head.json`, `pipelines-*-head.json` | `pipelines-filtered.json` | the newest pipeline's `sha` is the head's |
+| `pipelines-merge.json`, `pipelines-train.json` | `pipelines-filtered.json` | one pipeline, of a merged result |
+| `mr-squash-unsaid.json` | `mr-ci-success.json` | no `squash_on_merge` |
+| `merge-follow*.json` | `mr-ci-success.json`, `mr-moved.json`, `mr-moved-unchecked.json` | the `sha` is the test repository's own commit, before and after a rebase |
 | `issue-ask.json`, `notes-merged.json` | `issue-get.json`, `notes-get.json` | `Merge: ask` in the plan; the status note with its `merged as` line |
 | `clean-*.json`, `prune-*.json` | `mr-list-src.json` | the MR of the branch in another `state`, from a fork, or with the branch's own tip as its `sha` |
 

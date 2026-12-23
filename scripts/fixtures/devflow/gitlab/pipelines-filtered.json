@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1021,
+    "iid": 2,
+    "project_id": 1002,
+    "sha": "a80385807190a665eab7d6295ba94326426edb22",
+    "ref": "refs/merge-requests/1/head",
+    "status": "success",
+    "source": "merge_request_event",
+    "created_at": "2026-12-23T13:49:02.662Z",
+    "updated_at": "2026-12-23T13:49:14.541Z",
+    "web_url": "https://gitlab.example.com/group/sub/project/-/pipelines/1021"
+  },
+  {
+    "id": 1020,
+    "iid": 1,
+    "project_id": 1002,
+    "sha": "a80385807190a665eab7d6295ba94326426edb22",
+    "ref": "2-first-change",
+    "status": "success",
+    "source": "push",
+    "created_at": "2026-12-23T13:48:58.918Z",
+    "updated_at": "2026-12-23T13:49:10.929Z",
+    "web_url": "https://gitlab.example.com/group/sub/project/-/pipelines/1020"
+  }
+]

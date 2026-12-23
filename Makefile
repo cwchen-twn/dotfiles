@@ -64,6 +64,8 @@ test/devflow-gitlab/base:
 test/devflow-gitlab/merge test/devflow-gitlab/clean: test/devflow-gitlab/%:
 	scripts/check-devflow-gitlab-$*.sh
 
+##test/claude-next: claude-next finds fixture checkouts by origin URL and names each forge's CLI (outside tmux)
+.PHONY: test/claude-next
 test/claude-next:
 	scripts/check-claude-next.sh
 

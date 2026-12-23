@@ -212,6 +212,13 @@ done
 refused merge-squash "devflow: the project always squashes, *" "$q_mr
 $q_project" "$r_ok
 GET $P 200 $v/project-squash.json"
+vary mr-squash-unsaid.json mr-ci-success.json 'del d["squash_on_merge"]'
+for f in mr-squash.json "$v/mr-squash-unsaid.json"; do # the MR's own option: `squash: false` doesn't undo it
+    name=${f##*/}
+    refused "merge-${name%.json}" "devflow: PR 1 is set to squash, *: clear that option first" "$q_mr
+$q_project" "$(mr_routes "$f")
+$r_project"
+done
 refused merge-archived "devflow: group/sub/project is archived*" "$q_mr
 $q_project" "$r_ok
 GET $P 200 $v/project-archived.json"
@@ -240,20 +247,32 @@ nopipe='d["head_pipeline"] = None'
 merge_ci merge-ci-failed "devflow: PR 1: CI is failure on $S0" 1 "$(status failed)"
 merge_ci merge-ci-running "devflow: PR 1: CI is pending on $S0" 1 "$(status running)"
 merge_ci merge-ci-manual "devflow: PR 1: pipeline 1020 is blocked on a manual job*" 1 "$(status manual)"
-merge_ci merge-ci-other "devflow: PR 1: CI is pending on $S0" 1 'd["head_pipeline"]["sha"] = "0" * 40'
+merge_ci merge-ci-result "devflow: PR 1: its pipeline ran on a merged result, *" 1 'd["head_pipeline"].update(sha="0" * 40, ref="refs/merge-requests/1/merge")'
 merge_ci merge-ci-late "devflow: PR 1: CI is pending on $S0" 3 "$nopipe" "$nopipe" "$(status running)"
 merge_ci merge-ci-head-moved "devflow: PR 1: its head is no longer $S0*" 1 'd["sha"] = "0" * 40'
-landed=ff
+vary pipelines-head.json pipelines-filtered.json "d[0]['sha'] = '$S0'"
 vary mr-nopipe.json mr-ci-success.json "$agent; $nopipe"
+vary mr-earlier.json mr-ci-success.json "$agent; d['head_pipeline']['sha'] = '0' * 40"
+for c in nopipe earlier; do # the head has a pipeline, which the MR doesn't show yet
+    merge_case "merge-ci-hidden-$c" 1 "devflow: PR 1: CI has not finished on $S0" "$(mr_routes "$v/mr-$c.json")
+$q_pipes 200 $v/pipelines-head.json" "$q_noci
+$(times 3 "$q_mr")
+$q_pipes"
+    kept "merge-ci-hidden-$c"
+done
+landed=ff
 vary mr-skipped.json mr-ci-success.json "$agent; $(status skipped)"
-for c in nopipe:3 skipped:1; do # no CI for the head: a planned PR merges on the gate, and says so
+for c in nopipe:3 earlier:3 skipped:1; do # no CI for the head: a planned PR merges on the gate, and says so
     f=$v/mr-${c%:*}.json
     files=("$f")
     for ((i = 0; i < ${c#*:}; i++)); do files+=("$f"); done
+    asked=
+    [ "$c" = skipped:1 ] || asked=$'\n'$q_pipes
     merge_case "merge-ci-${c%:*}" 0 "$S0" "$(mr_routes "${files[@]}" "$v/mr-landed.json")
+$q_pipes 200 pipelines-filtered.json
 $r_ready
 $r_merge" "$q_noci
-$(times "${c#*:}" "$q_mr")
+$(times "${c#*:}" "$q_mr")$asked
 $q_view
 $q_merge
 $q_after"
@@ -298,6 +317,84 @@ $(times 3 "$q_view")
 $q_rebase
 $(times 3 "$q_view")"
 kept merge-moved
+says merge-moved "the local branch was not moved to the rebased one" # this case has no origin branch
+
+# the local branch follows the rebase: only when it was at the very commit, and over no uncommitted change
+follow_case() { # follow_case <case> [none: no worktree]: the server has rebased the branch; old and new are its heads
+    mk "$1"
+    mkbranch 2-first-change
+    git -C "$repo" push -q origin 2-first-change
+    old=$(git -C "$repo" rev-parse 2-first-change)
+    local srv=$fx/$1/srv
+    git clone -q "$cbare" "$srv"
+    echo other >"$srv/other.txt"
+    git -C "$srv" add other.txt
+    git -C "$srv" commit -q -m "other: the target moves"
+    git -C "$srv" push -q origin HEAD:main
+    git -C "$srv" checkout -q 2-first-change
+    git -C "$srv" rebase -q origin/main
+    git -C "$srv" push -q --force origin 2-first-change
+    new=$(git -C "$srv" rev-parse HEAD)
+    if [ "${2:-}" = none ]; then git -C "$repo" worktree remove "$(wt_of)"; fi
+    vary "$1-ok.json" mr-ci-success.json "$agent; d['sha'] = d['head_pipeline']['sha'] = '$old'"
+    vary "$1-moved.json" mr-moved.json "d['detailed_merge_status'] = 'need_rebase'; d['sha'] = '$old'"
+    vary "$1-new.json" mr-moved-unchecked.json "d['sha'] = '$new'"
+    ROUTES="$r_project
+$r_issue
+$(mr_routes "$v/$1-ok.json")
+$(views "$v/$1-moved.json" "$v/$1-moved.json" "$v/$1-new.json")
+$r_rebase"
+    EXTRA_ENV=("${fast[@]}")
+    WANT_PREV=$new
+}
+q_follow="$q_checked
+$(times 2 "$q_view")
+$q_rebase
+$q_view"
+local_is() { [ "$(git -C "$repo" rev-parse refs/heads/2-first-change)" = "$2" ] || bad "$1" "the local branch is not at $2"; }
+follow_case merge-follow
+echo note >"$(wt_of)/untracked.txt"
+t merge-follow 10 rebased "$q_follow" -- merge 1
+local_is merge-follow "$new"
+for f in other.txt untracked.txt; do [ -f "$(wt_of)/$f" ] || bad merge-follow "the worktree lacks $f"; done
+follow_case merge-follow-no-worktree none
+t merge-follow-no-worktree 10 rebased "$q_follow" -- merge 1
+local_is merge-follow-no-worktree "$new"
+follow_case merge-follow-ahead
+git -C "$(wt_of)" commit -q --allow-empty -m "feat(x): not pushed"
+ahead=$(git -C "$repo" rev-parse 2-first-change)
+t merge-follow-ahead 10 rebased "$q_follow" -- merge 1
+local_is merge-follow-ahead "$ahead"
+says merge-follow-ahead "the local branch was not moved to the rebased one"
+says merge-follow-ahead "devflow: 2-first-change is not at $old, the commit that was rebased: rebase it onto origin/2-first-change by hand"
+[ "$(git -C "$repo" rev-parse origin/2-first-change)" = "$new" ] || bad merge-follow-ahead "origin/2-first-change, which the message names, is not the rebased one"
+follow_case merge-follow-dirty
+echo mine >"$(wt_of)/other.txt" # the rebased branch has a file of that name
+t merge-follow-dirty 10 rebased "$q_follow" -- merge 1
+local_is merge-follow-dirty "$old"
+[ "$(cat "$(wt_of)/other.txt")" = mine ] || bad merge-follow-dirty "an untracked file was overwritten"
+says merge-follow-dirty "the local branch was not moved to the rebased one"
+follow_case merge-follow-ignored
+echo other.txt >>"$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+echo mine >"$(wt_of)/other.txt" # ignored: `reset --keep` would overwrite it
+t merge-follow-ignored 10 rebased "$q_follow" -- merge 1
+local_is merge-follow-ignored "$old"
+[ "$(cat "$(wt_of)/other.txt")" = mine ] || bad merge-follow-ignored "an ignored file was overwritten"
+says merge-follow-ignored "'other.txt' in $(wt_of) is not in git, and the rebased branch would overwrite it: move it away"
+follow_case merge-follow-race
+real_git=$(command -v git)
+mkdir "$fx/merge-follow-race/bin"
+cat >"$fx/merge-follow-race/bin/git" <<EOF
+#!/usr/bin/env bash
+# a commit lands in the worktree while devflow fetches
+[ "\$1" != fetch ] || "$real_git" -C "$(wt_of)" commit -q --allow-empty -m "feat(x): during the fetch"
+exec "$real_git" "\$@"
+EOF
+chmod +x "$fx/merge-follow-race/bin/git"
+EXTRA_ENV+=("PATH=$fx/merge-follow-race/bin:$fx/bin:$PATH")
+t merge-follow-race 10 rebased "$q_follow" -- merge 1
+[ "$(git -C "$repo" log -1 --format=%s 2-first-change)" = "feat(x): during the fetch" ] || bad merge-follow-race "the commit dropped off the branch"
+says merge-follow-race "the local branch was not moved to the rebased one"
 
 # it moved after the check: the 405 says nothing, the re-read does
 WANT_PREV=$S1

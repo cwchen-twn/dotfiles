@@ -47,5 +47,7 @@
   },
   "diverged_commits_count": 0,
   "rebase_in_progress": false,
-  "merge_error": null
+  "merge_error": null,
+  "squash": false,
+  "squash_on_merge": false
 }

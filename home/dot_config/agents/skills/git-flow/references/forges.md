@@ -48,14 +48,15 @@ branch). Bodies are files written first (`issue.md`, `pr.md`), so quoting never 
   word: a notification whose output doesn't end in one of them means the wait didn't finish, even with exit code 0
   (git-flow `references/agent-merge.md`, "Watch CI").
 - **`tea pulls merge`** defaults to a merge commit whatever the repo's default is: use `devflow merge`.
-- **CI on GitLab** is the MR's head pipeline. A cancelled one is `failure`; one that skipped every job (`[ci skip]`, or
-  only optional manual jobs) is `no-ci`; one blocked on a required manual job is `error`: someone runs the job, then
-  wait again. A pipeline of another commit counts as pending, so a project with merged results pipelines ends in
-  `timeout`.
+- **CI on GitLab** is the MR's head pipeline. A cancelled one is `failure`; one that skipped every job (`[ci skip]`,
+  or only optional manual jobs) is `no-ci`; one blocked on a required manual job is `error`: someone runs the job,
+  then wait again. A pipeline of another commit is never taken for the head's: with none of its own by the third read,
+  the head is `no-ci`. Merged results pipelines don't run on the head, so there the wait ends in `error` and the user
+  merges.
 - **Merging on GitLab.** `devflow merge` takes only projects whose `merge_method` is `ff` and that don't always squash,
-  and no MR of a fork or straight from the maintenance branch. Whatever else blocks the MR is named as GitLab names it
-  (`not_approved`, `discussions_not_resolved`, ...). A conflict shows up as a failed server rebase. On another project
-  the user merges.
+  and no MR of a fork, set to squash or straight from the maintenance branch. Whatever else blocks the MR is named as
+  GitLab names it (`not_approved`, `discussions_not_resolved`, ...). A conflict shows up as a failed server rebase. On
+  another project the user merges.
 - **Quick actions.** GitLab runs a line that starts with one (`/merge`, `/close`) in any text sent to it, `glab`'s too:
   `devflow` refuses such a line, even in a fence.
 - **GitHub** `--rebase` replays the commits onto the target. With a branch already rebased, the result is the

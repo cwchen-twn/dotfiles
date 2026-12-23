@@ -47,5 +47,7 @@
   },
   "diverged_commits_count": 1,
   "rebase_in_progress": false,
-  "merge_error": "Rebase failed: Rebase locally, resolve all conflicts, then push the branch."
+  "merge_error": "Rebase failed: Rebase locally, resolve all conflicts, then push the branch.",
+  "squash": false,
+  "squash_on_merge": false
 }

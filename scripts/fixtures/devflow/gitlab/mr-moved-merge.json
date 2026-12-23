@@ -56,5 +56,7 @@
     "head_sha": "5d313020e23dcfb575f7b841a7531b1775519024",
     "start_sha": "060c1f4450be9467fb7e09b37763bfc5b34f295b"
   },
-  "merge_error": null
+  "merge_error": null,
+  "squash": false,
+  "squash_on_merge": false
 }

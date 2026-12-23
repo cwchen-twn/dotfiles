@@ -77,7 +77,8 @@ times() { # times <n> <request>
     local i
     for ((i = 0; i < $1; i++)); do echo "$2"; done
 }
-says() { # says <case> <text>: its output holds the text
+q_pipes="GET $P/merge_requests/1/pipelines?per_page=100" # whether the head has a pipeline the MR doesn't show yet
+says() {                                                 # says <case> <text>: its output holds the text
     grep -qF -- "$2" "$fx/$1/out" || bad "$1" "the output lacks '$2': $(cat "$fx/$1/out")"
 }
 has_branch() { git -C "$repo" rev-parse --verify --quiet refs/heads/2-first-change >/dev/null; }
