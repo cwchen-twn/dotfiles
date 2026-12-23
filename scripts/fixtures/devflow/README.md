@@ -115,11 +115,11 @@ open PRs included; no `pull_request_sync`. devflow doesn't filter runs by event:
 
 ## GitLab captures (`gitlab/`)
 
-Fixtures for `scripts/check-devflow-gitlab.sh`, answered by `fake-glab`. Captured on 2026-12-22 with glab 1.130.0
-(`glab api -i --hostname <host>`) from a private throwaway project made for it, fast-forward merges only. All of them
-are real answers; none is a stand-in unless a row below says so. Anonymised: the project is `group/sub/project` (the
-real one sits right under a user), the user `dev`, the host `gitlab.example.com`, and ids are renumbered. Trimmed to the
-fields devflow may read; a diff's text is emptied.
+Fixtures for the `scripts/check-devflow-gitlab*.sh` suites, answered by `fake-glab`. Captured on 2026-12-22 with glab
+1.130.0 (`glab api -i --hostname <host>`) from a private throwaway project made for it, fast-forward merges only. All
+of them are real answers; none is a stand-in unless a row below says so. Anonymised: the project is `group/sub/project`
+(the real one sits right under a user), the user `dev`, the host `gitlab.example.com`, and ids are renumbered. Trimmed
+to the fields devflow may read; a diff's text is emptied.
 
 | File | Capture |
 |---|---|
@@ -172,8 +172,8 @@ issue they name; `Closes` with the reference on the next line closes none.
 
 ### GitLab stand-ins
 
-Variants the suite derives from the captures each time it runs (`vary` in `check-devflow-gitlab.sh`, written to its
-build directory), so they can't drift from them.
+Variants the suites derive from the captures each time they run (`vary` in `devflow-gitlab-lib.sh`, written to the
+suite's build directory), so they can't drift from them.
 
 | File | Derived from | How |
 |---|---|---|
@@ -194,5 +194,7 @@ build directory), so they can't drift from them.
 | `mr-list-merged.json` | `mr-list.json` | the newest MR `merged` |
 | `mr-list-fork.json`, `mr-list-locked.json`, `mr-list-weird.json` | `mr-list-src.json` | another `source_project_id`; `state` `locked`; an unknown one |
 | `issue-title.json`, `issue-slash.json` | `issue-get.json` | a title holding a line break and a command; a criterion starting with a slash word |
+| `mr-ci-<status>.json`, `mr-ci-weird.json`, `mr-ci-nofield.json`, `mr-ci-nopipe.json` | `mr-ci-success.json` | another status of the pipeline: those GitLab documents and no capture has (`created`, `pending`, ...), and an unknown one; no `head_pipeline` field; a null one |
+| `mr-ci-other-<status>.json`, `mr-ci-earlier.json` | `mr-ci-<status>.json` | the pipeline's `sha` is another commit's |
 
 The suite also wraps `fake-glab` for what a route can't say: a 200 with exit 1, and a list without `X-Next-Page`.

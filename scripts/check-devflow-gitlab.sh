@@ -1,20 +1,15 @@
 #!/usr/bin/env bash
 # devflow (home/dot_local/bin/executable_devflow) on a GitLab origin, against a fake `glab` and a real git fixture: the
-# GitLab twin of check-devflow.sh, with its own build directory, so the two can run at the same time. The fake
+# GitLab twin of check-devflow.sh, with its own build directory, so the two can run at the same time. merge and clean
+# have suites of their own beside it. The fake
 # (scripts/fixtures/devflow/fake-glab) answers from fixture files copied from real captures (README there), logs every
 # request, and fails loud on one it has no route for or that is not in the form devflow must use.
 #   scripts/check-devflow-gitlab.sh [path to devflow]
 # shellcheck disable=SC2016,SC2034 # the fragments hold literal backticks and $, and the harness reads the variables
 set -euo pipefail
 
-fxdir=$(cd "$(dirname "$0")" && pwd)/fixtures/devflow
-fx=$PWD/build/devflow-gitlab-fixture
-fake=$fxdir/fake-glab
-fake_name=glab
-fake_env=FAKE_GLAB
-url=https://gitlab.example.com/group/sub/project.git
-# shellcheck source=scripts/devflow-harness.sh
-. "$(dirname "$0")/devflow-harness.sh"
+# shellcheck source=scripts/devflow-gitlab-lib.sh
+. "$(dirname "$0")/devflow-gitlab-lib.sh"
 
 # ---- the fake glab itself: the answer's shape is the real one's, and a wrong call fails loud ----
 glab_case() { # glab_case <name> <want status> <want output, a glob> <stdin> <glab args...>
@@ -49,54 +44,6 @@ glab_case fake-glab-other-host 98 '*--hostname is gitlab.com*' '' api -i --hostn
 glab_case fake-glab-no-status 98 '*no -i*' '' api "${host[@]}" user
 
 # ---- devflow on a GitLab origin ----
-P=projects/group%2Fsub%2Fproject
-N="$P/issues/2/notes?sort=asc&order_by=created_at&per_page=100&page=1"
-G=$fxdir/gitlab
-v=$fx/vary
-mkdir -p "$v"
-vary() { # vary <name> <fixture> <python statements on d>: a stand-in derived from a capture (README, "GitLab stand-ins")
-    python3 -I - "$G/$2" "$v/$1" "$3" <<'EOF'
-import json
-import sys
-
-d = json.load(open(sys.argv[1]))
-exec(sys.argv[3])
-json.dump(d, open(sys.argv[2], "w"))
-EOF
-}
-wrap() { # wrap <case> <shell line using "$glab">: a glab of the case's own around the fake
-    mkdir -p "$fx/$1/bin"
-    printf '#!/bin/sh\nglab="%s"\n%s\n' "$fx/bin/glab" "$2" >"$fx/$1/bin/glab"
-    chmod +x "$fx/$1/bin/glab"
-    EXTRA_ENV=("PATH=$fx/$1/bin:$fx/bin:$PATH")
-}
-profile() { # profile <key lines>: the case's Git profile
-    printf '# f\n\n## Git profile\n\n```text\n%b\n```\n' "$1" >"$repo/CLAUDE.md"
-}
-body() { # body <text, escapes read>: the case's input file, $in
-    printf '%b' "$1" >"$fx/$cur/in.md"
-    in=$fx/$cur/in.md
-}
-
-r_user="GET user 200 user.json"
-r_project="GET $P 200 project.json"
-r_issue="GET $P/issues/2 200 issue-get.json"
-r_notes="GET $N 200 notes-get.json"
-r_nonotes="GET $N 200 notes-empty.json"
-r_post="POST $P/issues/2/notes 201 note-post.json"
-r_put="PUT $P/issues/2/notes/1006 200 note-put.json"
-r_mr="GET $P/merge_requests/1 200 mr-get-fresh.json"
-q_user="GET user"
-q_project="GET $P"
-q_issue="GET $P/issues/2"
-q_notes="GET $N"
-q_post="POST $P/issues/2/notes"
-q_put="PUT $P/issues/2/notes/1006"
-q_mr="GET $P/merge_requests/1"
-web=https://gitlab.example.com/group/sub/project
-urlnote="$web/-/work_items/2#note_1006"
-wt_of() { echo "$repo/.claude/worktrees/2-first-change"; }
-
 # -- which forge an origin is --
 mk gl-scp git@gitlab.example.com:group/sub/project.git
 ROUTES="$r_user
@@ -118,7 +65,7 @@ mk gl-bad-part 'https://gitlab.example.com/group/a;b/project.git'
 t gl-bad-part 1 "devflow: the origin path 'group/a;b/project' is not <group>/<project>" "" -- status 2 x
 
 # -- what PR 2 brings: refused before any request --
-for c in "ci-wait 1" "merge 1" "merge-asked 1" "clean 2" "clean --list" "clean --prune"; do
+for c in "merge 1" "merge-asked 1" "clean 2" "clean --list" "clean --prune"; do
     name=unsupported-${c// /_}
     mk "$name"
     # shellcheck disable=SC2086 # the words of the command
@@ -154,7 +101,6 @@ $q_user
 $q_notes
 $q_put" -- start 2 first-change
 
-vary issue-closed.json issue-get.json 'd["state"] = "closed"'
 r_closed="GET $P/issues/2 200 $v/issue-closed.json"
 closed="devflow: issue 2 is closed, not open"
 mk start-closed
@@ -177,14 +123,11 @@ GET $P/issues/2 404 issue-404.json"
 t start-404 1 "devflow: GET $P/issues/2: HTTP 404: 404 Not found" "$q_project
 $q_issue" -- start 2 first-change
 
-vary project-archived.json project.json 'd["archived"] = True'
-vary project-develop.json project.json 'd["default_branch"] = "develop"'
 vary project-badbranch.json project.json 'd["default_branch"] = "a;b"'
 mk start-archived
 ROUTES="GET $P 200 $v/project-archived.json"
 t start-archived 1 "devflow: group/sub/project is archived (or its answer doesn't say it isn't)" "$q_project" -- start 2 first-change
 
-unnamed="devflow: the project's default branch is not main: add \`default-branch:"
 mk start-default-unnamed
 profile 'maintenance-branch: none'
 ROUTES="GET $P 200 $v/project-develop.json"
@@ -236,7 +179,6 @@ $q_notes
 $q_post" -- start 2 first-change
 
 # -- --target --
-maint='default-branch: main\nmaintenance-branch: release'
 longlived() { # main and release, each one commit ahead of where they parted, pushed and fetched
     git -C "$repo" push -q origin "$(git -C "$repo" commit-tree -p origin/main -m 'fix(x): on release' 'origin/main^{tree}'):refs/heads/release"
     git -C "$repo" push -q origin "$(git -C "$repo" commit-tree -p origin/main -m 'feat(x): on main' 'origin/main^{tree}'):refs/heads/main"
@@ -719,6 +661,54 @@ PUT $P/merge_requests/1" -- lessons 1 --filed group/sub/project#3
 mk lessons-404
 ROUTES="GET $P/merge_requests/1 404 mr-404.json"
 t lessons-404 1 "devflow: GET $P/merge_requests/1: HTTP 404: *" "$q_mr" -- lessons 1
+
+# -- ci-wait --
+ci_case() { # ci_case <case> <want status> <word> <reads of the MR> <fixture...>: the first one is read for the head
+    local name=$1 want=$2 word=$3 reads=$4 first=$5
+    shift 4
+    mk "$name"
+    ROUTES=$(mr_routes "$@")
+    EXTRA_ENV=("${fast[@]}")
+    [ "$want" != 0 ] || case $first in /*) WANT_PREV=$(sha_of "$first") ;; *) WANT_PREV=$(sha_of "$G/$first") ;; esac
+    t "$name" "$want" "$word" "$(times "$reads" "$q_mr")" -- ci-wait 1
+}
+ci_case ci-success 0 success 2 mr-ci-success.json
+ci_case ci-failed 0 failure 2 mr-ci-failed.json
+ci_case ci-canceled 0 failure 4 mr-ci-running.json mr-ci-running.json mr-ci-canceling.json mr-ci-canceled.json
+ci_case ci-skipped 0 no-ci 2 mr-ci-skipped.json
+ci_case ci-optional 0 no-ci 2 mr-ci-optional.json
+ci_case ci-none 0 no-ci 4 mr-ci-none.json
+ci_case ci-timeout 0 timeout 6 mr-ci-running.json
+ci_case ci-manual 1 error 2 mr-ci-manual.json
+says ci-manual "devflow: PR 1: pipeline 1020 is blocked on a manual job: run it, then wait again"
+
+# every other state GitLab documents is still pending
+for s in created waiting_for_resource waiting_for_callback preparing pending scheduled; do
+    vary "mr-ci-$s.json" mr-ci-success.json "d['head_pipeline']['status'] = '$s'"
+    ci_case "ci-$s" 0 success 3 mr-ci-success.json "$v/mr-ci-$s.json" mr-ci-success.json
+done
+vary mr-ci-weird.json mr-ci-success.json 'd["head_pipeline"]["status"] = "weird"'
+ci_case ci-weird 1 error 2 "$v/mr-ci-weird.json"
+says ci-weird "devflow: PR 1: unknown pipeline status 'weird'"
+vary mr-ci-nofield.json mr-ci-success.json 'del d["head_pipeline"]'
+ci_case ci-nofield 1 error 2 "$v/mr-ci-nofield.json"
+
+# the pipeline of another commit: never the head's, passed or not
+for s in success failed skipped manual; do
+    vary "mr-ci-other-$s.json" "mr-ci-$s.json" 'd["head_pipeline"]["sha"] = "0" * 40'
+    ci_case "ci-other-$s" 0 timeout 6 "$v/mr-ci-other-$s.json"
+done
+vary mr-ci-earlier.json mr-ci-success.json 'd["head_pipeline"].update(sha="0" * 40, status="failed")'
+ci_case ci-other-then-own 0 success 3 mr-ci-success.json "$v/mr-ci-earlier.json" mr-ci-success.json
+vary mr-ci-nopipe.json mr-ci-success.json 'd["head_pipeline"] = None'
+ci_case ci-late 0 success 4 mr-ci-success.json "$v/mr-ci-nopipe.json" "$v/mr-ci-nopipe.json" mr-ci-success.json
+ci_case ci-head-moved 1 error 2 mr-moved.json mr-moved-ready.json
+says ci-head-moved "devflow: PR 1: its head is no longer $(sha_of "$G/mr-moved.json"): run it again for the new one"
+mk ci-down
+ROUTES="$(mr_routes mr-ci-success.json)
+GET $P/merge_requests/1 x -"
+EXTRA_ENV=("${fast[@]}")
+t ci-down 1 error "$(times 2 "$q_mr")" -- ci-wait 1
 
 # ---- the fixtures name no real group, project, person or host ----
 if LC_ALL=C command grep -rnE '"(path_with_namespace|full_path|username|name|web_url|full)": ' "$fxdir/gitlab" \

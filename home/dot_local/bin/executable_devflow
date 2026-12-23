@@ -19,7 +19,9 @@ only; tea and glab keep the auth.
                                                    In cwchen-twn/dotfiles, a branch changing home/dot_config/agents/ or
                                                    home/dot_claude/ needs a `Standard:` line in the body (#416)
   devflow ci-wait <pr>                             poll the head commit's CI; last two lines: the sha, then one word:
-                                                   success failure error no-ci timeout killed
+                                                   success failure error no-ci timeout killed. On GitLab CI is the MR's
+                                                   head pipeline: a cancelled one is failure, one that skipped every
+                                                   job no-ci, one blocked on a manual job error
   devflow merge <pr>                               merge an agent-class PR and clean up; last line: the merged sha.
                                                    A PR whose merge_base differs from base.sha (the target moved) is
                                                    rebased on the server; a merge-back PR never is
@@ -64,14 +66,14 @@ same top-level group as origin's. `start`, `ready`, `ci-wait` and `merge*` need 
 --target names the branch of `start` and `ready`: the profile's default-branch or its maintenance-branch. It is
 required when the profile has a maintenance-branch; without one, `maintenance` is refused (both exit 2).
 
-Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md
-of the main checkout, and allowlists every name it reads from git or the API before it lands in a command. A host
+Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md of
+the main checkout, and allowlists every name it reads from git or the API before it lands in a command. A host
 containing `gitlab` is GitLab (a PR is then a merge request), github.com is refused (exit 2) and any other host is
-Gitea. On GitLab `start`, `status`, `issue`, `ready`, `body`, `prs` and `lessons` work; `ci-wait`, `merge`,
+Gitea. On GitLab `start`, `status`, `issue`, `ready`, `ci-wait`, `body`, `prs` and `lessons` work; `merge`,
 `merge-asked` and `clean` exit 2 (forges.md has the steps), and text that GitLab would run as a quick action (a line
 starting `/word`) is refused before it is sent. Every call is `tea api -i` or `glab api -i` and fails loud on an
 unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a failure, 2 a usage error or what the forge doesn't
-support. Test: scripts/check-devflow.sh and scripts/check-devflow-gitlab.sh (a fake tea or glab and a git fixture);
+support. Test: scripts/check-devflow.sh and scripts/check-devflow-gitlab*.sh (a fake tea or glab and a git fixture);
 fixtures: scripts/fixtures/devflow/.
 
 ci-wait reads DEVFLOW_CI_INTERVAL (seconds between polls, default 20) and DEVFLOW_CI_POLLS (default 90), so a test can
@@ -503,9 +505,9 @@ class Gitea:
 
     # ---- CI ----
 
-    def ci_state(self, sha):
-        """The `(pull_request)` check of a commit: (state, status answer). The state is success, failure (failure,
-        error or warning), pending, or None when no such status exists yet."""
+    def ci_state(self, n, sha):
+        """The `(pull_request)` check of a commit, the head of PR n: (state, status answer). The state is success,
+        failure (failure, error or warning), pending, or None when no such status exists yet."""
         st = self._get(f"commits/{sha}/status")
         if not isinstance(st, dict):
             die(f"commits/{sha}/status: the answer is not an object")
@@ -520,7 +522,7 @@ class Gitea:
             return ("error" if "error" in states and "failure" not in states else "failure"), st
         return ("success" if all(x == "success" for x in states) else "pending"), st
 
-    def runs_verdict(self, sha):
+    def runs_verdict(self, n, sha):
         """The Actions runs of a commit, of every event (the push run counts: it may be red or still going), as
         (verdict, number of runs): none (no run at all), running (one is unfinished), failure (a finished run did
         not succeed; skipped is fine) or ok (all finished and succeeded). Fails loud on another shape."""
@@ -655,6 +657,19 @@ def gitlab_note(d):
     }
 
 
+PIPELINE_STATES = {  # a pipeline's status -> ci_state's word; `manual` (blocked on a manual job) is an error
+    "success": "success",
+    "failed": "failure",
+    "canceled": "failure",
+    "skipped": "no-ci",
+    **dict.fromkeys(
+        ("created", "waiting_for_resource", "waiting_for_callback", "preparing", "pending", "running", "canceling"),
+        "pending",
+    ),
+    "scheduled": "pending",  # a delayed job: it runs by itself
+}
+
+
 class GitLab:
     """Gitea's operations on GitLab, over `glab api`, with the same shapes back. A PR is a merge request, a comment a
     note."""
@@ -662,7 +677,8 @@ class GitLab:
     edit_hint = "`glab issue update` or `glab mr update`"
     closing_refs = staticmethod(lambda text: gitlab_closing_refs(text))
     created_as = "created"
-    unsupported = ("ci-wait", "merge", "merge-asked", "clean")
+    unsupported = ("merge", "merge-asked", "clean")
+    required_check = "head pipeline"
     ITEMS = {"issue": "issues", "pr": "merge_requests"}
     NOTEABLE = {"issue": "Issue", "pr": "MergeRequest"}
 
@@ -954,6 +970,33 @@ class GitLab:
         got = got if isinstance(got, dict) else {}
         # not gitlab_pull(): the MR exists now, and the caller says so when the number is missing
         return {"number": got.get("iid"), "html_url": got.get("web_url")}
+
+    # ---- CI ----
+
+    def ci_state(self, n, sha):
+        """The MR's head pipeline, in Gitea's words: (state, its answer). None means no pipeline yet, no-ci one that
+        skipped every job. A pipeline of another commit is never the head's: it counts as pending."""
+        mr = self._api("GET", self._path(f"merge_requests/{n}"))
+        if gitlab_number(mr, f"MR {n}") != n or "head_pipeline" not in mr:
+            die(f"PR {n}: the answer is not that PR with its head_pipeline")
+        if mr.get("sha") != sha:
+            die(f"PR {n}: its head is no longer {sha}: run it again for the new one")
+        pipe = mr["head_pipeline"]
+        if pipe is None:
+            return None, mr
+        if not isinstance(pipe, dict) or not isinstance(pipe.get("status"), str):
+            die(f"PR {n}: its head_pipeline has no status")
+        if pipe.get("sha") != sha:
+            return "pending", mr
+        if pipe["status"] == "manual":
+            die(f"PR {n}: pipeline {pipe.get('id')} is blocked on a manual job: run it, then wait again")
+        if pipe["status"] not in PIPELINE_STATES:
+            die(f"PR {n}: unknown pipeline status {pipe['status']!r}")
+        return PIPELINE_STATES[pipe["status"]], mr
+
+    def runs_verdict(self, n, sha):
+        """What Gitea's runs say when its required check is missing; here ci_state has read all there is."""
+        return "none", 0
 
 
 # ---- the status comment ----
@@ -1376,14 +1419,14 @@ def cmd_ci_wait(ctx, a):
         sha = head_sha(ctx.forge.get_pull(a.pr))
         print(sha, flush=True)
         for i in range(1, polls + 1):
-            state, _ = ctx.forge.ci_state(sha)
-            if state in ("success", "failure", "error"):
+            state, _ = ctx.forge.ci_state(a.pr, sha)
+            if state in ("success", "failure", "error", "no-ci"):
                 return state
             # Gitea creates the runs when the push lands: none of any event by the third poll means the workflows' paths
             # filters skipped it. The (pull_request) status decides once it exists; before that a failed run says so.
             if state is None and i >= 3:
-                verdict, total = ctx.forge.runs_verdict(sha)
-                if verdict == "none" and i == 3:
+                verdict, total = ctx.forge.runs_verdict(a.pr, sha)
+                if verdict == "none":
                     return "no-ci"
                 if verdict == "failure":
                     return "failure"
@@ -1536,9 +1579,9 @@ def cmd_merge(ctx, a):
         cls = pr_class(ctx, pr, label)
         if cls is None:
             die(f"PR {n} is in no class (planned, docs, deps-minor): run `devflow merge-asked {n}` if the user agrees")
-    state, _ = ctx.forge.ci_state(sha)
+    state, _ = ctx.forge.ci_state(a.pr, sha)
     if state is None:
-        verdict, total = ctx.forge.runs_verdict(sha)
+        verdict, total = ctx.forge.runs_verdict(a.pr, sha)
         if verdict == "running":
             die(f"PR {n}: CI has not finished on {sha}")
         if verdict == "failure":
