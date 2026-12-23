@@ -17,7 +17,7 @@ paths:
   long flags (`--yes`). Probe the rules before they land: a throwaway script in `build/` matches the prescribed and
   the bypass forms (flag first, glued groups in both orders, `--flag=value`) against the allow and ask lists
   (`fnmatch`). No prescribed form hits an ask rule, and every bypass form does. Example:
-  `home/dot_claude/settings.json.tmpl`'s `glab mr merge` ask rules.
+  `home/dot_claude/settings.json.tmpl`'s `glab mr update` ask rules.
 - **A guard over the agent's commands, a hook or fnmatch rules, allowlists the one form the agent is told to use and
   asks on everything else (an exemption inside it too); prefer checking the state after the call:** a denylist over
   shell text can't close every spelling. The push guard leaked through four review rounds (#371, PR #379), #247's

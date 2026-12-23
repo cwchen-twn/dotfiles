@@ -2,21 +2,21 @@
 
 Moved from §3 of SKILL.md.
 
-  On Gitea `devflow merge <pr>` does both of these: when the target moved it rebases on the server
-  (`"Do":"rebase"`, never on a merge-back PR (§5): build a new merge-back branch instead; a conflict there stops
-  it and is reported), and after the merge it pulls, checks `git cherry origin/<target> <branch>` and only then
-  removes the worktree and branch (a `+` line stops it).
+  `devflow merge <pr>` does both of these on Gitea and GitLab: when the target moved it rebases on the server (never a
+  merge-back PR (§5): build a new merge-back branch instead; a conflict there stops it and is reported), and after the
+  merge it pulls, checks `git cherry origin/<target> <branch>` and only then removes the worktree and branch (a `+` line
+  stops it). Gitea rebases and merges in one call (`"Do":"rebase"`). GitLab's rebase is a step of its own: the command
+  ends in `rebased`, exit 10, and the new head needs `devflow ci-wait <pr>` and `devflow merge <pr>` again.
 
-  On GitLab the same fallback is `glab mr merge <n> --rebase --yes` (forges.md), with the same merge-back exception.
   GitHub has no server-side fallback here: a local `git rebase origin/<target>` and `git push --force-with-lease` of
-  the branch run only when the user asks. After a GitLab or GitHub merge: `ExitWorktree` with `action: keep`,
+  the branch run only when the user asks. After a GitHub merge: `ExitWorktree` with `action: keep`,
   `git pull --ff-only`, `git cherry origin/<target> <branch>` (all `-`: a server rebase gives new hashes, so
   `merge-base --is-ancestor` lies), then `git worktree remove` and `git branch -D <branch>`.
 
 - When the merged PR ends a stage (its OpenSpec change archived), the **handoff** skill files the next proposal's issue
   and launches its session.
 
-**Cleaning up without a merge** (Gitea). `devflow clean <issue>` removes one issue's worktree and branch;
+**Cleaning up without a merge** (Gitea and GitLab). `devflow clean <issue>` removes one issue's worktree and branch;
 `devflow clean --list` shows them all. It keeps unsaved work unless `--discard`: ask the user first.
 
 `devflow clean --prune` does it for every issue branch. It is a preview until `--yes`, which an agent passes only when

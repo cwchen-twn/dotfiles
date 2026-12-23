@@ -2,8 +2,8 @@
 
 Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
 
-   On Gitea `devflow start <issue> <slug>` makes the worktree (a `--no-track` branch from `origin/<target>`,
-   `mise trust`, the status comment) and prints its path. On GitLab and GitHub:
+   `devflow start <issue> <slug>` makes the worktree (a `--no-track` branch from `origin/<target>`,
+   `mise trust`, the status comment) and prints its path. On GitHub:
    `git fetch origin && git worktree add --no-track -b <issue>-<slug> .claude/worktrees/<issue>-<slug> origin/<target>`,
    then `mise trust` there. `.claude/` is gitignored globally, so a file tracked there (a repo skill)
    is added with `git add -f` after `git ls-files --error-unmatch <file>` shows it is already tracked.
@@ -51,8 +51,8 @@ Moved from §1 of SKILL.md (step 2, "Branch in its own worktree").
 
 ## The push
 
-SKILL.md "Ready to push", item 4. On Gitea `devflow ready` pushes (an explicit refspec, from the issue's worktree
-whatever the cwd). On GitLab and GitHub push from inside the issue's worktree as a Bash call of its own:
+SKILL.md "Ready to push", item 4. `devflow ready` pushes (an explicit refspec, from the issue's worktree
+whatever the cwd). On GitHub push from inside the issue's worktree as a Bash call of its own:
 `git -C <worktree> push -u origin <branch>`, or `cd <worktree>` first and then `git branch --show-current` in its own
 call to confirm the cwd carried (it doesn't for a worktree outside the working directories: then stop and say so). Two
 things to know:

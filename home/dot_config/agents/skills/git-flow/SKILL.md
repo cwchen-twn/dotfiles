@@ -21,8 +21,8 @@ then the repo's **Git profile** (below); then these defaults.
    protection"), and a push that can carry a tag asks (settings rules). The first push is plain; after a
    fix-up, force-pushing the issue branch (prefer `--force-with-lease`) is allowed. Nothing stray or secret is
    committed.
-4. On Gitea, `devflow ready <issue> --body-file pr.md` pushes and opens the draft PR from any cwd. On GitLab and GitHub
-   the push is its own Bash call from the worktree ([why](references/worktrees.md#the-push)).
+4. `devflow ready <issue> --body-file pr.md` pushes and opens the draft PR from any cwd (Gitea, GitLab). On GitHub the
+   push is its own Bash call from the worktree ([why](references/worktrees.md#the-push)).
 
 **OpenSpec archive.** In a repo with `openspec/`, the last commit on the branch archives the change, before the push.
 Steps: [references/openspec-archive.md](references/openspec-archive.md).
@@ -33,7 +33,7 @@ Then report the PR link. If any condition fails, stop and report instead of push
 nothing open, and the PR is a `docs` PR (never the agents' own config), a `deps-minor` Renovate PR or a `planned` one
 (the approved plan said **Merge: agent**, and the PR body carries `Merge: agent (agreed in plan)` from the start), as
 far as the profile's `auto-merge:` allows. Every plan that ends in a PR carries a `Merge:` line (AGENTS.md); a missing
-line means ask. Start a background `devflow ci-wait <pr>` right after opening the PR (GitLab and GitHub: forges.md), and
+line means ask. Start a background `devflow ci-wait <pr>` right after opening the PR (GitHub: forges.md), and
 say "not watching" when none runs. The class rules and the steps per outcome of the wait are in
 [references/agent-merge.md](references/agent-merge.md).
 
@@ -80,14 +80,14 @@ Every change, config, CI, docs and skills included, goes through an issue and a 
    create it from the remote target branch under `.claude/worktrees/`, and move the
    session into it:
 
-   On Gitea, `devflow start <issue> <slug>` does it (board, worktree, `mise trust`, status comment) and prints the
-   worktree's path: then `EnterWorktree` with `path:` set to it (not `name`). GitLab and GitHub, the hooks, parallel
+   `devflow start <issue> <slug>` does it (board, worktree, `mise trust`, status comment) and prints the
+   worktree's path: then `EnterWorktree` with `path:` set to it (not `name`). GitHub, the hooks, parallel
    agents and the harness's refusals in a worktree session: [references/worktrees.md](references/worktrees.md).
 
    **Status comment.** One comment on the issue, edited in place at each milestone (worktree created, implementer done,
    review, PR opened, CI, merged), holding the criteria checklist and a dated log.
-   On Gitea `devflow status <issue> [--check N]… <line>` (`start`, `ready` and `merge` write their own
-   entries); elsewhere forges.md.
+   `devflow status <issue> [--check N]… <line>` (`start`, `ready` and `merge` write their own
+   entries); on GitHub forges.md.
 
 3. **Draft PR/MR.** Push and open it once the work is "ready to push" (top of this skill); it stays a draft until the
    user marks it ready, or until it is an agent-merged PR whose CI passed.
@@ -99,7 +99,7 @@ Every change, config, CI, docs and skills included, goes through an issue and a 
    **Pick the lessons.** When you report the opened PR and its `## Lessons` isn't "none", ask the user which to keep
    in one AskUserQuestion call: `multiSelect` questions listing the lessons, each with where the rule would go (up to
    4 options per question and 4 questions per call; with more lessons, group related ones into one option).
-   `devflow lessons <pr>` prints the items as JSON for it (Gitea). Where a lesson goes, by the first line that fits:
+   `devflow lessons <pr>` prints the items as JSON for it. Where a lesson goes, by the first line that fits:
    [references/lesson-placement.md](references/lesson-placement.md).
    Before filing against a file with a size budget, check its slack, and cite a commit by its hash on the target
    branch ([references/brief.md](references/brief.md), "A lesson filed against a budgeted file").
@@ -110,7 +110,7 @@ Every change, config, CI, docs and skills included, goes through an issue and a 
      open, linking the PR. One PR lands them at the monthly harness review. Filing is tier 2: nothing changes until
      that PR merges;
    - record what was filed under `## Lessons` with `devflow lessons <pr> --filed <owner>/<repo>#<n>…` (it adds the
-     `Filed:` line; by hand elsewhere). Skipped lessons stay in the body as the record.
+     `Filed:` line; by hand on GitHub). Skipped lessons stay in the body as the record.
 
 ## 2. Commits
 
@@ -138,11 +138,11 @@ Rules for every style:
 
 - **`fast-forward-only` (default):** no merge commit, no squash. Merge through the forge, never by pushing `main`
   (the forms are in `forges.md`; **`tea pulls merge`'s default style creates a merge commit**, so don't use it bare).
-  On Gitea that is `devflow merge <pr>`, which rebases on the server when the target moved;
-  never rebase locally or force-push. [references/merge.md](references/merge.md) has the GitLab and GitHub forms.
+  That is `devflow merge <pr>`, which rebases on the server when the target moved (on GitLab it ends there);
+  never rebase locally or force-push. [references/merge.md](references/merge.md) has GitHub's form.
 - After the merge: `ExitWorktree` with `action: keep` first when the session is inside the worktree. `devflow merge`
   then pulls, checks `git cherry origin/<target> <branch>` and removes the worktree and branch (a `+` line stops it).
-  GitLab and GitHub by hand, stacked PRs and Renovate PRs: [references/merge.md](references/merge.md).
+  GitHub by hand, stacked PRs and Renovate PRs: [references/merge.md](references/merge.md).
 - No merge: `devflow clean <issue>` (or `--prune`, [merge.md](references/merge.md)). Agents pass
   `--yes` or `--discard` only if the user asked.
 - A merged PR that ends a stage goes on to the **handoff** skill.

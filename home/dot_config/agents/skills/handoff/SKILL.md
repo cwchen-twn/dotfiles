@@ -68,6 +68,5 @@ say so, and don't launch a second one.
 ## 4. Report and stop
 
 Tell the user the window name, add the same line to the current issue's status comment, and stop. The line goes in
-the existing comment (forges.md, "Status comment"): on GitLab the kept note id's `glab api -X PUT` form, not a new
-`glab issue note`. The launched session
-runs in the user's normal permission mode and waits for the user at the gate.
+the existing comment (`devflow status`; forges.md, "Status comment"), not in a new one. The launched session runs in
+the user's normal permission mode and waits for the user at the gate.

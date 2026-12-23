@@ -5,7 +5,7 @@ Moved from the top of SKILL.md. "Ready to push" and "Ask first" stay there.
 **Agent-merged PRs.** Merge without asking when all of these hold:
 
 - The PR is in one of these classes, and the profile's `auto-merge:` doesn't leave its class out (`devflow merge` checks
-  them against the server, not the PR text, and only on Gitea):
+  them against the server, not the PR text):
   - `docs`: the diff touches only Markdown, `docs/` or comments. No code, config or CI, and none of the agents'
     own config (`.claude/`, a `CLAUDE.md`'s rules, `AGENTS.md`, rules, skills, agents, hooks, permissions, settings):
     AGENTS.md makes those `Merge: ask`, even when the diff is Markdown only (hispydevelopteam/PoliciaAPI!308). The
@@ -27,24 +27,21 @@ Moved from the top of SKILL.md. "Ready to push" and "Ask first" stay there.
 After an auto-mode block, don't retry the same call: add what's missing (the marker line, the ready state) or ask.
 
 **Watch CI.** Right after opening an agent-merged PR, start a background wait on its head commit's CI
-(`run_in_background`): on Gitea `devflow ci-wait <pr>`, whose last line is one word and the line before it the head sha
-(the "Wait for CI" row in forges.md has GitLab's and GitHub's). It never merges, and the harness notifies the session
+(`run_in_background`): `devflow ci-wait <pr>`, whose last line is one word and the line before it the head sha (the
+"Wait for CI" row in forges.md has GitHub's). It never merges, and the harness notifies the session
 when it exits. Then:
 
 - **success:** `devflow merge <pr>`, in a Bash call of its own. It checks the class and that CI passed on the head sha
-  against the server (not the PR text), drops `WIP:`, merges, and cleans up. A PR outside the classes, or
+  against the server (not the PR text), drops `WIP:` or `Draft:`, merges, and cleans up. A PR outside the classes, or
   green runs without the required status, waits for the user: once they say to merge it, `devflow merge-asked <pr>`.
-  On GitLab: check the body's marker, `glab mr update <n> --ready`, then `glab mr merge <n> --yes` (auto-merge)
-  before the wait, whose `success` means merged.
 - **no-ci:** no workflow ran for the head commit (its paths filters skipped a docs-only change). A `docs` or
   `planned` PR merges with `devflow merge <pr>` on the pre-push gate alone, and the report says CI didn't run. Any other
   class waits for the user.
 - **failure, error or timeout:** report the failing job (or the message `devflow` printed) and stop. Don't retry
   the merge.
-- **rebase** (GitLab): the target branch moved under an ff-only project. Run `glab mr merge <n> --rebase --yes`
-  once, then wait again. A merge-back MR (§5) is the exception: `--rebase` would flatten its merge commit, so
-  build a fresh merge-back branch instead. (`devflow merge` does its own single server rebase on Gitea, never for a
-  merge-back PR.)
+- **`rebased` from `devflow merge`** (GitLab, exit 10): the target had moved, so GitLab rebased the MR and nothing is
+  merged yet. Start `devflow ci-wait <pr>` for the new head, then `devflow merge <pr>` again. (On Gitea the rebase and
+  the merge are one call. A merge-back PR is never rebased: build a fresh merge-back branch, §5.)
 - **No final word** (killed, or the output ends without one of the words, whatever the exit code): the wait didn't
   finish. Check the status once by hand and act on it. If it is still pending, don't restart the same loop: report "not
   watching", or schedule a re-check (`ScheduleWakeup` in a `/loop`).
