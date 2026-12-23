@@ -1,0 +1,353 @@
+#!/usr/bin/env bash
+# ssh-fleet check|keys|ufw [options] [host...]
+#
+# One step on every host of an SSH config file in ~/.ssh/config.d (the first name of each Host line), or on the hosts
+# named. Hosts that others use as ProxyJump (bastions) are left out unless named. The password
+# only ever goes to the target: a bastion that asks for one is disconnected and the host fails, so a new machine starts
+# with: ssh-fleet keys --apply <bastion>
+#
+#   check                 log in with the key and report; changes nothing
+#   keys                  ssh-copy-id the host's IdentityFile (the first usable one that has a .pub), then log in with the key
+#   ufw --from <source>   allow TCP from <source> to --port (default 5432) in ufw; needs the key installed first.
+#                         ufw is never enabled. A host with a deny, reject or limit rule for the same source and port
+#                         fails and keeps it (ufw would replace it). Rules for wider ranges are not looked at, and an
+#                         earlier one still wins.
+#
+#   --from <ip|cidr>      the client address as the SERVER sees it. Behind a site gateway that translates addresses
+#                         this is the gateway, and the rule then lets in everyone behind it.
+#   --from ssh-client     whatever address each server sees for this SSH connection (through a ProxyJump: the bastion,
+#                         or the gateway in front of the server)
+#   --port <n>            port for ufw (default 5432)
+#   --file <name>         file in ~/.ssh/config.d to take the hosts from (default: the only one there)
+#   --jobs <n>            hosts at a time (default 6; sshd on a bastion starts refusing at 10 pending logins)
+#   --apply               do it; without it, keys and ufw print the plan and connect nowhere
+#
+# The password (login for keys, sudo for ufw) is asked once and is the same for all hosts. It is passed to child
+# processes in the environment, never in arguments or files. Each host gets one attempt per login method, so try a
+# single host first: ssh-fleet keys --apply <host>
+set -euo pipefail
+
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+die() {
+    echo "ssh-fleet: $*" >&2
+    exit 1
+}
+
+# As SSH_ASKPASS, for ssh and for the ssh of every hop on the way (they inherit it, but not the -o options). Only the
+# target's own password prompt gets an answer. Refusing isn't enough for another login prompt (a password, a one-time
+# code): ssh would send empty answers, three per connection, so the ssh that asks is ended.
+#   user@host's password:         password authentication
+#   (user@host) Password:         keyboard-interactive
+if [ -n "${SSH_FLEET_TARGET:-}" ]; then
+    case ${1:-} in
+        "$SSH_FLEET_TARGET's password: "* | "($SSH_FLEET_TARGET) "*[Pp]assword*)
+            [ -z "${SSH_FLEET_ANSWER:-}" ] || {
+                printf '%s\n' "$SSH_FLEET_PASSWORD"
+                exit 0
+            }
+            ;;
+    esac
+    case ${1:-} in
+        "$SSH_FLEET_TARGET's password: "* | "($SSH_FLEET_TARGET) "*) echo "ssh-fleet: the server asked: $1" >&2 ;;
+        *"'s password: "* | "("*@*") "*)
+            echo "ssh-fleet: a bastion asked: $1(run first: ssh-fleet keys --apply <bastion>)" >&2
+            ;;
+        *)
+            echo "ssh-fleet: not answered: ${1:-}" >&2
+            exit 1
+            ;;
+    esac
+    kill "$PPID"
+    exit 1
+fi
+
+opts=(-o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new
+    -o ControlPath=none) # a shared connection would pass the key test without the key
+
+# asked <host> [answer]: from here on ssh asks through this script, never on the terminal
+asked() {
+    SSH_FLEET_TARGET=$(ssh -G "$1" </dev/null 2>/dev/null | awk '
+        $1 == "user" { u = $2 } $1 == "hostname" { h = $2 } $1 == "hostkeyalias" { a = $2 }
+        END { print u "@" (a != "" ? a : h) }')
+    export SSH_FLEET_TARGET SSH_FLEET_ANSWER=${2:-} SSH_ASKPASS=$self SSH_ASKPASS_REQUIRE=force
+}
+
+key_login() { ssh "${opts[@]}" -o BatchMode=yes "$1" true </dev/null 2>&1; }
+
+# resolved <host or ssh:// URL> <keyword>: the values ssh itself would use; nothing when it can't read the name
+resolved() {
+    { ssh -G "$1" </dev/null 2>/dev/null || true; } | awk -v k="$2" '
+        $1 == k && $2 != "none" { print substr($0, length(k) + 2) }'
+}
+
+# public_key <host>: the .pub of the host's first IdentityFile that is usable, or the reason why there is none
+public_key() {
+    local f why="its IdentityFile in the SSH config has no .pub on this machine"
+    while IFS= read -r f; do
+        # shellcheck disable=SC2088 # ssh -G prints the tilde as written in the config
+        case $f in "~/"*) f=$HOME/${f#"~/"} ;; esac
+        case $f in *%* | *'$'*)
+            why="its IdentityFile uses a token that ssh-fleet doesn't expand: $f"
+            break
+            ;;
+        esac
+        [ -f "$f.pub" ] || continue
+        why=$(usable "$f.pub") || continue
+        echo "$f.pub"
+        return 0
+    done < <(resolved "$1" identityfile)
+    echo "$why"
+    return 1
+}
+
+# usable <public key>: the private key beside it is its own and logs in without a question (in the agent, or no
+# passphrase). Otherwise ssh-copy-id can't see that the key is installed and appends it again.
+usable() {
+    local blob own
+    blob=$(awk 'NR == 1 { print $2 }' "$1")
+    [ -f "${1%.pub}" ] || {
+        echo "${1%.pub} is missing"
+        return 1
+    }
+    if own=$(ssh-keygen -y -P '' -f "${1%.pub}" 2>/dev/null </dev/null); then
+        [ "$(awk '{ print $2 }' <<<"$own")" = "$blob" ] && return 0
+        echo "$1 is not the public key of ${1%.pub}"
+        return 1
+    fi
+    { ssh-add -L 2>/dev/null || true; } | awk -v b="$blob" '$2 == b { f = 1 } END { exit !f }' && return 0
+    echo "${1%.pub} needs its passphrase: run ssh-add first"
+    return 1
+}
+
+# install_key <host>: prints the reason when it fails
+install_key() {
+    local pub
+    pub=$(public_key "$1") || {
+        echo "$pub"
+        return 1
+    }
+    asked "$1" answer
+    ssh-copy-id -i "$pub" "${opts[@]}" -o NumberOfPasswordPrompts=1 "$1" </dev/null 2>&1 || return 1
+    asked "$1"
+    key_login "$1" || return 1
+    echo "key works: $pub"
+}
+
+# Runs as root on the server: ufw_rule <source> <port>. The lines it reads are those of `ufw show added`:
+#   ufw deny log from 198.51.100.9 to any port 5432 proto tcp comment 'x'
+# shellcheck disable=SC2016 # expands on the server
+ufw_rule='from=$1 port=$2
+rules=$(ufw show added) || { echo "cannot read the rules"; exit 1; }
+same=$(printf "%s\n" "$rules" | grep -F " from $from to any port $port" | grep -E " port $port( |\$)" | grep -v " proto udp")
+old=$(printf "%s\n" "$same" | grep -E "^ufw (deny|reject|limit) " | head -n 1)
+[ -z "$old" ] || { echo "kept the existing rule: $old"; exit 1; }
+printf "%s\n" "$same" | grep -qE "^ufw allow (log |log-all )?from " && { echo "already allowed from $from"; exit 0; }
+out=$(ufw allow proto tcp from "$from" to any port "$port" comment ssh-fleet 2>&1)
+rc=$?
+echo "$(printf "%s" "$out" | tr "\n" " ") (from $from)"
+exit $rc'
+
+# report <host> <status> <output>: one line per host, with our own message or the last line of the output as the detail
+report() {
+    local detail
+    detail=$(printf '%s\n' "$3" | tr -d '\r' | awk '
+        sub(/^.*ssh-fleet: /, "") { own = $0 } NF { last = $0 } END { print (own != "" ? own : last) }')
+    if [ "$2" = 0 ]; then
+        echo "ok    $1${detail:+: $detail}"
+    else
+        echo "FAIL  $1: ${detail:-exit $2}"
+    fi
+}
+
+# Worker: ssh-fleet --one <host>, started by xargs below
+if [ "${1:-}" = --one ]; then
+    host=$2 rc=0 out=
+    # Every try on a bastion that wants a password counts there as a failed login, and sshd or fail2ban then blocks
+    # this machine: once it asked, the hosts left behind it are skipped.
+    way=$(resolved "$host" proxyjump)$(resolved "$host" proxycommand)
+    asked=$SSH_FLEET_TMP/asked.$(cksum <<<"$way" | tr ' ' .)
+    if [ -e "$asked" ]; then
+        report "$host" 1 "skipped: its bastion asked for a password (run first: ssh-fleet keys --apply <bastion>)"
+        exit 0
+    fi
+    asked "$host"
+    case $SSH_FLEET_CMD in
+        check)
+            out=$(key_login "$host") || rc=$?
+            [ "$rc" != 0 ] || out="key works"
+            ;;
+        keys)
+            out=$(install_key "$host") || rc=$?
+            ;;
+        ufw)
+            # from and port were checked against an allowlist before they got here
+            # shellcheck disable=SC2016 # expands on the server
+            from='${SSH_CONNECTION%% *}'
+            [ "$SSH_FLEET_FROM" = ssh-client ] || from=$SSH_FLEET_FROM
+            remote="from=$from; [ -n \"\$from\" ] || { echo 'no client address'; exit 1; }
+sudo -k -S -p '' sh -c '$ufw_rule' ssh-fleet \"\$from\" $SSH_FLEET_PORT 2>&1"
+            out=$(printf '%s\n' "$SSH_FLEET_PASSWORD" | ssh "${opts[@]}" -o BatchMode=yes \
+                "$host" "$remote" 2>&1) || rc=$?
+            ;;
+    esac
+    [[ -z $way || $out != *"ssh-fleet: a bastion asked: "* ]] || : >"$asked"
+    report "$host" "$rc" "$out"
+    exit 0
+fi
+
+usage() { sed -n '2,/^set -/{/^set -/d;s/^# \{0,1\}//;p;}' "$self"; }
+
+cmd=${1:-}
+case $cmd in
+    check | keys | ufw) shift ;;
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    *)
+        usage >&2
+        exit 1
+        ;;
+esac
+
+from='' port=5432 file='' jobs=6 apply='' named=''
+while [ $# -gt 0 ]; do
+    case $1 in
+        --apply) apply=1 ;;
+        --from=* | --port=* | --file=* | --jobs=*)
+            opt=${1%%=*} val=${1#*=}
+            shift
+            set -- "$opt" "$val" "$@"
+            continue
+            ;;
+        --from | --port | --file | --jobs)
+            [ -n "${2:-}" ] || die "$1 needs a value"
+            case $1 in
+                --from) from=$2 ;;
+                --port) port=$2 ;;
+                --file) file=$2 ;;
+                --jobs) jobs=$2 ;;
+            esac
+            shift
+            ;;
+        -*) die "unknown option $1" ;;
+        *) named="$named$1"$'\n' ;;
+    esac
+    shift
+done
+
+[[ $jobs =~ ^[1-9][0-9]?$ ]] || die "--jobs: not a number from 1 to 99: $jobs"
+if [ "$cmd" = ufw ]; then
+    [ -n "$from" ] || die "ufw needs --from <ip|cidr|ssh-client> (see --help)"
+    [[ $from == ssh-client || $from =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}(/([1-9]|[12][0-9]|3[0-2]))?$ ]] \
+        || die "--from: not an IPv4 address, a CIDR range or ssh-client: $from"
+    [[ $port =~ ^[1-9][0-9]{0,4}$ ]] && [ "$port" -le 65535 ] || die "--port: not a port: $port"
+fi
+if [[ $from =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)(/([0-9]+))?$ ]]; then
+    # As ufw stores it: no /32, and the host bits of a range cleared
+    n=0 bits=${BASH_REMATCH[6]:-32}
+    for o in "${BASH_REMATCH[@]:1:4}"; do
+        [ "$((10#$o))" -le 255 ] || die "--from: not an IPv4 address: $from"
+        n=$((n * 256 + 10#$o))
+    done
+    n=$((n >> (32 - bits) << (32 - bits)))
+    from=$((n >> 24)).$((n >> 16 & 255)).$((n >> 8 & 255)).$((n & 255))
+    [ "$bits" = 32 ] || from=$from/$bits
+fi
+dir=$HOME/.ssh/config.d
+if [ -z "$file" ]; then
+    set -- "$dir"/*
+    [ $# = 1 ] && [ -f "$1" ] || die "$dir doesn't hold exactly one file: pass --file"
+    file=$1
+else
+    # ssh reads only what ~/.ssh/config includes: hosts of another file would be looked up as plain DNS names
+    [[ $file != */* && -f $dir/$file ]] || die "--file: not the name of a file in $dir: $file"
+    file=$dir/$file
+fi
+
+all=$(awk 'tolower($1) == "host" && $2 !~ /[*?!]/ && !seen[$2]++ { print $2 }' "$file")
+[ -n "$all" ] || die "no hosts in $file"
+while IFS= read -r h; do
+    [[ $h =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "unexpected host alias: $h"
+done <<<"$all"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+bastions=
+if [ -z "$named" ]; then
+    # One line per host: alias, address, port and ProxyJump, as ssh resolves them
+    while IFS= read -r h; do
+        ssh -G "$h" </dev/null >"$tmp/g" 2>"$tmp/err" || die "ssh -G $h: $(tail -n 1 "$tmp/err")"
+        awk -v h="$h" '
+        $1 == "hostname" { a = $2 }
+        $1 == "port" { p = $2 }
+        $1 == "proxyjump" && $2 != "none" { j = $2 }
+        END { print h, a, p, j }' "$tmp/g" >>"$tmp/hosts"
+    done <<<"$all"
+
+    # A bastion is a host that a ProxyJump names, or one with a hop's address and port behind the same ProxyJump (sites
+    # can reuse a private address)
+    awk 'NF > 3 { print $4 }' "$tmp/hosts" | sort -u | while IFS= read -r jump; do
+        before=
+        for hop in ${jump//,/ }; do
+            hop=${hop#ssh://}
+            outer=$before
+            [ -n "$outer" ] || outer=$(resolved "ssh://$hop" proxyjump)
+            name=${hop#*@}
+            echo "${name%:*} $(resolved "ssh://$hop" hostname) $(resolved "ssh://$hop" port) $outer"
+            before=${before:+$before,}$hop
+        done
+    done >"$tmp/hops"
+    [ ! -s "$tmp/hops" ] || bastions=$(awk '
+    NR == FNR { name[$1] = 1; hop[$2 " " $3 " " $4] = 1; next }
+    $1 in name || ($2 " " $3 " " $4) in hop { print $1 }' "$tmp/hops" "$tmp/hosts")
+fi
+
+if [ -n "$named" ]; then
+    hosts=$(awk '!seen[$0]++' <<<"${named%$'\n'}")
+    while IFS= read -r h; do
+        grep -qxF -e "$h" <<<"$all" || die "$h is not a host alias in $file"
+        ssh -G "$h" </dev/null >/dev/null 2>"$tmp/err" || die "ssh -G $h: $(tail -n 1 "$tmp/err")"
+    done <<<"$hosts"
+elif [ -n "$bastions" ]; then
+    hosts=$(grep -vxF -e "$bastions" <<<"$all") || die "only bastions in $file: name the hosts"
+    echo "Left out (bastions): $(tr '\n' ' ' <<<"$bastions")"
+else
+    hosts=$all
+fi
+total=$(wc -l <<<"$hosts" | tr -d ' ')
+
+case $cmd in
+    check) what="log in with the key" ;;
+    keys) what="install the public key of the IdentityFile in the SSH config" ;;
+    ufw) what="ufw allow proto tcp from $from to any port $port" ;;
+esac
+if [ "$cmd" != check ] && [ -z "$apply" ]; then
+    echo "$hosts"
+    echo "Plan: $what, on the $total host(s) above. Nothing was done: add --apply."
+    exit 0
+fi
+
+SSH_FLEET_PASSWORD=''
+if [ "$cmd" != check ]; then
+    echo "$what, on $total host(s)" >&2
+    prompt="Login password: "
+    [ "$cmd" != ufw ] || prompt="sudo password: "
+    IFS= read -rsp "$prompt" SSH_FLEET_PASSWORD || true
+    echo >&2
+    [ -n "$SSH_FLEET_PASSWORD" ] || die "no password given"
+fi
+export SSH_FLEET_TMP=$tmp SSH_FLEET_PASSWORD SSH_FLEET_CMD=$cmd SSH_FLEET_FROM=$from SSH_FLEET_PORT=$port
+
+# The first host goes alone: when the bastion wants a password, it is asked once and not by every job at the same time
+{
+    head -n 1 <<<"$hosts" | xargs -n 1 "$self" --one
+    [ "$total" = 1 ] || tail -n +2 <<<"$hosts" | xargs -P "$jobs" -n 1 "$self" --one
+} | tee "$tmp/results"
+ok=$(grep -c '^ok ' "$tmp/results" || true)
+echo "$ok of $total ok"
+[ "$ok" = "$total" ] || {
+    echo "Failed: $(sed -n 's/^FAIL  \([^:]*\):.*/\1/p' "$tmp/results" | sort | tr '\n' ' ')" >&2
+    exit 1
+}

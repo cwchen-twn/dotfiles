@@ -369,6 +369,9 @@ The repo is public. Secrets are never committed in plain text:
   Vaultwarden: Vaultwarden runs in the cluster that these secrets restore.**
 - Project tool versions belong in the project's `mise.toml` (hcloud pins terraform/helm to its CI versions); the
   global config here is `latest`.
+- Work hosts: `ssh-fleet` runs one step on every host of the encrypted SSH config. `keys` installs this machine's key,
+  `ufw --from <source>` opens the PostgreSQL port, `check` tests the logins. The first two only print the plan without
+  `--apply`; `ssh-fleet --help` explains what `--from` lets in.
 - SSH private keys are per machine and never synced. Each new key is registered with GitHub, GitLab and Gitea.
 - Git HTTPS credentials come from `gh`, `glab` and `tea` credential helpers, not from `~/.git-credentials`.
 - `make init` installs the pre-commit hooks: gitleaks on staged changes, then `make audit` (which includes the
