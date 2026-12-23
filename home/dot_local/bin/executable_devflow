@@ -1023,6 +1023,7 @@ class GitLab:
             "target_branch": base,
             "assignee_id": self.user[1],
             "remove_source_branch": True,
+            "squash": False,  # unsaid, a project may turn it on, and `merge` refuses such an MR
         }
         got = self._api("POST", self._path("merge_requests"), fields, ok=(201,))
         got = got if isinstance(got, dict) else {}
@@ -1071,15 +1072,18 @@ class GitLab:
         return PIPELINE_STATES[pipe["status"]], mr
 
     def runs_verdict(self, n, sha):
-        """Whether the head has a pipeline that its MR doesn't show yet: (running or none, how many were read). Asked of
-        the MR, not of the sha: another branch's or a tag's pipeline on that commit is not the MR's, and a merged
-        result has another sha."""
+        """Whether the head has a pipeline that its MR doesn't show yet, as (verdict, how many were read): running,
+        none (the MR never had one), or earlier: only commits before the head have one, so the project does run CI, and
+        the push made none or GitLab is late. Asked of the MR, not of the sha: another branch's or a tag's pipeline on
+        that commit is not the MR's, and a merged result has another sha."""
         got = self._api("GET", self._path(f"merge_requests/{n}/pipelines?per_page=100"))
         if not isinstance(got, list) or not all(isinstance(p, dict) and p.get("sha") and p.get("ref") for p in got):
             die(f"PR {n}: the answer is not a list of its pipelines")
         if any(MERGED_RESULT_RE.fullmatch(str(p["ref"])) for p in got):
             self._merged_result(n)
-        return ("running" if any(p["sha"] == sha for p in got) else "none"), len(got)
+        if any(p["sha"] == sha for p in got):
+            return "running", len(got)
+        return ("earlier" if got else "none"), len(got)
 
     def _merged_result(self, n):
         die(f"PR {n}: its pipeline ran on a merged result, not on its head: the user reads CI and merges")
@@ -1621,7 +1625,7 @@ def cmd_ci_wait(ctx, a):
             # filters skipped it. The (pull_request) status decides once it exists; before that a failed run says so.
             if state is None and i >= 3:
                 verdict, total = ctx.forge.runs_verdict(a.pr, sha)
-                if verdict == "none":
+                if verdict == "none" or (verdict == "earlier" and i >= 10):  # earlier: GitLab may only be late
                     return "no-ci"
                 if verdict == "failure":
                     return "failure"
@@ -1811,6 +1815,11 @@ def cmd_merge(ctx, a):
             die(f"PR {n}: CI has not finished on {sha}")
         if verdict == "failure":
             die(f"PR {n}: CI is failure on {sha}: a run did not succeed")
+        if verdict == "earlier" and not a.asked:
+            die(
+                f"PR {n}: CI ran on an earlier commit, not on {sha}: wait with `devflow ci-wait {n}`, or run "
+                f"`devflow merge-asked {n}` if the user agrees"
+            )
         if verdict == "ok":
             # every run finished green, but the required check never reported: only the user's word
             if not a.asked:

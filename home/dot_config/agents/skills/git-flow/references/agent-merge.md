@@ -34,9 +34,10 @@ when it exits. Then:
 - **success:** `devflow merge <pr>`, in a Bash call of its own. It checks the class and that CI passed on the head sha
   against the server (not the PR text), drops `WIP:` or `Draft:`, merges, and cleans up. A PR outside the classes, or
   green runs without the required status, waits for the user: once they say to merge it, `devflow merge-asked <pr>`.
-- **no-ci:** no workflow ran for the head commit (its paths filters skipped a docs-only change). A `docs` or
-  `planned` PR merges with `devflow merge <pr>` on the pre-push gate alone, and the report says CI didn't run. Any other
-  class waits for the user.
+- **no-ci:** no workflow ran for the head commit (its paths filters skipped a docs-only change). A `docs` or `planned`
+  PR merges with `devflow merge <pr>` on the pre-push gate alone, and the report says CI didn't run. Any other class
+  waits for the user. On GitLab, `devflow merge` refuses when an earlier commit of the MR had a pipeline: that waits
+  for the user too.
 - **failure, error or timeout:** report the failing job (or the message `devflow` printed) and stop. Don't retry
   the merge.
 - **`rebased` from `devflow merge`** (GitLab, exit 10): the target had moved, so GitLab rebased the MR and nothing is

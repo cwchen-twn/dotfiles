@@ -391,7 +391,7 @@ $q_user
 $q_mrs"
 ready_case ready-ok "$pr"
 ROUTES=$(ready_routes 201 mr-post.json)
-LOGHAS=("$q_mrs {\"assignee_id\":1001,\"description\":\"Closes #2\\n\\n## What\\n\\nx\\n\\nMerge: agent (agreed in plan)\\n\",\"remove_source_branch\":true,\"source_branch\":\"2-first-change\",\"target_branch\":\"main\",\"title\":\"Draft: feat(x): a change\"}"
+LOGHAS=("$q_mrs {\"assignee_id\":1001,\"description\":\"Closes #2\\n\\n## What\\n\\nx\\n\\nMerge: agent (agreed in plan)\\n\",\"remove_source_branch\":true,\"source_branch\":\"2-first-change\",\"squash\":false,\"target_branch\":\"main\",\"title\":\"Draft: feat(x): a change\"}"
     "draft PR #1 opened: $web/-/merge_requests/1")
 t ready-ok 0 1 "$ready_reqs
 $q_notes
@@ -475,7 +475,7 @@ target_case ready-merge-back main 2-merge-back
 git -C "$repo/.claude/worktrees/2-merge-back" reset -q --hard origin/main
 git -C "$repo/.claude/worktrees/2-merge-back" merge -q --no-ff -m "chore: merge release back" origin/release
 ROUTES=$(ready_routes 201 mr-post.json)
-LOGHAS=('"source_branch":"2-merge-back","target_branch":"main","title":"Draft: chore: merge release back"')
+LOGHAS=('"source_branch":"2-merge-back","squash":false,"target_branch":"main","title":"Draft: chore: merge release back"')
 t ready-merge-back 0 1 "$ready_reqs
 $q_notes
 $q_post" -- ready 2 --body-file "$in" --target default
@@ -670,7 +670,7 @@ ci_case() { # ci_case <case> <want status> <word> <reads of the MR> <fixture...>
             reqs+=$'\n'$q_pipes
         done
     fi
-    EXTRA_ENV=("${fast[@]}")
+    EXTRA_ENV=("${fast[@]}" "DEVFLOW_CI_POLLS=${POLLS:-5}")
     [ "$want" != 0 ] || WANT_PREV=$sha
     t "$name" "$want" "$word" "$reqs" -- ci-wait 1
 }
@@ -682,7 +682,11 @@ ci_case ci-optional 0 no-ci 2 mr-ci-optional.json
 PIPES=pipelines-none.json
 ci_case ci-none 0 no-ci 4 mr-ci-none.json
 PIPES=pipelines-filtered.json
-ci_case ci-filtered 0 no-ci 4 mr-ci-filtered.json # the push made no pipeline: GitLab shows the one before for good
+POLLS=12
+ci_case ci-filtered 0 no-ci 11 mr-ci-filtered.json # the push made no pipeline: GitLab shows the one before for good
+POLLS=9                                            # the MR had pipelines, so the head's may only be late: no no-ci before the tenth read
+ci_case ci-filtered-early 0 timeout 10 mr-ci-filtered.json
+POLLS=
 vary pipelines-head.json pipelines-filtered.json "d[0]['sha'] = '$(sha_of "$G/mr-ci-filtered.json")'"
 PIPES=$v/pipelines-head.json # it has one, which the MR doesn't show yet
 ci_case ci-not-shown 0 timeout 6 mr-ci-filtered.json

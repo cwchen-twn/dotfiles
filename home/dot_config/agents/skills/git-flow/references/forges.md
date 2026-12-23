@@ -51,8 +51,9 @@ branch). Bodies are files written first (`issue.md`, `pr.md`), so quoting never 
 - **CI on GitLab** is the MR's head pipeline. A cancelled one is `failure`; one that skipped every job (`[ci skip]`,
   or only optional manual jobs) is `no-ci`; one blocked on a required manual job is `error`: someone runs the job,
   then wait again. A pipeline of another commit is never taken for the head's: with none of its own by the third read,
-  the head is `no-ci`. Merged results pipelines don't run on the head, so there the wait ends in `error` and the user
-  merges.
+  the head is `no-ci`. When earlier commits of the MR had one, `ci-wait` reads ten times first, and `devflow merge`
+  waits for the user (`merge-asked`). Merged results pipelines don't run on the head, so there the wait ends in
+  `error` and the user merges.
 - **Merging on GitLab.** `devflow merge` takes only projects whose `merge_method` is `ff` and that don't always squash,
   and no MR of a fork, set to squash or straight from the maintenance branch. Whatever else blocks the MR is named as
   GitLab names it (`not_approved`, `discussions_not_resolved`, ...). A conflict shows up as a failed server rebase. On

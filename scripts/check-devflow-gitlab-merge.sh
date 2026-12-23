@@ -260,16 +260,21 @@ $(times 3 "$q_mr")
 $q_pipes"
     kept "merge-ci-hidden-$c"
 done
+merge_case merge-ci-earlier 1 "devflow: PR 1: CI ran on an earlier commit, not on $S0: *" "$(mr_routes "$v/mr-earlier.json")
+$q_pipes 200 pipelines-filtered.json" "$q_noci
+$(times 3 "$q_mr")
+$q_pipes"
+kept merge-ci-earlier
 landed=ff
 vary mr-skipped.json mr-ci-success.json "$agent; $(status skipped)"
-for c in nopipe:3 earlier:3 skipped:1; do # no CI for the head: a planned PR merges on the gate, and says so
+for c in nopipe:3 skipped:1; do # no CI for the head: a planned PR merges on the gate, and says so
     f=$v/mr-${c%:*}.json
     files=("$f")
     for ((i = 0; i < ${c#*:}; i++)); do files+=("$f"); done
     asked=
     [ "$c" = skipped:1 ] || asked=$'\n'$q_pipes
     merge_case "merge-ci-${c%:*}" 0 "$S0" "$(mr_routes "${files[@]}" "$v/mr-landed.json")
-$q_pipes 200 pipelines-filtered.json
+$q_pipes 200 pipelines-none.json
 $r_ready
 $r_merge" "$q_noci
 $(times "${c#*:}" "$q_mr")$asked
@@ -278,6 +283,21 @@ $q_merge
 $q_after"
     says "merge-ci-${c%:*}" "devflow: no CI ran on $S0: merging on the pre-push gate alone"
 done
+merge_case merge-asked-ci-earlier 0 "$S0" "$(mr_routes "$v/mr-earlier.json" "$v/mr-earlier.json" "$v/mr-earlier.json" "$v/mr-earlier.json" "$v/mr-landed.json")
+$q_pipes 200 pipelines-filtered.json
+$r_project
+$r_ready
+$r_merge" "$q_mr
+$q_project
+$(times 3 "$q_mr")
+$q_pipes
+$q_view
+$q_merge
+$q_mr
+$q_user
+$q_notes
+$q_issue
+$q_put" "merge-asked 1"
 landed=
 
 # -- merge: what GitLab says of the MR --

@@ -158,7 +158,8 @@ again; a push to the branch clears it. A pipeline of the new head usually showed
 but once `head_pipeline` was still the commit before's 15 s after a push, though the new one had existed since the
 first second; `merge_requests/<n>/pipelines` says whether the head has one.
 
-**Projects without CI** (read on public projects, 2026-12-23): with CI turned off `head_pipeline` is there and null; the
+**Projects without CI** (read on public projects, 2026-12-23): with CI turned off `head_pipeline` is there and null, and
+`merge_requests/<n>/pipelines` is `200 []`; the
 field is missing only when the user may not see the pipelines. A merged results pipeline has the `ref`
 `refs/merge-requests/<n>/merge` and the `sha` of a merge commit, not of the head.
 
