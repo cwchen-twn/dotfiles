@@ -190,14 +190,10 @@ class Ctx:
         self.maintenance = self.profile.get("maintenance-branch", "none")
         if self.profile.get("branch", "<issue>-<slug>") != "<issue>-<slug>":
             die("the profile's branch: is not <issue>-<slug>, which devflow assumes")
-
-    def path(self, tail):
-        return f"repos/{self.owner}/{self.repo}/{tail}"
+        self.forge = Gitea(self)
 
 
-REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
-
-# ---- the forge: every call goes through api() ----
+# ---- the forge ----
 
 
 class ApiError(Exception):
@@ -206,102 +202,332 @@ class ApiError(Exception):
         self.code = code
 
 
-def api(method, endpoint, body=None, ok=(200,)):
-    """One `tea api -i` call; returns the parsed JSON body, and fails loud on any status not in ok."""
-    cmd = ["tea", "api", "-i", "-X", method, endpoint]
-    if body is not None:
-        cmd += ["-d", json.dumps(body)]
-    what = f"{method} {endpoint}"
-    p = run(cmd, timeout=60)
-    if p.returncode:
-        raise ApiError(f"{what}: tea exited {p.returncode}: {p.stderr.strip()}")
-    codes = re.findall(r"^HTTP/\S+ (\d{3})\b", p.stderr, re.M)
-    if not codes:
-        raise ApiError(f"{what}: no HTTP status line from tea -i (stderr: {p.stderr.strip()!r})")
-    code = int(codes[-1])
-    try:
-        data = json.loads(p.stdout) if p.stdout.strip() else None
-    except ValueError:
-        raise ApiError(f"{what}: HTTP {code} with a body that is not JSON", code) from None
-    if code not in ok:
-        msg = data.get("message") if isinstance(data, dict) else None
-        raise ApiError(f"{what}: HTTP {code}{': ' + msg if msg else ''}", code)
-    return data
+REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 
 
-def api_get(ctx, tail):
-    return api("GET", ctx.path(tail))
+def content_version(obj, what):
+    v = obj.get("content_version") if isinstance(obj, dict) else None
+    if not isinstance(v, int) or isinstance(v, bool):
+        die(f"{what}: the answer has no integer content_version")
+    return v
 
 
-def current_user():
-    login = (api("GET", "user") or {}).get("login", "")
-    if not name_ok(login):
-        die("the current user's login fails the allowlist")
-    return login
+class Gitea:
+    """Every call to the forge: the commands name an operation and never an endpoint. Issues and pulls come back with
+    Gitea's own keys, of which the commands read number, title, body, state, merged, html_url, head.label, head.sha,
+    head.ref, base.ref and merge_commit_sha; comments id, body, html_url and user.login; changed files filename and
+    previous_filename."""
 
+    required_check = "(pull_request) status"  # what CI must report on a PR's head, as the messages name it
+    edit_hint = "`tea issues edit` or `tea pulls edit`"  # how a person edits what devflow won't
 
-def use_repo(ctx, spec, issues=True):
-    """Point ctx at another repo of the same Gitea (--repo, `devflow issue`), before any write: the name is allowlisted
-    (`owner/repo` only, not a URL), the owner must have a board, and the repo must exist, on origin's host, with issues
-    on (unless issues is False: `prs` reads PRs only) and not archived. The host stays origin's,
-    so a tea login that points at another server is caught here."""
-    if not REPO_RE.match(spec) or not all(name_ok(x) for x in spec.split("/")):
-        die(f"{spec!r} is not <owner>/<repo> (letters, digits, . _ - only)", 2)
-    owner, repo = spec.split("/")
-    if owner not in BOARDS:
-        die(f"no board for owner {owner}: add it to BOARDS in devflow", 2)
-    try:
-        got = api("GET", f"repos/{owner}/{repo}")
-    except ApiError as e:
-        if e.code == 404:
-            die(f"no repo {owner}/{repo} on {ctx.host}", 2)
-        raise
-    full = got.get("full_name") if isinstance(got, dict) else None
-    if not isinstance(full, str) or full.lower() != spec.lower():
-        die(f"asked for {spec}, the forge answered with {full!r}", 2)
-    url = got.get("html_url")
-    host = urllib.parse.urlsplit(url).hostname if isinstance(url, str) else None
-    if not host or host.lower() != ctx.host.lower():
-        die(f"{spec} is on {host!r}, not on origin's host {ctx.host}: tea's login may point at another server", 2)
-    if got.get("archived") is not False:
-        die(f"{spec} is archived (or its answer doesn't say it isn't)", 2)
-    if issues and got.get("has_issues") is not True:
-        die(f"{spec} has issues turned off", 2)
-    ctx.owner, ctx.repo = owner, repo
+    def __init__(self, ctx):
+        self.ctx = ctx
 
-
-def get_issue(ctx, n):
-    issue = api_get(ctx, f"issues/{n}")
-    if not isinstance(issue, dict) or issue.get("number") != n:
-        die(f"issue {n}: the answer is not that issue")
-    if issue.get("pull_request"):  # Gitea serves a PR under issues/<n> too
-        die(f"issue {n} is a pull request, not an issue")
-    return issue
-
-
-def patch_edit(ctx, kind, n, obj, mutate, ok):
-    """PATCH an issue or PR with the content_version just read; on a 409 re-read once and retry, then fail loud."""
-    for attempt in (1, 2):
-        edit = mutate(obj)
-        if edit is None:
-            return obj
+    def _api(self, method, endpoint, body=None, ok=(200,)):
+        """One `tea api -i` call; returns the parsed JSON body, and fails loud on any status not in ok."""
+        cmd = ["tea", "api", "-i", "-X", method, endpoint]
+        if body is not None:
+            cmd += ["-d", json.dumps(body)]
+        what = f"{method} {endpoint}"
+        p = run(cmd, timeout=60)
+        if p.returncode:
+            raise ApiError(f"{what}: tea exited {p.returncode}: {p.stderr.strip()}")
+        codes = re.findall(r"^HTTP/\S+ (\d{3})\b", p.stderr, re.M)
+        if not codes:
+            raise ApiError(f"{what}: no HTTP status line from tea -i (stderr: {p.stderr.strip()!r})")
+        code = int(codes[-1])
         try:
-            body = dict(edit, content_version=content_version(obj, f"{kind}/{n}"))
-            return api("PATCH", ctx.path(f"{kind}/{n}"), body, ok=ok)
+            data = json.loads(p.stdout) if p.stdout.strip() else None
+        except ValueError:
+            raise ApiError(f"{what}: HTTP {code} with a body that is not JSON", code) from None
+        if code not in ok:
+            msg = data.get("message") if isinstance(data, dict) else None
+            raise ApiError(f"{what}: HTTP {code}{': ' + msg if msg else ''}", code)
+        return data
+
+    def _path(self, tail):
+        return f"repos/{self.ctx.owner}/{self.ctx.repo}/{tail}"
+
+    def _get(self, tail):
+        return self._api("GET", self._path(tail))
+
+    # ---- user and repo ----
+
+    def current_user(self):
+        login = (self._api("GET", "user") or {}).get("login", "")
+        if not name_ok(login):
+            die("the current user's login fails the allowlist")
+        return login
+
+    def use_repo(self, spec, issues=True):
+        """Point ctx at another repo of the same Gitea (--repo, `devflow issue`), before any write: the name is
+        allowlisted (`owner/repo` only, not a URL), the owner must have a board, and the repo must exist, on origin's
+        host, with issues on (unless issues is False: `prs` reads PRs only) and not archived. The host stays
+        origin's, so a tea login that points at another server is caught here."""
+        ctx = self.ctx
+        if not REPO_RE.match(spec) or not all(name_ok(x) for x in spec.split("/")):
+            die(f"{spec!r} is not <owner>/<repo> (letters, digits, . _ - only)", 2)
+        owner, repo = spec.split("/")
+        if owner not in BOARDS:
+            die(f"no board for owner {owner}: add it to BOARDS in devflow", 2)
+        try:
+            got = self._api("GET", f"repos/{owner}/{repo}")
         except ApiError as e:
-            if e.code != 409 or attempt == 2:
+            if e.code == 404:
+                die(f"no repo {owner}/{repo} on {ctx.host}", 2)
+            raise
+        full = got.get("full_name") if isinstance(got, dict) else None
+        if not isinstance(full, str) or full.lower() != spec.lower():
+            die(f"asked for {spec}, the forge answered with {full!r}", 2)
+        url = got.get("html_url")
+        host = urllib.parse.urlsplit(url).hostname if isinstance(url, str) else None
+        if not host or host.lower() != ctx.host.lower():
+            die(f"{spec} is on {host!r}, not on origin's host {ctx.host}: tea's login may point at another server", 2)
+        if got.get("archived") is not False:
+            die(f"{spec} is archived (or its answer doesn't say it isn't)", 2)
+        if issues and got.get("has_issues") is not True:
+            die(f"{spec} has issues turned off", 2)
+        ctx.owner, ctx.repo = owner, repo
+
+    # ---- issues ----
+
+    def get_issue(self, n):
+        issue = self._get(f"issues/{n}")
+        if not isinstance(issue, dict) or issue.get("number") != n:
+            die(f"issue {n}: the answer is not that issue")
+        if issue.get("pull_request"):  # Gitea serves a PR under issues/<n> too
+            die(f"issue {n} is a pull request, not an issue")
+        return issue
+
+    def issue_state(self, n):
+        """open or closed, or None when issues/<n> can't be read as an issue (none, a PR, another number). Any other
+        failure of the forge raises."""
+        try:
+            got = self._get(f"issues/{n}")
+        except ApiError as e:
+            if e.code == 404:
+                return None
+            raise
+        if not isinstance(got, dict) or got.get("number") != n or got.get("pull_request"):
+            return None
+        return got.get("state") if got.get("state") in ("open", "closed") else None
+
+    def create_issue(self, title, text, login):
+        """Open an issue assigned to login: (its number, the issue, whether the answer lists login as assignee).
+        Every failure after the request may have gone out says so."""
+        spec = f"{self.ctx.owner}/{self.ctx.repo}"
+        again = "don't run `devflow issue` again"
+        try:
+            issue = self._api(
+                "POST", self._path("issues"), {"title": title, "body": text, "assignees": [login]}, ok=(201,)
+            )
+        except ApiError as e:
+            if 400 <= e.code < 500:  # the server refused it: nothing was created
                 raise
-        obj = api_get(ctx, f"{kind}/{n}")
+            die(f"{e}: an issue may be created in {spec}, check the repo before a rerun")
+        except SystemExit:  # run() gave up (a tea timeout) after the request may have gone out
+            die(f"an issue may be created in {spec}, check the repo before a rerun")
+        n = issue.get("number") if isinstance(issue, dict) else None
+        full = (issue.get("repository") or {}).get("full_name") if isinstance(issue, dict) else None
+        if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+            die(f"an issue may be created in {spec}, but the answer has no number: check the repo, {again}")
+        if not isinstance(full, str) or full.lower() != spec.lower():
+            die(f"issue {n} was created, but the answer names the repo {full!r}, not {spec}: check it, {again}")
+        assigned = login in [u.get("login") for u in issue.get("assignees") or [] if isinstance(u, dict)]
+        return n, issue, assigned
 
+    def _edit(self, kind, n, obj, mutate, ok):
+        """PATCH an issue or PR with the content_version just read; on a 409 re-read once and retry, then fail loud."""
+        for attempt in (1, 2):
+            edit = mutate(obj)
+            if edit is None:
+                return obj
+            try:
+                body = dict(edit, content_version=content_version(obj, f"{kind}/{n}"))
+                return self._api("PATCH", self._path(f"{kind}/{n}"), body, ok=ok)
+            except ApiError as e:
+                if e.code != 409 or attempt == 2:
+                    raise
+            obj = self._get(f"{kind}/{n}")
 
-def patch_issue(ctx, n, issue, mutate):
-    # the real server answers a PATCH of an issue 201 Created (a PATCH of a comment answers 200)
-    return patch_edit(ctx, "issues", n, issue, mutate, (201,))
+    def edit_issue(self, n, issue, mutate):
+        """Edit the issue with the fields mutate(issue) returns (None: nothing to do); returns the issue after."""
+        # the real server answers a PATCH of an issue 201 Created (a PATCH of a comment answers 200)
+        return self._edit("issues", n, issue, mutate, (201,))
 
+    def edited_line(self, obj, what):
+        """The last line of `devflow body` for an issue or PR."""
+        return content_version(obj, what)
 
-def patch_pull(ctx, n, pr, mutate):
-    # a PATCH of a PR answers 201 like an issue's (captured on PR 412)
-    return patch_edit(ctx, "pulls", n, pr, mutate, (201,))
+    # ---- the board (one Gitea project per owner) ----
+
+    def check_board(self):
+        """Refuse an owner with no board, before any write."""
+        if BOARDS.get(self.ctx.owner) is None:
+            die(f"no board for owner {self.ctx.owner}: add it to BOARDS in devflow")
+
+    def add_to_board(self, n, issue):
+        """Put the issue on its owner's board: (the issue after, None), or a reason when the answer lacks it."""
+        board = BOARDS[self.ctx.owner]
+
+        def add_board(cur):
+            ids = [p["id"] for p in cur.get("projects") or []]
+            return None if board in ids else {"projects": ids + [board]}
+
+        issue = self.edit_issue(n, issue, add_board)
+        if not any(p.get("id") == board for p in issue.get("projects") or []):
+            return issue, f"the board PATCH answered without project {board}"
+        return issue, None
+
+    # ---- comments ----
+    # Gitea finds a comment by its id alone; kind (issue or pr) and n say where it is for a forge that needs them.
+
+    def list_comments(self, n):
+        return self._get(f"issues/{n}/comments") or []
+
+    def post_comment(self, n, body):
+        return self._api("POST", self._path(f"issues/{n}/comments"), {"body": body}, ok=(201,))
+
+    def get_comment(self, kind, n, cid):
+        return self._get(f"issues/comments/{cid}")
+
+    def edit_comment(self, kind, n, cid, body):
+        return self._api("PATCH", self._path(f"issues/comments/{cid}"), {"body": body})
+
+    def check_comment(self, kind, n, c, cid, login):
+        """A comment of this very issue or PR (its URL path compared exactly) written by the current user."""
+        word = "issues" if kind == "issue" else "pulls"
+        field, other = ("issue_url", "pull_request_url") if kind == "issue" else ("pull_request_url", "issue_url")
+        want = f"/{self.ctx.owner}/{self.ctx.repo}/{word}/{n}"
+        url, none = c.get(field), c.get(other)
+        if c.get("id") != cid or not isinstance(url, str) or urllib.parse.urlsplit(url).path != want or none:
+            die(f"comment {cid} does not belong to {kind} {n}")
+        if (c.get("user") or {}).get("login") != login:
+            die(f"comment {cid} was not written by {login}")
+
+    # ---- pull requests ----
+
+    def get_pull(self, n):
+        pr = self._get(f"pulls/{n}")
+        if not isinstance(pr, dict) or pr.get("number") != n:
+            die(f"PR {n}: the answer is not that PR")
+        return pr
+
+    def iter_pulls(self, state="all"):
+        """Every PR of the repo in a state (open, closed or all), newest first, one page at a time, so a caller that
+        has enough stops the paging. The list has no head filter (checked on Gitea 1.27.0), so it is read 50 a page
+        until an empty page: a page may hold fewer than 50 when the server caps it lower, only an empty one ends it."""
+        for page in range(1, 101):
+            chunk = self._get(f"pulls?state={state}&limit=50&page={page}")
+            if not isinstance(chunk, list):
+                die("the pull request list is not a list")
+            if not chunk:
+                return
+            yield from chunk
+        die("more than 100 pages of pull requests: the list is not read as complete")
+
+    def draft_title(self, title):
+        return "WIP: " + self.ready_title(title)
+
+    def ready_title(self, title):
+        """The title without the draft prefix."""
+        return re.sub(r"^WIP:\s*", "", title)
+
+    def create_pull(self, title, body, head, base):
+        fields = {"title": title, "body": body, "head": head, "base": base}
+        return self._api("POST", self._path("pulls"), fields, ok=(201,))
+
+    def edit_pull(self, n, pr, mutate):
+        """Like edit_issue, for a PR."""
+        # a PATCH of a PR answers 201 like an issue's (captured on PR 412)
+        return self._edit("pulls", n, pr, mutate, (201,))
+
+    def pull_files(self, pr):
+        """Every changed file of a PR, page by page, checked against the PR's own changed_files count."""
+        want = pr.get("changed_files")
+        if isinstance(want, bool) or not isinstance(want, int):
+            die(f"PR {pr['number']}: the PR has no changed_files count")
+        files, page = [], 1
+        while True:
+            chunk = self._get(f"pulls/{pr['number']}/files?limit=50&page={page}")
+            if not isinstance(chunk, list):
+                die(f"PR {pr['number']}: the file list is not a list")
+            files += chunk
+            if len(chunk) < 50:
+                break
+            page += 1
+            if page > 100:
+                die(f"PR {pr['number']}: more than 100 pages of files")
+        if len(files) != want:
+            die(f"PR {pr['number']}: {len(files)} files listed, but the PR has {want} changed files")
+        return files
+
+    # ---- CI ----
+
+    def ci_state(self, sha):
+        """The `(pull_request)` check of a commit: (state, status answer). The state is success, failure (failure,
+        error or warning), pending, or None when no such status exists yet."""
+        st = self._get(f"commits/{sha}/status")
+        if not isinstance(st, dict):
+            die(f"commits/{sha}/status: the answer is not an object")
+        statuses = st.get("statuses") or []
+        # a commit the server has no statuses for may answer an empty or null sha (not captured): compare only with some
+        if statuses and st.get("sha") != sha:
+            die(f"CI's status is for {st.get('sha')}, not the head {sha}")
+        states = [c.get("status") for c in statuses if str(c.get("context", "")).endswith("(pull_request)")]
+        if not states:
+            return None, st
+        if any(x in ("failure", "error", "warning") for x in states):
+            return ("error" if "error" in states and "failure" not in states else "failure"), st
+        return ("success" if all(x == "success" for x in states) else "pending"), st
+
+    def runs_verdict(self, sha):
+        """The Actions runs of a commit, of every event (the push run counts: it may be red or still going), as
+        (verdict, number of runs): none (no run at all), running (one is unfinished), failure (a finished run did
+        not succeed; skipped is fine) or ok (all finished and succeeded). Fails loud on another shape."""
+        runs = self._get(f"actions/runs?head_sha={sha}")
+        if not isinstance(runs, dict) or not isinstance(runs.get("total_count"), int):
+            die("actions/runs: the answer has no total_count")
+        wf = runs.get("workflow_runs")
+        if not isinstance(wf, list):
+            die("actions/runs: the answer has no workflow_runs list")
+        if runs["total_count"] == 0 and not wf:
+            return "none", 0
+        if any(r.get("status") != "completed" for r in wf):
+            return "running", len(wf)
+        if any(r.get("conclusion") not in ("success", "skipped") for r in wf):
+            return "failure", len(wf)
+        return "ok", len(wf)
+
+    # ---- merge ----
+
+    def mergeable(self, pr):
+        return pr.get("mergeable") is True
+
+    def diverged(self, pr, n):
+        """True when the target branch has commits the PR's branch lacks (merge_base != base.sha), so a fast-forward
+        can't work and the server must rebase. Fails loud on a missing or malformed field: no merge request on a guess.
+        Gitea stores merge_base (updated on a push and by the mergeability check) and reads base.sha live, so it can
+        read diverged for a moment when it is not: the rebase is then a no-op and `merge --ff-only`, which is
+        harmless."""
+        mb, bs = pr.get("merge_base"), (pr.get("base") or {}).get("sha")
+        if not (isinstance(mb, str) and SHA_RE.match(mb) and isinstance(bs, str) and SHA_RE.match(bs)):
+            die(f"PR {n}: merge_base or base.sha is missing or not a commit sha: no merge request was sent")
+        return mb != bs
+
+    def moved_past(self, pr, n, sha):
+        """diverged, and the target's tip is not sha: a target at the PR's own head did not move away from it."""
+        return self.diverged(pr, n) and pr["base"]["sha"] != sha
+
+    def merge_pull(self, n, sha, rebase, delete_branch):
+        """Merge the PR while its head is still sha: fast-forward only, or rebased on the server first."""
+        body = {
+            "Do": "rebase" if rebase else "fast-forward-only",
+            "head_commit_id": sha,
+            "delete_branch_after_merge": delete_branch,
+        }
+        return self._api("POST", self._path(f"pulls/{n}/merge"), body, ok=(200,))
 
 
 # ---- the status comment ----
@@ -327,7 +553,7 @@ def today():
 
 
 def find_status_comment(ctx, n, login):
-    for c in api_get(ctx, f"issues/{n}/comments") or []:
+    for c in ctx.forge.list_comments(n):
         body = c.get("body") or ""
         if body.split("\n", 1)[0].strip() == MARKER and (c.get("user") or {}).get("login") == login:
             return c
@@ -350,19 +576,19 @@ def apply_status(body, checks, line):
 
 
 def update_status(ctx, n, checks, line, issue=None, unique=False):
-    login = current_user()
+    login = ctx.forge.current_user()
     comment = find_status_comment(ctx, n, login)
     if comment and unique and any(ln.endswith(f": {line}") for ln in comment["body"].split("\n")):
         return comment.get("html_url")  # a rerun: the log has this line already
     if comment:
         body = apply_status(comment["body"], checks, line)
-        done = api("PATCH", ctx.path(f"issues/comments/{comment['id']}"), {"body": body})
+        done = ctx.forge.edit_comment("issue", n, comment["id"], body)
     else:
-        issue = issue or get_issue(ctx, n)
+        issue = issue or ctx.forge.get_issue(n)
         crit = criteria(issue)
         head = [MARKER, f"**Status** ({issue.get('title', '')})", ""] + [f"- [ ] {c}" for c in crit]
         body = apply_status("\n".join(head) + "\n", checks, line)
-        done = api("POST", ctx.path(f"issues/{n}/comments"), {"body": body}, ok=(201,))
+        done = ctx.forge.post_comment(n, body)
     url = (done or {}).get("html_url")
     if not url:
         die("the status comment answer has no html_url")
@@ -378,16 +604,10 @@ def cmd_start(ctx, a):
     branch = f"{a.issue}-{a.slug}"
     if not BRANCH_RE.match(branch):
         die(f"branch {branch!r} fails the allowlist", 2)
-    issue = get_issue(ctx, a.issue)
+    issue = ctx.forge.get_issue(a.issue)
     if issue.get("state") != "open":
         die(f"issue {a.issue} is {issue.get('state')}, not open")
-    board = BOARDS.get(ctx.owner)
-    if board is None:
-        die(f"no board for owner {ctx.owner}: add it to BOARDS in devflow")
-
-    def add_board(cur):
-        ids = [p["id"] for p in cur.get("projects") or []]
-        return None if board in ids else {"projects": ids + [board]}
+    ctx.forge.check_board()
 
     # Before any forge write: a worktree that is already there is a resume on its own branch, an error on another.
     wt = ctx.main / ".claude" / "worktrees" / branch
@@ -398,9 +618,9 @@ def cmd_start(ctx, a):
         if top.returncode or pathlib.Path(top.stdout.strip()).resolve() != wt.resolve() or on != branch:
             die(f"{wt} exists but is not a worktree on branch {branch} (it is on {on or 'no branch'})")
 
-    issue = patch_issue(ctx, a.issue, issue, add_board)
-    if not any(p.get("id") == board for p in issue.get("projects") or []):
-        die(f"issue {a.issue}: the board PATCH answered without project {board}")
+    issue, why = ctx.forge.add_to_board(a.issue, issue)
+    if why:
+        die(f"issue {a.issue}: {why}")
 
     if not resume:
         git("fetch", "origin", cwd=ctx.main)
@@ -431,38 +651,17 @@ def cmd_issue(ctx, a):
         die(f"the body has {problem}", 2)
     if not any(ln == "## Description" for _, ln in heads):
         die("the body has no '## Description' heading (outside a fence)", 2)
-    use_repo(ctx, a.target)
+    ctx.forge.use_repo(a.target)
     spec = f"{ctx.owner}/{ctx.repo}"
-    board = BOARDS[ctx.owner]
-    login = current_user()  # before the POST, so a failure here is still before any write
+    login = ctx.forge.current_user()  # before the POST, so a failure here is still before any write
     again = "don't run `devflow issue` again"
-    try:
-        issue = api("POST", ctx.path("issues"), {"title": a.title, "body": text, "assignees": [login]}, ok=(201,))
-    except ApiError as e:
-        if 400 <= e.code < 500:  # the server refused it: nothing was created
-            raise
-        die(f"{e}: an issue may be created in {spec}, check the repo before a rerun")
-    except SystemExit:  # run() gave up (a tea timeout) after the request may have gone out
-        die(f"an issue may be created in {spec}, check the repo before a rerun")
-    n = issue.get("number") if isinstance(issue, dict) else None
-    full = (issue.get("repository") or {}).get("full_name") if isinstance(issue, dict) else None
-    if not isinstance(n, int) or isinstance(n, bool) or n < 1:
-        die(f"an issue may be created in {spec}, but the answer has no number: check the repo, {again}")
-    if not isinstance(full, str) or full.lower() != spec.lower():
-        die(f"issue {n} was created, but the answer names the repo {full!r}, not {spec}: check it, {again}")
-    # read now, checked after the board step, so an issue without its assignee still lands on the board
-    assigned = login in [u.get("login") for u in issue.get("assignees") or [] if isinstance(u, dict)]
-
-    def add_board(cur):
-        ids = [p["id"] for p in cur.get("projects") or []]
-        return None if board in ids else {"projects": ids + [board]}
+    # assigned is read now, checked after the board step, so an issue without its assignee still lands on the board
+    n, issue, assigned = ctx.forge.create_issue(a.title, text, login)
 
     # every way the board step can fail says the issue exists: a rerun would file it twice
     why = None
     try:
-        issue = patch_issue(ctx, n, issue, add_board)
-        if not any(p.get("id") == board for p in issue.get("projects") or []):
-            why = f"the board PATCH answered without project {board}"
+        issue, why = ctx.forge.add_to_board(n, issue)
     except ApiError as e:
         why = str(e)
     except SystemExit:  # a die() inside: its own message is printed above
@@ -600,13 +799,6 @@ def replace_section(body, heading, text):
 # ---- pull requests ----
 
 
-def get_pull(ctx, n):
-    pr = api_get(ctx, f"pulls/{n}")
-    if not isinstance(pr, dict) or pr.get("number") != n:
-        die(f"PR {n}: the answer is not that PR")
-    return pr
-
-
 def head_sha(pr):
     sha = (pr.get("head") or {}).get("sha") or ""
     if not SHA_RE.match(sha):
@@ -619,64 +811,6 @@ def pr_issue(branch):
     not <issue>-<slug> (renovate/*, the maintenance branch) has no issue."""
     m = BRANCH_RE.match(branch or "") and re.match(r"^([0-9]+)-", branch)
     return int(m.group(1)) if m else None
-
-
-def ci_state(ctx, sha):
-    """The `(pull_request)` check of a commit: (state, status answer). The state is success, failure (failure, error
-    or warning), pending, or None when no such status exists yet."""
-    st = api_get(ctx, f"commits/{sha}/status")
-    if not isinstance(st, dict):
-        die(f"commits/{sha}/status: the answer is not an object")
-    statuses = st.get("statuses") or []
-    # a commit the server has no statuses for may answer an empty or null sha (not captured): compare only with some
-    if statuses and st.get("sha") != sha:
-        die(f"CI's status is for {st.get('sha')}, not the head {sha}")
-    states = [c.get("status") for c in statuses if str(c.get("context", "")).endswith("(pull_request)")]
-    if not states:
-        return None, st
-    if any(x in ("failure", "error", "warning") for x in states):
-        return ("error" if "error" in states and "failure" not in states else "failure"), st
-    return ("success" if all(x == "success" for x in states) else "pending"), st
-
-
-def runs_verdict(ctx, sha):
-    """The Actions runs of a commit, of every event (the push run counts: it may be red or still going), as
-    (verdict, number of runs): none (no run at all), running (one is unfinished), failure (a finished run did
-    not succeed; skipped is fine) or ok (all finished and succeeded). Fails loud on another shape."""
-    runs = api_get(ctx, f"actions/runs?head_sha={sha}")
-    if not isinstance(runs, dict) or not isinstance(runs.get("total_count"), int):
-        die("actions/runs: the answer has no total_count")
-    wf = runs.get("workflow_runs")
-    if not isinstance(wf, list):
-        die("actions/runs: the answer has no workflow_runs list")
-    if runs["total_count"] == 0 and not wf:
-        return "none", 0
-    if any(r.get("status") != "completed" for r in wf):
-        return "running", len(wf)
-    if any(r.get("conclusion") not in ("success", "skipped") for r in wf):
-        return "failure", len(wf)
-    return "ok", len(wf)
-
-
-def pr_files(ctx, pr):
-    """Every changed file of a PR, page by page, checked against the PR's own changed_files count."""
-    want = pr.get("changed_files")
-    if isinstance(want, bool) or not isinstance(want, int):
-        die(f"PR {pr['number']}: the PR has no changed_files count")
-    files, page = [], 1
-    while True:
-        chunk = api_get(ctx, f"pulls/{pr['number']}/files?limit=50&page={page}")
-        if not isinstance(chunk, list):
-            die(f"PR {pr['number']}: the file list is not a list")
-        files += chunk
-        if len(chunk) < 50:
-            break
-        page += 1
-        if page > 100:
-            die(f"PR {pr['number']}: more than 100 pages of files")
-    if len(files) != want:
-        die(f"PR {pr['number']}: {len(files)} files listed, but the PR has {want} changed files")
-    return files
 
 
 STANDARD_PATHS = ("home/dot_config/agents/", "home/dot_claude/")  # the makefile skill's templates/ are under the first
@@ -726,7 +860,7 @@ def cmd_ready(ctx, a):
     if not re.search(rf"^Closes #{n}\b", body, re.M):
         die(f"{body_file} lacks the line 'Closes #{n}'")
     check_standard_line(ctx, wt, base, body, body_file)
-    issue = get_issue(ctx, n)
+    issue = ctx.forge.get_issue(n)
     if issue.get("state") != "open":
         die(f"issue {n} is {issue.get('state')}, not open")
     says_agent = bool(re.search(r"^Merge: agent\b", issue.get("body") or "", re.M))
@@ -735,15 +869,10 @@ def cmd_ready(ctx, a):
         die(f"the plan of issue {n} says Merge: agent, so {body_file} needs the line 'Merge: agent (agreed in plan)'")
     if marked and not says_agent:
         die(f"{body_file} claims 'Merge: agent (agreed in plan)', but the plan of issue {n} has no Merge: agent line")
-    title = "WIP: " + re.sub(r"^WIP:\s*", "", subjects[0])
+    title = ctx.forge.draft_title(subjects[0])
 
     git("push", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}", cwd=wt, timeout=1800)
-    pr = api(
-        "POST",
-        ctx.path("pulls"),
-        {"title": title, "body": body, "head": branch, "base": ctx.default},
-        ok=(201,),
-    )
+    pr = ctx.forge.create_pull(title, body, branch, ctx.default)
     num = pr.get("number") if isinstance(pr, dict) else None
     if isinstance(num, bool) or not isinstance(num, int) or num < 1:
         die(f"the PR was created but the answer has no usable number ({num!r}): look it up by hand")
@@ -761,23 +890,23 @@ def cmd_ci_wait(ctx, a):
         os._exit(143)
 
     def wait():
-        sha = head_sha(get_pull(ctx, a.pr))
+        sha = head_sha(ctx.forge.get_pull(a.pr))
         print(sha, flush=True)
         for i in range(1, polls + 1):
-            state, _ = ci_state(ctx, sha)
+            state, _ = ctx.forge.ci_state(sha)
             if state in ("success", "failure", "error"):
                 return state
             # Gitea creates the runs when the push lands: none of any event by the third poll means the workflows' paths
             # filters skipped it. The (pull_request) status decides once it exists; before that a failed run says so.
             if state is None and i >= 3:
-                verdict, total = runs_verdict(ctx, sha)
+                verdict, total = ctx.forge.runs_verdict(sha)
                 if verdict == "none" and i == 3:
                     return "no-ci"
                 if verdict == "failure":
                     return "failure"
                 if verdict == "ok":
                     die(
-                        f"no (pull_request) status on {sha}, though its {total} run(s) succeeded: "
+                        f"no {ctx.forge.required_check} on {sha}, though its {total} run(s) succeeded: "
                         "run `devflow merge-asked <pr>` if the user agrees"
                     )
             if i < polls:
@@ -860,13 +989,13 @@ def pr_class(ctx, pr, label):
     issue = None if label == ctx.maintenance else pr_issue(label)
     if "planned" in allowed and issue and "Merge: agent (agreed in plan)" in body.split("\n"):
         # the marker is the PR's own claim: the plan of the branch's issue must say Merge: agent too
-        if re.search(r"^Merge: agent\b", get_issue(ctx, issue).get("body") or "", re.M):
+        if re.search(r"^Merge: agent\b", ctx.forge.get_issue(issue).get("body") or "", re.M):
             return "planned"
     if "deps-minor" in allowed and label.startswith("renovate/"):
         kinds = renovate_updates(body)
         if kinds and all(k in ("patch", "minor") for k in kinds):
             return "deps-minor"
-    if "docs" in allowed and docs_only(pr_files(ctx, pr)):
+    if "docs" in allowed and docs_only(ctx.forge.pull_files(pr)):
         return "docs"
     return None
 
@@ -883,29 +1012,17 @@ def attempt(fn):
     return True
 
 
-def is_diverged(pr, n):
-    """True when the target branch has commits the PR's branch lacks (merge_base != base.sha), so a fast-forward can't
-    work and the server must rebase. Fails loud on a missing or malformed field: no merge request on a guess.
-    Gitea stores merge_base (updated on a push and by the mergeability check) and reads base.sha live, so it can
-    read diverged for a moment when it is not: the rebase is then a no-op and `merge --ff-only`, which is harmless."""
-    mb, bs = pr.get("merge_base"), (pr.get("base") or {}).get("sha")
-    if not (isinstance(mb, str) and SHA_RE.match(mb) and isinstance(bs, str) and SHA_RE.match(bs)):
-        die(f"PR {n}: merge_base or base.sha is missing or not a commit sha: no merge request was sent")
-    return mb != bs
-
-
 def moved_in_race(ctx, n, sha):
     """After a failed fast-forward: read the PR again. True only when it is open, not merged, has the same head and now
     reads diverged. A target whose tip is this PR's own head did not move: the fast-forward landed though the call
     failed. A re-read that fails or has a bad field is False, so the caller reports the original error."""
     try:
-        cur = get_pull(ctx, n)
+        cur = ctx.forge.get_pull(n)
         return (
             cur.get("state") == "open"
             and cur.get("merged") is not True
             and head_sha(cur) == sha
-            and is_diverged(cur, n)
-            and cur["base"]["sha"] != sha
+            and ctx.forge.moved_past(cur, n, sha)
         )
     except (ApiError, SystemExit):  # die() has printed its message
         return False
@@ -914,7 +1031,7 @@ def moved_in_race(ctx, n, sha):
 def cmd_merge(ctx, a):
     os.chdir(ctx.main)  # the worktree removed below must not be this process's cwd
     n = a.pr
-    pr = get_pull(ctx, n)
+    pr = ctx.forge.get_pull(n)
     label = (pr.get("head") or {}).get("label") or ""
     base = (pr.get("base") or {}).get("ref") or ""
     merge_back = ctx.maintenance not in ("", "none") and label == ctx.maintenance
@@ -936,22 +1053,22 @@ def cmd_merge(ctx, a):
         cls = pr_class(ctx, pr, label)
         if cls is None:
             die(f"PR {n} is in no class (planned, docs, deps-minor): run `devflow merge-asked {n}` if the user agrees")
-    state, _ = ci_state(ctx, sha)
+    state, _ = ctx.forge.ci_state(sha)
     if state is None:
-        verdict, total = runs_verdict(ctx, sha)
+        verdict, total = ctx.forge.runs_verdict(sha)
         if verdict == "running":
             die(f"PR {n}: CI has not finished on {sha}")
         if verdict == "failure":
             die(f"PR {n}: CI is failure on {sha}: a run did not succeed")
         if verdict == "ok":
-            # every run finished green, but the required (pull_request) check never reported: only the user's word
+            # every run finished green, but the required check never reported: only the user's word
             if not a.asked:
                 die(
-                    f"PR {n}: no (pull_request) status on {sha}, though its {total} run(s) succeeded: "
+                    f"PR {n}: no {ctx.forge.required_check} on {sha}, though its {total} run(s) succeeded: "
                     f"run `devflow merge-asked {n}` if the user agrees"
                 )
             print(
-                f"devflow: no (pull_request) status; all {total} run(s) succeeded; merging as the user asked",
+                f"devflow: no {ctx.forge.required_check}; all {total} run(s) succeeded; merging as the user asked",
                 file=sys.stderr,
                 flush=True,
             )
@@ -963,33 +1080,32 @@ def cmd_merge(ctx, a):
         die(f"PR {n}: CI is {state} on {sha}")
 
     def ready(cur):
-        title = re.sub(r"^WIP:\s*", "", cur.get("title") or "")
+        title = ctx.forge.ready_title(cur.get("title") or "")
         return None if title == cur.get("title") else {"title": title}
 
-    patch_pull(ctx, n, pr, ready)
-    pr = get_pull(ctx, n)
+    ctx.forge.edit_pull(n, pr, ready)
+    pr = ctx.forge.get_pull(n)
     if head_sha(pr) != sha:
         die(f"PR {n}: the head moved to {head_sha(pr)} while merging; CI passed on {sha}")
-    if pr.get("mergeable") is not True:
+    if not ctx.forge.mergeable(pr):
         die(f"PR {n} is not mergeable: check whether {base} moved (a conflict is the user's to resolve)")
 
-    diverged = is_diverged(pr, n)
+    diverged = ctx.forge.diverged(pr, n)
     no_rebase = "a merge-back PR is never rebased on the server (it would drop its merge commit)"
     # the merge commit to keep is on the maintenance branch itself or on a branch built to merge it back
     never_rebase = merge_back or (ctx.maintenance not in ("", "none") and bool(MERGE_BACK_RE.match(label)))
     if diverged and never_rebase:
         die(f"PR {n}: the target {base} moved past its merge base -- {no_rebase}")
 
-    def post(do):
+    def post(rebase):
         # when the PR's head is the maintenance branch, it must outlive the merge
-        body = {"Do": do, "head_commit_id": sha, "delete_branch_after_merge": not merge_back}
-        return api("POST", ctx.path(f"pulls/{n}/merge"), body, ok=(200,))
+        return ctx.forge.merge_pull(n, sha, rebase, delete_branch=not merge_back)
 
     if diverged:
-        post("rebase")  # the one try: a failure is reported as it is
+        post(True)  # the one try: a failure is reported as it is
     else:
         try:
-            post("fast-forward-only")
+            post(False)
         except ApiError as e:
             # Gitea answers a diverged fast-forward-only merge with a 500 (1.27.0), so the failure's status says
             # nothing: the PR decides. Only when the call got an HTTP answer (code != 0) and the target moved since the
@@ -998,8 +1114,8 @@ def cmd_merge(ctx, a):
                 raise
             if never_rebase:
                 die(f"{e} -- {no_rebase}")
-            post("rebase")
-    done = get_pull(ctx, n)
+            post(True)
+    done = ctx.forge.get_pull(n)
     merged = done.get("merge_commit_sha") or ""
     if done.get("merged") is not True or not SHA_RE.match(merged):
         die(f"PR {n}: the merge call answered, but the PR does not read as merged with a merge sha")
@@ -1129,25 +1245,11 @@ def issue_branches(ctx):
     return found
 
 
-def iter_pulls(ctx, state="all"):
-    """Every PR of the repo in a state (the server's: open, closed or all), newest first, one page at a time, so a
-    caller that has enough stops the paging. The list has no head filter (checked on Gitea 1.27.0), so it is read 50 a
-    page until an empty page: a page may hold fewer than 50 when the server caps it lower, only an empty one ends it."""
-    for page in range(1, 101):
-        chunk = api_get(ctx, f"pulls?state={state}&limit=50&page={page}")
-        if not isinstance(chunk, list):
-            die("the pull request list is not a list")
-        if not chunk:
-            return
-        yield from chunk
-    die("more than 100 pages of pull requests: the list is not read as complete")
-
-
 def pulls_by_head(ctx, labels):
     """Every PR of each head label wanted, any state, newest first: {label: [PR]}. An older PR may still be open, so
     all of the list is read."""
     want, got = set(labels), {}
-    for pr in iter_pulls(ctx):
+    for pr in ctx.forge.iter_pulls():
         label = (pr.get("head") or {}).get("label") or ""
         if label in want:
             got.setdefault(label, []).append(pr)
@@ -1189,7 +1291,7 @@ PR_FILTERS = {  # --state -> (the server's state, the words kept)
 def cmd_prs(ctx, a):
     server, words = PR_FILTERS[a.state]
     shown = 0
-    for pr in iter_pulls(ctx, server):
+    for pr in ctx.forge.iter_pulls(server):
         word = pr_word(pr)
         if word not in words:
             continue
@@ -1293,20 +1395,6 @@ def printable(text):
     return "".join(ch if ch.isprintable() else " " for ch in text)
 
 
-def issue_state(ctx, n):
-    """open or closed, or None when issues/<n> can't be read as an issue (none, a PR, another number). Any other
-    failure of the forge raises."""
-    try:
-        got = api_get(ctx, f"issues/{n}")
-    except ApiError as e:
-        if e.code == 404:
-            return None
-        raise
-    if not isinstance(got, dict) or got.get("number") != n or got.get("pull_request"):
-        return None
-    return got.get("state") if got.get("state") in ("open", "closed") else None
-
-
 def merge_commits(ctx, tips, exclude):
     """Merge commits of tips that none of exclude holds: git cherry skips merges, so it can't say they are kept."""
     out = git("rev-list", "--merges", "--oneline", *tips, "--not", *exclude, cwd=ctx.main)
@@ -1319,7 +1407,7 @@ def not_the_prs_head(ctx, branch, pr):
     head = (pr.get("head") or {}).get("sha") or ""
     if SHA_RE.match(head) and git("rev-parse", f"refs/heads/{branch}", cwd=ctx.main) == head:
         return None
-    state = issue_state(ctx, int(branch.split("-", 1)[0]))
+    state = ctx.forge.issue_state(int(branch.split("-", 1)[0]))
     if state == "closed":
         return None
     what = "its issue is open" if state == "open" else "its issue can't be read as an issue"
@@ -1359,7 +1447,7 @@ def prune_one(ctx, a, here, branch, pr):
         base = (pr.get("base") or {}).get("ref") or ctx.default
         why = "PR closed unmerged"
     else:
-        state = issue_state(ctx, int(branch.split("-", 1)[0]))
+        state = ctx.forge.issue_state(int(branch.split("-", 1)[0]))
         if state is None:
             return "keep", "no PR, and its issue can't be read as an issue", None
         if state == "open":
@@ -1562,7 +1650,7 @@ def lessons_section(pr):
 
 
 def cmd_lessons(ctx, a):
-    pr = get_pull(ctx, a.pr)
+    pr = ctx.forge.get_pull(a.pr)
     section = lessons_section(pr)
     if section is None:
         die(f"PR {a.pr} has no ## Lessons section")
@@ -1579,7 +1667,7 @@ def cmd_lessons(ctx, a):
             die(f"PR {a.pr} has no ## Lessons section")
         return {"body": replace_section(cur["body"], "Lessons", add_filed(sec, a.filed))}
 
-    patch_pull(ctx, a.pr, pr, mutate)
+    ctx.forge.edit_pull(a.pr, pr, mutate)
     print("Filed: " + ", ".join(a.filed))
 
 
@@ -1631,7 +1719,7 @@ def pr_records(section):
     return out
 
 
-def edited_body(body, heading, text, what, pr=False):
+def edited_body(body, heading, text, what, pr=False, hint="the forge's own edit"):
     """The body with its section replaced; the refusals that need the body itself (also run again on a re-read)."""
     problem = scan(body.split("\n"))[1]
     if problem:
@@ -1642,7 +1730,7 @@ def edited_body(body, heading, text, what, pr=False):
     if kept_lines(new) != kept_lines(body):
         die(
             f"the edit would add, change or drop a 'Merge:' or attribution line of {what}: keep those lines in the "
-            "input as they are (a new Merge: decision goes through `tea issues edit` or `tea pulls edit`)"
+            f"input as they are (a new Merge: decision goes through {hint})"
         )
     lost = pr_records(get_section(body, heading) or "") - pr_records(new) if pr else None
     if lost:
@@ -1650,42 +1738,23 @@ def edited_body(body, heading, text, what, pr=False):
     return new
 
 
-def content_version(obj, what):
-    v = obj.get("content_version") if isinstance(obj, dict) else None
-    if not isinstance(v, int) or isinstance(v, bool):
-        die(f"{what}: the answer has no integer content_version")
-    return v
-
-
-def comment_belongs(ctx, kind, n, c, cid, login):
-    """A comment of this very issue or PR (its URL path compared exactly) written by the current user."""
-    word = "issues" if kind == "issue" else "pulls"
-    field, other = ("issue_url", "pull_request_url") if kind == "issue" else ("pull_request_url", "issue_url")
-    want = f"/{ctx.owner}/{ctx.repo}/{word}/{n}"
-    url, none = c.get(field), c.get(other)
-    if c.get("id") != cid or not isinstance(url, str) or urllib.parse.urlsplit(url).path != want or none:
-        die(f"comment {cid} does not belong to {kind} {n}")
-    if (c.get("user") or {}).get("login") != login:
-        die(f"comment {cid} was not written by {login}")
-
-
 def cmd_body(ctx, a):
     heading, text = read_section_input(a.section, a.src)
     what = f"{a.kind} {a.number}"
     if a.comment is not None:
-        login = current_user()
-        c = api_get(ctx, f"issues/comments/{a.comment}")
+        login = ctx.forge.current_user()
+        c = ctx.forge.get_comment(a.kind, a.number, a.comment)
         if not isinstance(c, dict):
             die(f"comment {a.comment}: the answer is not a comment")
-        comment_belongs(ctx, a.kind, a.number, c, a.comment, login)
+        ctx.forge.check_comment(a.kind, a.number, c, a.comment, login)
         what = f"comment {a.comment}"
-        new = edited_body(c.get("body") or "", heading, text, what)
-        if new != (c.get("body") or ""):  # no content_version on a comment: EditIssueCommentOption has only body
+        new = edited_body(c.get("body") or "", heading, text, what, hint=ctx.forge.edit_hint)
+        if new != (c.get("body") or ""):  # a comment edit has no guard of its own
             # so re-read it last: that narrows the window for overwriting another session's edit, but can't close it
-            again = api_get(ctx, f"issues/comments/{a.comment}")
+            again = ctx.forge.get_comment(a.kind, a.number, a.comment)
             if not isinstance(again, dict) or again.get("body") != c.get("body"):
                 die(f"comment {a.comment} changed while it was being edited: run it again")
-            c = api("PATCH", ctx.path(f"issues/comments/{a.comment}"), {"body": new})
+            c = ctx.forge.edit_comment(a.kind, a.number, a.comment, new)
         url = c.get("html_url") if isinstance(c, dict) else None
         if not url:
             die("the comment answer has no html_url")
@@ -1694,14 +1763,14 @@ def cmd_body(ctx, a):
 
     def mutate(cur):
         old = cur.get("body") or ""
-        new = edited_body(old, heading, text, what, pr=a.kind == "pr")
+        new = edited_body(old, heading, text, what, pr=a.kind == "pr", hint=ctx.forge.edit_hint)
         return None if new == old else {"body": new}
 
     if a.kind == "issue":
-        done = patch_issue(ctx, a.number, get_issue(ctx, a.number), mutate)
+        done = ctx.forge.edit_issue(a.number, ctx.forge.get_issue(a.number), mutate)
     else:
-        done = patch_pull(ctx, a.number, get_pull(ctx, a.number), mutate)
-    print(content_version(done, what))
+        done = ctx.forge.edit_pull(a.number, ctx.forge.get_pull(a.number), mutate)
+    print(ctx.forge.edited_line(done, what))
 
 
 def positive(s):
@@ -1795,7 +1864,7 @@ def main():
     ctx = Ctx()
     try:
         if getattr(a, "repo", None) is not None:
-            use_repo(ctx, a.repo, issues=getattr(a, "needs_issues", True))
+            ctx.forge.use_repo(a.repo, issues=getattr(a, "needs_issues", True))
         a.fn(ctx, a)
     except ApiError as e:
         die(str(e))
