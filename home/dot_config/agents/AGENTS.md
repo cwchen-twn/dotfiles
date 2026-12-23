@@ -116,7 +116,7 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   | 0 read | read, search, web research | anyone |
   | 1 write local | edit in an issue worktree, commit | `implementer` and main session; a hook keeps edits out of main checkouts |
   | 2 share draft | push (or force-push) the issue branch, open a draft PR, the issue's status comment, file an issue (a picked lesson) | main session: push and PR once "Ready to push" holds, the status comment from the start |
-  | 3 land | merge, tag, release | main session for the `Merge: agent` classes after CI; otherwise the user (`permissions.ask`) |
+  | 3 land | merge, tag, release | main session after CI: `Merge: agent` classes, or PRs the user asked to merge; else the user |
   | 4 irreversible or outside | deploy, force-push to a default or maintenance branch, push to `main`, delete data, permissions, secrets, hooks, create a repo, publish outside the forge | the user, always |
 
   The `Merge: ask` cases are the tier 4 list. A brief's **Risk tier** is the highest tier the change itself touches:

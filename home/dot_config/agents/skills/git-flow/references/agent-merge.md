@@ -33,7 +33,10 @@ when it exits. Then:
 
 - **success:** `devflow merge <pr>`, in a Bash call of its own. It checks the class and that CI passed on the head sha
   against the server (not the PR text), drops `WIP:` or `Draft:`, merges, and cleans up. A PR outside the classes, or
-  green runs without the required status, waits for the user: once they say to merge it, `devflow merge-asked <pr>`.
+  green runs without the required status, waits for the user: once they say to merge it, `devflow merge-asked <pr>`,
+  without confirming again. Their word covers only the PRs they meant, as they stood. Ask again after a new commit
+  (devflow's own server rebase aside), or when CI has no result for the head and they weren't told: `merge-asked` lands
+  such a head, so run `devflow ci-wait <pr>` first.
 - **no-ci:** no workflow ran for the head commit (its paths filters skipped a docs-only change). A `docs` or `planned`
   PR merges with `devflow merge <pr>` on the pre-push gate alone, and the report says CI didn't run. Any other class
   waits for the user. On GitLab, `devflow merge` refuses when an earlier commit of the MR had a pipeline: that waits
@@ -42,8 +45,8 @@ when it exits. Then:
   the merge.
 - **`rebased` from `devflow merge`** (GitLab, exit 10): the target had moved, so GitLab rebased the MR and nothing is
   merged yet; the local branch follows when it was at the MR's head. Start `devflow ci-wait <pr>` for the new head,
-  then `devflow merge <pr>` again. (On Gitea the rebase and the merge are one call. A merge-back PR is never rebased:
-  build a fresh merge-back branch, §5.)
+  then `devflow merge <pr>` again (`merge-asked` if the user asked for the merge: the same request covers it). On Gitea
+  the rebase and the merge are one call. A merge-back PR is never rebased: build a fresh merge-back branch, §5.
 - **No final word** (killed, or the output ends without one of the words, whatever the exit code): the wait didn't
   finish. Check the status once by hand and act on it. If it is still pending, don't restart the same loop: report "not
   watching", or schedule a re-check (`ScheduleWakeup` in a `/loop`).

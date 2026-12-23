@@ -27,7 +27,7 @@ only; tea and glab keep the auth.
                                                    never is. On GitLab the rebase ends the command, once the local
                                                    branch has followed: last two lines the new head and `rebased`,
                                                    exit 10, then `ci-wait` and `merge` again
-  devflow merge-asked <pr>                         the same for any PR, once the user said to merge it (it asks)
+  devflow merge-asked <pr>                         the same for any PR, only once the user said to merge it
   devflow clean <issue> [--discard] [--remote]     remove the issue's worktree and branch when its work ends without a
                                                    merge (a merged PR: the cleanup `merge` runs). It refuses, listing
                                                    what would be lost, on uncommitted or untracked files or a commit
@@ -2587,8 +2587,8 @@ def parser():
     s = sub.add_parser("ci-wait", allow_abbrev=False, help="poll the PR head's CI; last line one word")
     s.add_argument("pr", type=int)
     s.set_defaults(fn=cmd_ci_wait)
-    # no option widens what merge takes: the user-consented merge is a subcommand of its own, so one permission rule
-    # on its name asks for it (an option can be spelled many ways that reach argparse as the same flag)
+    # no option widens what merge takes: the user-consented merge is a subcommand of its own, so the allow rule for
+    # `devflow merge *` can't reach it (an option can be spelled many ways that reach argparse as the same flag)
     s = sub.add_parser("merge", allow_abbrev=False, help="merge an agent-class PR and clean up")
     s.add_argument("pr", type=int)
     s.set_defaults(fn=cmd_merge, asked=False)
