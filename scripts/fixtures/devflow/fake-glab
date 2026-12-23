@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""A fake `glab api` for scripts/check-devflow-gitlab.sh: answers from gitlab/ and never reaches a server.
+
+  FAKE_GLAB_ROUTES  file of `METHOD endpoint STATUS fixture [next-page]` lines (`#` comments). STATUS `-` prints the
+                    body without a status line, `x` is a transport failure (nothing on stdout, exit 1). next-page is
+                    the X-Next-Page of a list answer; without it the list says it is the last page, as GitLab does.
+                    A request listed several times answers from its Nth line the Nth time (the last line repeats).
+  FAKE_GLAB_LOG     file each request is appended to, `METHOD endpoint body`
+
+It fails loud (exit 99) on any request without a route, and (exit 98) on a call that is not the one form devflow uses:
+`-i`, `--hostname` of the fixtures' host, and a JSON body on stdin (`--input -`), never in argv. Like the real
+`glab api` (1.130.0) it writes the status line and headers to stdout before the body, and exits 1 on an HTTP error with
+the message on stderr.
+"""
+
+import json
+import os
+import pathlib
+import sys
+
+here = pathlib.Path(__file__).resolve().parent / "gitlab"
+HOST = "gitlab.example.com"
+
+
+def fail(code, msg):
+    print(f"fake-glab: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def parse(argv):
+    if argv[:1] != ["api"]:
+        fail(98, f"only `glab api` is faked, got: {' '.join(argv)}")
+    opts, endpoint, include = {}, None, False
+    it = iter(argv[1:])
+    for a in it:
+        if a in ("-X", "--method", "-H", "--header", "--input", "--hostname"):
+            key = {"-X": "--method", "-H": "--header"}.get(a, a)
+            opts[key] = next(it, None) or fail(98, f"{a} without a value")
+        elif a in ("-i", "--include"):
+            include = True
+        elif a.startswith("-"):
+            fail(98, f"unknown option {a}")
+        elif endpoint is None:
+            endpoint = a
+        else:
+            fail(98, f"two endpoints: {endpoint} {a}")
+    if endpoint is None:
+        fail(98, "no endpoint")
+    if not include:
+        fail(98, "no -i: the caller can't read the HTTP status")
+    if opts.get("--hostname") != HOST:
+        fail(98, f"--hostname is {opts.get('--hostname')}, not {HOST}")
+    body = None
+    if "--input" in opts:
+        if opts["--input"] != "-":
+            fail(98, "--input is not `-`")
+        if opts.get("--header") != "Content-Type: application/json":
+            fail(98, "a body without `-H 'Content-Type: application/json'`")
+        body = sys.stdin.read()
+    return opts.get("--method", "GET" if body is None else "POST"), endpoint, body
+
+
+method, endpoint, body = parse(sys.argv[1:])
+if body is not None:
+    try:
+        body = json.dumps(json.loads(body), sort_keys=True, separators=(",", ":"))
+    except ValueError as e:
+        fail(98, f"the body is not JSON: {e}")
+
+log = os.environ.get("FAKE_GLAB_LOG")
+prior = 0  # how many times this request came before, from the log
+if log and os.path.exists(log):
+    prior = sum(1 for ln in open(log) if ln.rstrip("\n").split(" ")[:2] == [method, endpoint])
+if log:
+    with open(log, "a") as f:
+        f.write(f"{method} {endpoint}{' ' + body if body is not None else ''}\n")
+
+routes_file = os.environ.get("FAKE_GLAB_ROUTES")
+if not routes_file:
+    fail(99, "FAKE_GLAB_ROUTES is not set")
+found = []
+for line in pathlib.Path(routes_file).read_text().splitlines():
+    line = line.split("#", 1)[0].split()
+    if not line:
+        continue
+    if len(line) not in (4, 5):
+        fail(98, f"bad route line: {line}")
+    if line[:2] == [method, endpoint]:
+        found.append(line)
+if not found:
+    fail(99, f"no fixture for {method} {endpoint}")
+_, _, status, fixture, *next_page = found[min(prior, len(found) - 1)]
+
+if status == "x":
+    print(f'\n   ERROR  \n\n  Get "https://{HOST}/api/v4/{endpoint}": dial tcp: no such host.\n', file=sys.stderr)
+    sys.exit(1)
+text = (here / fixture).read_text().rstrip("\n")  # the real body has no final newline
+if status == "-":
+    sys.stdout.write(text)
+    sys.exit(0)
+head = (here / f"hdr-{status}.txt").read_text().splitlines()
+if text.startswith("["):
+    head.append(f"X-Next-Page: {next_page[0] if next_page else ''}")
+elif next_page:
+    fail(98, f"{fixture} is not a list, so it has no next page")
+# the real one ends the status line with LF, and the headers and the blank line with CRLF
+sys.stdout.write(head[0] + "\n" + "".join(h + "\r\n" for h in head[1:]) + "\r\n" + text)
+if int(status) >= 400:
+    sys.stdout.flush()
+    fail_msg = json.loads(text).get("message")
+    print(f"glab: {fail_msg} (HTTP {status})", file=sys.stderr)
+    sys.exit(1)

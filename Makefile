@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/mermaid-render test/sleep-hook test/hibernate
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
@@ -52,6 +52,11 @@ test/snippets:
 .PHONY: test/devflow
 test/devflow:
 	scripts/check-devflow.sh
+
+##test/devflow-gitlab: devflow on a GitLab origin runs against a fake glab (fixtures from real captures); it can run beside test/devflow
+.PHONY: test/devflow-gitlab
+test/devflow-gitlab:
+	scripts/check-devflow-gitlab.sh
 
 ##test/claude-next: claude-next finds fixture checkouts by origin URL and names each forge's CLI (outside tmux)
 .PHONY: test/claude-next
@@ -204,8 +209,8 @@ lua/lint:
 lua/test:
 	@:
 
-# ---- python: helper scripts shipped by ansible roles, and the extensionless devflow and its fake tea (ruff.toml) ----
-PY_FILES := ansible scripts home/dot_local/bin/executable_devflow home/dot_local/bin/executable_agents-doctor scripts/fixtures/devflow/fake-tea
+# ---- python: helper scripts shipped by ansible roles, and the extensionless devflow and its fake tea and glab (ruff.toml) ----
+PY_FILES := ansible scripts home/dot_local/bin/executable_devflow home/dot_local/bin/executable_agents-doctor scripts/fixtures/devflow/fake-tea scripts/fixtures/devflow/fake-glab
 .PHONY: python/tidy python/lint python/test
 python/tidy:
 	ruff check --fix $(PY_FILES)

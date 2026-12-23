@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# The harness the devflow suites share (check-devflow.sh): a clean git environment, a bare origin that each case
+# The harness the devflow suites share (check-devflow.sh, check-devflow-gitlab.sh): a clean git environment, a bare origin that each case
 # copies and clones, and `t`, which runs one devflow case against a fake forge CLI and asserts its exit status, last
 # output line and logged requests. A suite runs under `set -euo pipefail` and sets these before sourcing it:
 #   fx         its own build directory, removed and made again here (two suites then run in parallel)

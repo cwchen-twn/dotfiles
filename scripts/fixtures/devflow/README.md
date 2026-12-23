@@ -112,3 +112,33 @@ call's answer (200, empty, assumed) is still to be captured when a PR merges.
 
 Event names: the 50 most recent runs of this repo (2026-12-15) have only `pull_request` and `push`, fix-up pushes to
 open PRs included; no `pull_request_sync`. devflow doesn't filter runs by event: any run of the commit counts.
+
+## GitLab captures (`gitlab/`)
+
+Fixtures for `scripts/check-devflow-gitlab.sh`, answered by `fake-glab`. Captured on 2026-12-22 with glab 1.130.0
+(`glab api -i --hostname <host>`) from a private throwaway project made for it, fast-forward merges only. All of them
+are real answers; none is a stand-in unless a row below says so. Anonymised: the project is `group/sub/project` (the
+real one sits right under a user), the user `dev`, the host `gitlab.example.com`, and ids are renumbered. Trimmed to the
+fields devflow may read; a diff's text is emptied.
+
+| File | Capture |
+|---|---|
+| `hdr-<status>.txt` | the status line and two of the headers of an answer with that status. glab writes them to **stdout** before the body: the status line ends in LF, the headers and the blank line in CRLF, and the body has no final newline |
+| `hdr-paged.txt` | the paging headers of `notes-p1.json`. Every list answer has `X-Next-Page`, blank on the last page |
+| `user.json`, `project.json`, `project-404.json` | `GET user`, `GET projects/<encoded path>`, and one that doesn't exist |
+| `issue-post.json`, `issue-get.json`, `issue-put.json`, `issue-close.json` | POST (201), GET, PUT of the description and of `state_event: close` (200). `web_url` ends in `/-/work_items/<n>`; there is no version field |
+| `issue-404.json`, `issue-post-400.json` | an unknown issue; an empty title, whose `message` is an object |
+| `note-post.json`, `note-put.json`, `note-get.json`, `note-404.json` | the status note: POST (201), PUT (200), GET. The server drops the body's final newline; a note has no URL field |
+| `notes-get.json`, `notes-p1.json`, `notes-empty.json` | the notes of the issue: system notes are mixed in; its first page of two; past the last page |
+| `mr-post.json`, `mr-get-fresh.json`, `mr-get-draft.json` | POST a `Draft:` MR (201; `detailed_merge_status` `preparing`, `changes_count` null), GET right after (`checking`), GET once settled (`draft_status`) |
+| `mr-post-dup.json`, `mr-post-badsource.json`, `mr-post-badtarget.json`, `mr-404.json` | a second open MR of the branch (409, `message` is a list); an unknown source or target branch (400, `message` is an object); an unknown MR |
+| `mr-put-desc.json`, `mr-undraft.json`, `mr-put-close.json` | PUT of the description, of the title without `Draft:`, and of `state_event: close` (200) |
+| `mr-diffs.json`, `mr-diffs-empty.json` | the changed files, one a rename; past the last page |
+| `mr-list.json`, `mr-list-src.json` | `merge_requests?state=all`: a merge request in each of opened and closed; and with the `source_branch` filter |
+| `mr-note-post.json` | POST a note on an MR (201) |
+| `mr-mergeable.json`, `mr-merge-200.json`, `mr-merged.json` | before, the answer of, and after `PUT .../merge` with the head's `sha`. After a fast-forward `merge_commit_sha` and `squash_commit_sha` are null and `sha` is what landed |
+| `mr-merge-badsha.json`, `mr-merge-draft.json`, `mr-merge-diverged.json` | the merge refused: another `sha` (409), a draft (405), a target that moved (405, the same text as the draft's: only `detailed_merge_status` tells them apart) |
+| `mr-diverged.json`, `mr-rebase-202.json`, `mr-rebasing.json`, `mr-rebased.json` | the target moved (`need_rebase`, `diverged_commits_count` 1); `PUT .../rebase` (202); the GET right after it; the GET once done. **Right after the 202 the MR still has the old `sha` with `rebase_in_progress` false**, so that field alone doesn't say the rebase is over |
+
+Not captured: `head_pipeline` with a pipeline (the project has no CI), a rebase that conflicts, and `rebase_in_progress`
+true in a GET.

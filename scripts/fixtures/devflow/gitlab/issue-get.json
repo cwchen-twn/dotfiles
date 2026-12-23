@@ -1,0 +1,36 @@
+{
+  "id": 1005,
+  "iid": 2,
+  "project_id": 1002,
+  "title": "feat: A test issue",
+  "description": "## Description\n\ntext\n\n## Plan\n\n**Acceptance criteria**\n\n- [ ] First\n- [ ] Second\n\nMerge: agent (a reason)\n\n## Reference\n\n- none",
+  "state": "opened",
+  "created_at": "2026-12-23T01:49:37.895Z",
+  "updated_at": "2026-12-23T01:49:37.895Z",
+  "closed_at": null,
+  "assignees": [
+    {
+      "id": 1001,
+      "username": "dev",
+      "name": "Dev",
+      "state": "active",
+      "web_url": "https://gitlab.example.com/dev"
+    }
+  ],
+  "author": {
+    "id": 1001,
+    "username": "dev",
+    "name": "Dev",
+    "state": "active",
+    "web_url": "https://gitlab.example.com/dev"
+  },
+  "type": "ISSUE",
+  "web_url": "https://gitlab.example.com/group/sub/project/-/work_items/2",
+  "references": {
+    "short": "#2",
+    "relative": "#2",
+    "full": "group/sub/project#2"
+  },
+  "has_tasks": false,
+  "confidential": false
+}

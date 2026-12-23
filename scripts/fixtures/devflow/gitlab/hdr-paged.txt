@@ -1,0 +1,7 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+X-Next-Page: 2
+X-Page: 1
+X-Per-Page: 2
+X-Total: 3
+X-Total-Pages: 2

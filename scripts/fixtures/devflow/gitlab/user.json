@@ -1,0 +1,7 @@
+{
+  "id": 1001,
+  "username": "dev",
+  "name": "Dev",
+  "state": "active",
+  "web_url": "https://gitlab.example.com/dev"
+}

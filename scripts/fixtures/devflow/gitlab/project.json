@@ -1,0 +1,25 @@
+{
+  "id": 1002,
+  "name": "project",
+  "path": "project",
+  "path_with_namespace": "group/sub/project",
+  "default_branch": "main",
+  "web_url": "https://gitlab.example.com/group/sub/project",
+  "namespace": {
+    "id": 1003,
+    "name": "sub",
+    "path": "sub",
+    "kind": "group",
+    "full_path": "group/sub",
+    "parent_id": 1004,
+    "web_url": "https://gitlab.example.com/groups/group/sub"
+  },
+  "archived": false,
+  "visibility": "private",
+  "issues_enabled": true,
+  "issues_access_level": "enabled",
+  "merge_requests_enabled": true,
+  "merge_method": "ff",
+  "squash_option": "default_off",
+  "only_allow_merge_if_pipeline_succeeds": false
+}
