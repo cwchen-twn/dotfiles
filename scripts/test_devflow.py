@@ -370,6 +370,7 @@ class QuickActions(unittest.TestCase):
 
 class ClosingRefs(unittest.TestCase):
     def test_what_gitlab_closes(self):  # each phrase probed with the MR's closes_issues
+        url = "https://gitlab.example.com/a/b"
         for text, refs in (
             ("Implements #3", ["#3"]),
             ("Closing #3, #5 and #6", ["#3", "#5", "#6"]),
@@ -379,6 +380,14 @@ class ClosingRefs(unittest.TestCase):
             ("Closes #3 #5", ["#3", "#5"]),
             ("Closes group/sub/project#3", ["group/sub/project#3"]),
             ("see #3", []),
+            ("Closes\n#3", []),
+            ("### Fixes\n\n#12 is old", []),
+            ("Closes #3, https://gitlab.example.com/spec", ["#3"]),
+            (f"Closes {url}/-/issues/3", [f"{url}/-/issues/3"]),
+            (f"Closes {url}/-/work_items/3", [f"{url}/-/work_items/3"]),
+            (f"Closes {url}/issues/3", [f"{url}/issues/3"]),
+            (f"Closes {url}/-/issues/3#note_7, #5", [f"{url}/-/issues/3#note_7", "#5"]),
+            (f"Closes {url}/-/issues/3?x=y and #5", [f"{url}/-/issues/3?x=y", "#5"]),
         ):
             self.assertEqual(devflow.gitlab_closing_refs(text), refs, text)
 

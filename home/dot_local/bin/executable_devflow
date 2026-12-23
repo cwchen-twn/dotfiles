@@ -2190,10 +2190,12 @@ CLOSES_RE = re.compile(
     re.I,
 )
 # GitLab closes on more words, on `issue #1` and on a list (`Closing #1, #2 and #3`), probed with closes_issues
-GITLAB_REF = r"(?:(?:[\w.-]+(?:/[\w.-]+)+)?#[0-9]+|https?://[^\s)>\],]+)"
+GITLAB_REF = (
+    r"(?:(?:[\w.-]+(?:/[\w.-]+)+)?#[0-9]+|https?://[^\s)>\],]+/(?:issues|work_items)/[0-9]+(?:[?#][^\s)>\],]*)?)"
+)
 GITLAB_CLOSES_RE = re.compile(
-    r"\b(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):?\s+"
-    rf"((?:issues?\s+)?{GITLAB_REF}(?:(?:[ \t]*,?[ \t]+and[ \t]+|[ \t]*,?[ \t]*)(?:issues?[ \t]+)?{GITLAB_REF})*)",
+    r"\b(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):?[ \t]+"
+    rf"((?:issues?[ \t]+)?{GITLAB_REF}(?:(?:[ \t]*,?[ \t]+and[ \t]+|[ \t]*,?[ \t]*)(?:issues?[ \t]+)?{GITLAB_REF})*)",
     re.I,
 )
 FILED_LINE_RE = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?Filed:(.*)$", re.M)  # the line `devflow lessons --filed` writes
