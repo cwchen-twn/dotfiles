@@ -70,12 +70,12 @@ required when the profile has a maintenance-branch; without one, `maintenance` i
 Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md of
 the main checkout, and allowlists every name it reads from git or the API before it lands in a command. A host
 containing `gitlab` is GitLab (a PR is then a merge request), github.com is refused (exit 2) and any other host is
-Gitea. On GitLab every command but `clean` works (that one exits 2: forges.md has the steps); `merge` takes only
-fast-forward projects, and no MR of a fork or straight from the maintenance branch. Text that GitLab would run as a
-quick action (a line starting `/word`) is refused before it is sent. Every call is `tea api -i` or `glab api -i` and
-fails loud on an unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a failure, 2 a usage error or what
-the forge doesn't support, 10 a merge that ended in `rebased`. Test: scripts/check-devflow.sh and
-scripts/check-devflow-gitlab*.sh (a fake tea or glab and a git fixture); fixtures: scripts/fixtures/devflow/.
+Gitea. On GitLab `merge` takes only fast-forward projects, and no MR of a fork or straight from the maintenance branch,
+and text that GitLab would run as a quick action (a line starting `/word`) is refused before it is sent. Every call is
+`tea api -i` or `glab api -i` and fails loud on an unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a
+failure, 2 a usage error or what the forge doesn't support, 10 a merge that ended in `rebased`. Test:
+scripts/check-devflow.sh and scripts/check-devflow-gitlab*.sh (a fake tea or glab and a git fixture); fixtures:
+scripts/fixtures/devflow/.
 
 ci-wait reads DEVFLOW_CI_INTERVAL (seconds between polls, default 20) and DEVFLOW_CI_POLLS (default 90), and merge on
 GitLab DEVFLOW_MERGE_INTERVAL (default 2) and DEVFLOW_MERGE_POLLS (default 60), so a test can shorten them.
@@ -259,7 +259,6 @@ class Gitea:
     edit_hint = "`tea issues edit` or `tea pulls edit`"  # how a person edits what devflow won't
     closing_refs = staticmethod(lambda text: closing_refs(text))
     created_as = "created and boarded"  # what `issue` has done once the issue is filed
-    unsupported = ()  # subcommands this forge refuses
 
     def __init__(self, ctx):
         self.ctx = ctx
@@ -476,6 +475,16 @@ class Gitea:
                 return
             yield from chunk
         die("more than 100 pages of pull requests: the list is not read as complete")
+
+    def pulls_by_head(self, labels):
+        """Every PR of each head label wanted, any state, newest first: {label: [PR]}. An older PR may still be open,
+        so all of the list is read."""
+        want, got = set(labels), {}
+        for pr in self.iter_pulls():
+            label = (pr.get("head") or {}).get("label") or ""
+            if label in want:
+                got.setdefault(label, []).append(pr)
+        return got
 
     def draft_title(self, title):
         return "WIP: " + self.ready_title(title)
@@ -700,7 +709,6 @@ class GitLab:
     edit_hint = "`glab issue update` or `glab mr update`"
     closing_refs = staticmethod(lambda text: gitlab_closing_refs(text))
     created_as = "created"
-    unsupported = ("clean",)
     required_check = "head pipeline"
     ITEMS = {"issue": "issues", "pr": "merge_requests"}
     NOTEABLE = {"issue": "Issue", "pr": "MergeRequest"}
@@ -853,6 +861,15 @@ class GitLab:
             die(f"issue {n}: the answer is not that issue")
         return self._seen("issue", n, issue)
 
+    def issue_state(self, n):
+        """open or closed, or None when there is no such issue. Any other failure of the forge raises."""
+        try:
+            return self.get_issue(n)["state"]
+        except ApiError as e:
+            if e.code == 404:
+                return None
+            raise
+
     def create_issue(self, title, text, login):
         """Like Gitea's: (number, issue, whether the answer lists login as assignee)."""
         self.check_text(text, "the issue body")
@@ -972,6 +989,18 @@ class GitLab:
         server = "opened" if state == "open" else "all"
         for item in self._pages(f"merge_requests?state={server}&order_by=created_at&sort=desc", per_page=50):
             yield gitlab_pull(item)
+
+    def pulls_by_head(self, labels):
+        """Gitea's pulls_by_head, one filtered list per label. A fork's MR from a branch of that name is in the list
+        too, under its own label: left out."""
+        got = {}
+        for label in labels:
+            source = urllib.parse.quote(label, safe="")
+            tail = f"merge_requests?state=all&source_branch={source}&order_by=created_at&sort=desc"
+            mine = [pr for pr in map(gitlab_pull, self._pages(tail)) if pr["head"]["label"] == label]
+            if mine:
+                got[label] = mine
+        return got
 
     def draft_title(self, title):
         return "Draft: " + self.ready_title(title)
@@ -1919,17 +1948,6 @@ def issue_branches(ctx):
     return found
 
 
-def pulls_by_head(ctx, labels):
-    """Every PR of each head label wanted, any state, newest first: {label: [PR]}. An older PR may still be open, so
-    all of the list is read."""
-    want, got = set(labels), {}
-    for pr in ctx.forge.iter_pulls():
-        label = (pr.get("head") or {}).get("label") or ""
-        if label in want:
-            got.setdefault(label, []).append(pr)
-    return got
-
-
 def pick_pr(prs):
     """The PR that decides a branch's fate: any open one, else a merged one, else the newest (closed unmerged)."""
     prs = prs or []
@@ -2179,7 +2197,7 @@ def try_prune(ctx, a, here, branch, pr):
 def cmd_prune(ctx, a, here):
     git("fetch", "--prune", "origin", cwd=ctx.main)  # --prune: a base deleted on the server must not survive here
     branches = issue_branches(ctx)
-    found = pulls_by_head(ctx, branches) if branches else {}
+    found = ctx.forge.pulls_by_head(branches) if branches else {}
     done, kept, failed = 0, 0, 0
     for branch in sorted(branches, key=branch_order):
         wt = branches[branch][0]
@@ -2226,7 +2244,7 @@ def cmd_clean(ctx, a):
     if a.list:
         if a.issue is not None or a.discard or a.remote:
             die("clean --list takes no issue, --discard or --remote", 2)
-        found = pulls_by_head(ctx, branches) if branches else {}
+        found = ctx.forge.pulls_by_head(branches) if branches else {}
         for b in sorted(branches, key=branch_order):
             print(printable(f"{b}  {branches[b][0] or '-'}  {pr_state(pick_pr(found.get(b)))}"))
         return
@@ -2243,7 +2261,7 @@ def cmd_clean(ctx, a):
         die(f"{branch} is checked out in the main checkout: switch it to {ctx.default} first (--discard doesn't apply)")
     if kind == "detached":
         die(f"the worktree {wt} of {branch} is on a detached HEAD (a rebase in progress?): finish or abort it by hand")
-    pr = pick_pr(pulls_by_head(ctx, [branch]).get(branch))
+    pr = pick_pr(ctx.forge.pulls_by_head([branch]).get(branch))
     have = bool(wt) and pathlib.Path(wt).exists()
     if pr and pr.get("merged") is True:  # the merge path: the same steps `devflow merge` runs on a merged PR
         base, merged = merged_pr_refs(pr)
@@ -2559,8 +2577,6 @@ def main():
     if hasattr(a, "slug") and not SLUG_RE.match(a.slug):
         die(f"slug {a.slug!r} fails the allowlist [a-z0-9-]", 2)
     ctx = Ctx()
-    if a.cmd in ctx.forge.unsupported:
-        die(f"`devflow {a.cmd}` does not work on GitLab yet: use forges.md", 2)
     try:
         if getattr(a, "repo", None) is not None:
             ctx.forge.use_repo(a.repo, issues=getattr(a, "needs_issues", True))

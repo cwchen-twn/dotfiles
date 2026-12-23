@@ -53,15 +53,15 @@ test/snippets:
 test/devflow:
 	scripts/check-devflow.sh
 
-##test/devflow-gitlab: devflow on a GitLab origin runs against a fake glab (fixtures from real captures): two suites at the same time
-.PHONY: test/devflow-gitlab test/devflow-gitlab/base test/devflow-gitlab/merge
+##test/devflow-gitlab: devflow on a GitLab origin runs against a fake glab (fixtures from real captures): three suites at the same time
+.PHONY: test/devflow-gitlab test/devflow-gitlab/base test/devflow-gitlab/merge test/devflow-gitlab/clean
 test/devflow-gitlab:
-	$(MAKE) --no-print-directory -j2 $(addprefix $@/,base merge)
+	$(MAKE) --no-print-directory -j3 $(addprefix $@/,base merge clean)
 
 test/devflow-gitlab/base:
 	scripts/check-devflow-gitlab.sh
 
-test/devflow-gitlab/merge: test/devflow-gitlab/%:
+test/devflow-gitlab/merge test/devflow-gitlab/clean: test/devflow-gitlab/%:
 	scripts/check-devflow-gitlab-$*.sh
 
 test/claude-next:

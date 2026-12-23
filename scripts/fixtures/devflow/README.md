@@ -203,5 +203,6 @@ suite's build directory), so they can't drift from them.
 | `project-merge.json`, `project-semi.json`, `project-nomethod.json`, `project-squash.json` | `project.json` | another `merge_method`, or none; `squash_option` `always` |
 | `mr-diffs-code.json`, `mr-diffs-nopath.json`, `mr-diffs-one.json` | `mr-diffs.json` | a path that is no docs path; no path; one file less |
 | `issue-ask.json`, `notes-merged.json` | `issue-get.json`, `notes-get.json` | `Merge: ask` in the plan; the status note with its `merged as` line |
+| `clean-*.json`, `prune-*.json` | `mr-list-src.json` | the MR of the branch in another `state`, from a fork, or with the branch's own tip as its `sha` |
 
 The suite also wraps `fake-glab` for what a route can't say: a 200 with exit 1, and a list without `X-Next-Page`.
