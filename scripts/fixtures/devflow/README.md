@@ -142,3 +142,35 @@ fields devflow may read; a diff's text is emptied.
 
 Not captured: `head_pipeline` with a pipeline (the project has no CI), a rebase that conflicts, and `rebase_in_progress`
 true in a GET.
+
+**Quick actions** (probed on 2026-12-22 on the same project): a line `/title x` or `/close` in a note or a description
+sent through the API (POST and PUT, issue and note) **runs** as a command and is dropped from the stored text, and a
+note that is only a command answers 202 without an id. It doesn't run inside a fence or a 4-space indented block, and
+`/usr/bin/env ...` (a slash after the word) is kept as text. devflow therefore refuses, before the write, a line
+matching `^ {0,3}/[A-Za-z_]+(\s|$)` outside a closed ` ``` ` fence.
+
+### GitLab stand-ins
+
+Variants the suite derives from the captures each time it runs (`vary` in `check-devflow-gitlab.sh`, written to its
+build directory), so they can't drift from them.
+
+| File | Derived from | How |
+|---|---|---|
+| `issue-closed.json`, `issue-weird.json` | `issue-get.json` | `state` `closed`; an unknown one |
+| `issue-elsewhere.json` | `issue-get.json` | `web_url` on another host |
+| `issue-moved.json`, `issue-moved2.json` | `issue-get.json` | a line added to the description, as another session's edit would; a second one |
+| `issue-moved-put.json` | `issue-get.json` | the description after the recomputed edit: the new text and the added line |
+| `project-archived.json`, `project-develop.json`, `project-badbranch.json`, `project-noissues.json` | `project.json` | `archived`; `default_branch` `develop` and one that fails the allowlist; issues off |
+| `other-archived.json`, `other-noissues.json`, `other-disabled.json`, `other-host.json` | `project.json` | the path `group/other`, and archived, issues off, `issues_access_level` `disabled`, `web_url` on another host |
+| `user-bad.json` | `user.json` | a login with a space |
+| `status-system-note.json`, `status-other-note.json` | `notes-get.json` | the status note marked `system`; by another author |
+| `notes-first.json` | `notes-p1.json` | without the status note, so that it is on the second page |
+| `note-same.json`, `note-changed.json` | `note-get.json` | the body the edit would give; a line added |
+| `note-other-user.json`, `note-system.json`, `note-elsewhere.json`, `note-of-an-mr.json` | `note-get.json` | another author, `system`, another `noteable_iid`, another `noteable_type` |
+| `issue-unassigned.json`, `issue-other-ref.json`, `issue-no-iid.json` | `issue-post.json` | no assignee; `references.full` of another project; no `iid` |
+| `mr-no-iid.json` | `mr-post.json` | no `iid` |
+| `mr-edited.json`, `mr-filed.json` | `mr-get-fresh.json` | the description after the edit: a section changed; a `Filed:` line added |
+| `mr-list-merged.json` | `mr-list.json` | the newest MR `merged` |
+| `mr-list-fork.json`, `mr-list-locked.json`, `mr-list-weird.json` | `mr-list-src.json` | another `source_project_id`; `state` `locked`; an unknown one |
+
+The suite also wraps `fake-glab` for what a route can't say: a 200 with exit 1, and a list without `X-Next-Page`.

@@ -313,5 +313,70 @@ class Lessons(unittest.TestCase):
         self.assertEqual(devflow.add_filed("- x\n\nFiled: a/b#1", ["a/b#1", "c/d#2"]), "- x\n\nFiled: a/b#1, c/d#2")
 
 
+class NestedReferences(unittest.TestCase):
+    def test_filed_takes_nested_paths_and_two_parts_as_before(self):
+        for ref in ("a/b#1", "group/sub/project#3"):
+            self.assertTrue(devflow.FILED_RE.match(ref), ref)
+        for ref in ("project#3", "a//b#1", "a/b/#1", "a/b#x"):
+            self.assertFalse(devflow.FILED_RE.match(ref), ref)
+
+    def test_an_edit_never_drops_a_nested_reference(self):
+        self.assertEqual(
+            devflow.pr_records("Closes group/sub/project#3\nFiled: group/sub/project#4, a/b#1"),
+            {"Closes group/sub/project#3", "Filed: group/sub/project#4", "Filed: a/b#1"},
+        )
+
+
+class QuickActions(unittest.TestCase):
+    def test_lines_gitlab_would_run(self):
+        for text, line in (
+            ("/close", 1),
+            ("a\n/title x\nb", 2),
+            ("   /merge", 1),
+            ("a\r\n/close\r\n", 2),
+            ("```\n/close", 2),  # an unclosed fence stops nothing
+            ("```\na\n```\n/close", 4),
+            ("~~~\n/close\n~~~", 2),
+            ("<!--\n/close\n-->", 2),
+        ):
+            self.assertEqual(devflow.quick_action_line(text), line, repr(text))
+
+    def test_lines_gitlab_keeps(self):
+        for text in (
+            "```\n/close\n```",
+            "````md\n```\n/close\n```\n````",
+            "    /close",
+            "/usr/bin/env python3",
+            "- /close",
+            "> /close",
+            "run /close",
+            "/",
+            "/2",
+        ):
+            self.assertIsNone(devflow.quick_action_line(text), repr(text))
+
+
+class GitLabTitle(unittest.TestCase):
+    def test_draft_forms_are_stripped(self):
+        forge = devflow.GitLab(None)
+        for title in ("Draft: x", "draft: x", "[Draft] x", "(DRAFT) x", "Draft: [draft] x", "Draft:x"):
+            self.assertEqual(forge.ready_title(title), "x", title)
+        self.assertEqual(forge.draft_title("Draft: x"), "Draft: x")
+        self.assertEqual(forge.ready_title("Drafting: x"), "Drafting: x")
+        self.assertEqual(forge.ready_title("WIP: x"), "WIP: x")
+
+
+class GitLabShapes(unittest.TestCase):
+    def test_the_sha_that_landed(self):
+        base = {"iid": 1, "state": "merged", "source_project_id": 1, "target_project_id": 1, "sha": "s"}
+        for extra, want in (
+            ({}, "s"),
+            ({"squash_commit_sha": "q"}, "q"),
+            ({"squash_commit_sha": "q", "merge_commit_sha": "m"}, "m"),
+            ({"state": "opened"}, None),
+        ):
+            self.assertEqual(devflow.gitlab_pull({**base, **extra})["merge_commit_sha"], want, extra)
+
+
 if __name__ == "__main__":
     unittest.main()

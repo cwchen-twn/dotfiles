@@ -137,10 +137,6 @@ PATCH $o/issues/388" -- start 388 paved-road
 
 mk start-github https://github.com/someone/proj.git
 t start-github 2 "devflow: github.com is not Gitea: use forges.md" "" -- start 388 paved-road
-mk status-gitlab git@gitlab.example.com:acme/sub.git
-t status-gitlab 2 "devflow: gitlab.example.com is not Gitea: use forges.md" "" -- status 388 "done"
-mk start-selfhosted-gitlab https://gitlab.corp.example.org/acme/proj.git
-t start-selfhosted-gitlab 2 "devflow: gitlab.corp.example.org is not Gitea: use forges.md" "" -- start 388 paved-road
 
 # ---- status ----
 mk status-update

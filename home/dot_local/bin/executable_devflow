@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""devflow: git-flow's Gitea mechanics in one tested script (git-flow skill). Python 3, stdlib only; tea keeps the auth.
+"""devflow: git-flow's forge mechanics in one tested script (git-flow skill), for Gitea and GitLab. Python 3, stdlib
+only; tea and glab keep the auth.
 
   devflow start <issue> <slug>                     board check, worktree, status comment; last line: the worktree path
   devflow status <issue> [--check N]... [--] <line>   tick criteria by number and append a dated log line to the status
                                                    comment (created when there is none); last line: its URL
   devflow issue <owner/repo> --title T --body-file FILE|-
-                                                   open an issue in any repo of this Gitea (the body needs a
-                                                   `## Description`), put it on its owner's board; last line: its number
+                                                   open an issue in a repo of this forge (the body needs a
+                                                   `## Description`; on Gitea it goes on its owner's board); last line:
+                                                   its number
   devflow ready <issue> --body-file FILE           push the issue's branch and open the draft PR; last line: its number.
                                                    In cwchen-twn/dotfiles, a branch changing home/dot_config/agents/ or
                                                    home/dot_claude/ needs a `Standard:` line in the body (#416)
@@ -43,20 +45,25 @@
   devflow body issue|pr <n> --section "## X" [--comment ID] --from FILE|-
                                                    replace or add one `##` section of an issue, PR or comment body
                                                    under the content_version guard; last line: the new content_version
-                                                   (a comment has none: it is re-read before the write, and the
-                                                   last line is its html_url). It never changes a `Merge:` line
+                                                   (a comment has none, nor has anything on GitLab: it is re-read
+                                                   before the write, and the last line is its URL). It never changes
+                                                   a `Merge:` line
 
 `body`, `status`, `lessons` and `prs` take `--repo <owner/repo>` to name another repo's issue or PR; without it they
-mean the repo of the checkout. An owner/repo, from --repo or `issue`, is allowlisted, its owner must be in BOARDS, and
-it must exist on origin's host and not be archived, with issues on (exit 2 otherwise, before any write); `prs` doesn't
-need the issues, because it reads pull requests only. `start`, `ready`, `ci-wait` and `merge*` need the local checkout
-and take no --repo.
+mean the repo of the checkout. An owner/repo, from --repo or `issue`, is allowlisted and must exist on origin's host and
+not be archived, with issues on (exit 2 otherwise, before any write); `prs` doesn't need the issues, because it reads
+pull requests only. On Gitea its owner must be in BOARDS; on GitLab it is a project path (`group/sub/project`) in the
+same top-level group as origin's. `start`, `ready`, `ci-wait` and `merge*` need the local checkout and take no --repo.
 
 Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md
-of the main checkout, and allowlists every name it reads from git or the API before it lands in a command.
-Gitea only: on a GitHub or GitLab origin every command exits 2. Every tea call is `tea api -i` and fails loud on
-an unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a failure, 2 a usage error or a forge that
-is not Gitea. Test: scripts/check-devflow.sh (a fake tea and a git fixture); fixtures: scripts/fixtures/devflow/.
+of the main checkout, and allowlists every name it reads from git or the API before it lands in a command. A host
+containing `gitlab` is GitLab (a PR is then a merge request), github.com is refused (exit 2) and any other host is
+Gitea. On GitLab `start`, `status`, `issue`, `ready`, `body`, `prs` and `lessons` work; `ci-wait`, `merge`,
+`merge-asked` and `clean` exit 2 (forges.md has the steps), and text that GitLab would run as a quick action (a line
+starting `/word`) is refused before it is sent. Every call is `tea api -i` or `glab api -i` and fails loud on an
+unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a failure, 2 a usage error or what the forge doesn't
+support. Test: scripts/check-devflow.sh and scripts/check-devflow-gitlab.sh (a fake tea or glab and a git fixture);
+fixtures: scripts/fixtures/devflow/.
 
 ci-wait reads DEVFLOW_CI_INTERVAL (seconds between polls, default 20) and DEVFLOW_CI_POLLS (default 90), so a test can
 shorten them.
@@ -108,10 +115,12 @@ def ref_ok(s):
 # ---- git ----
 
 
-def run(cmd, cwd=None, timeout=120):
+def run(cmd, cwd=None, timeout=120, input=None):
     try:
         # a file name need not be UTF-8: its bytes pass through as surrogates, and printable() takes them out
-        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="surrogateescape", timeout=timeout)
+        p = subprocess.run(
+            cmd, cwd=cwd, input=input, capture_output=True, text=True, errors="surrogateescape", timeout=timeout
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         die(f"{' '.join(cmd[:3])}: {e}")
     return p
@@ -144,12 +153,14 @@ def parse_origin(main):
     host, path = m.groups()
     if not HOST_RE.match(host):
         die("the origin host fails the allowlist")
-    if host == "github.com" or "gitlab" in host:
+    if host == "github.com":
         die(f"{host} is not Gitea: use forges.md", 2)
+    forge = GitLab if "gitlab" in host else Gitea
     parts = path.split("/")
-    if len(parts) != 2 or not all(name_ok(p) for p in parts):
-        die(f"the origin path {path!r} is not <owner>/<repo>")
-    return host, parts[0], parts[1]
+    nested = forge is GitLab  # a GitLab project may sit in subgroups
+    if not (len(parts) >= 2 if nested else len(parts) == 2) or not all(name_ok(p) for p in parts):
+        die(f"the origin path {path!r} is not {'<group>/<project>' if nested else '<owner>/<repo>'}")
+    return forge, host, "/".join(parts[:-1]), parts[-1]
 
 
 def read_profile(main):
@@ -182,7 +193,7 @@ def read_profile(main):
 class Ctx:
     def __init__(self):
         self.main = main_checkout()
-        self.host, self.owner, self.repo = parse_origin(self.main)
+        forge, self.host, self.owner, self.repo = parse_origin(self.main)
         self.profile = read_profile(self.main)
         self.default = self.profile.get("default-branch", "main")
         if not ref_ok(self.default):
@@ -190,7 +201,7 @@ class Ctx:
         self.maintenance = self.profile.get("maintenance-branch", "none")
         if self.profile.get("branch", "<issue>-<slug>") != "<issue>-<slug>":
             die("the profile's branch: is not <issue>-<slug>, which devflow assumes")
-        self.forge = Gitea(self)
+        self.forge = forge(self)
 
 
 # ---- the forge ----
@@ -220,6 +231,8 @@ class Gitea:
 
     required_check = "(pull_request) status"  # what CI must report on a PR's head, as the messages name it
     edit_hint = "`tea issues edit` or `tea pulls edit`"  # how a person edits what devflow won't
+    created_as = "created and boarded"  # what `issue` has done once the issue is filed
+    unsupported = ()  # subcommands this forge refuses
 
     def __init__(self, ctx):
         self.ctx = ctx
@@ -253,6 +266,12 @@ class Gitea:
         return self._api("GET", self._path(tail))
 
     # ---- user and repo ----
+
+    def check_project(self):
+        """Before `start` and `ready`; nothing to check on Gitea."""
+
+    def check_text(self, text, what):
+        """Before text is sent; Gitea runs no commands from it."""
 
     def current_user(self):
         login = (self._api("GET", "user") or {}).get("login", "")
@@ -385,6 +404,10 @@ class Gitea:
 
     def list_comments(self, n):
         return self._get(f"issues/{n}/comments") or []
+
+    def comment_url(self, n, c):
+        """The URL of a comment list_comments returned for issue n."""
+        return c.get("html_url")
 
     def post_comment(self, n, body):
         return self._api("POST", self._path(f"issues/{n}/comments"), {"body": body}, ok=(201,))
@@ -530,6 +553,404 @@ class Gitea:
         return self._api("POST", self._path(f"pulls/{n}/merge"), body, ok=(200,))
 
 
+QUICK_ACTION_RE = re.compile(r"^ {0,3}/[A-Za-z_]+(\s|$)")
+
+
+def quick_action_line(text):
+    """The number of the first line GitLab would run as a quick action (and drop from the text), or None. Only a line
+    inside a closed ``` fence is safe: GitLab runs what follows an unclosed one, and the other places where scan()
+    ignores a heading (an HTML comment, a ~~~ fence) are not known to stop it."""
+    lines = re.split(r"\r\n|\r|\n", text)
+    fence, safe, inside = None, set(), []
+    for i, ln in enumerate(lines):
+        was, fence = fence, _fence(ln, fence)
+        if was is None:
+            continue
+        if fence is None:  # closed
+            if was[0] == "`":
+                safe.update(inside)
+            inside = []
+        else:
+            inside.append(i)
+    return next((i + 1 for i, ln in enumerate(lines) if i not in safe and QUICK_ACTION_RE.match(ln)), None)
+
+
+def api_message(msg):
+    """GitLab's `message` (a string, a list, or an object of lists) on one line."""
+    if isinstance(msg, dict):
+        return "; ".join(f"{k}: {api_message(v)}" for k, v in msg.items())
+    if isinstance(msg, list):
+        return "; ".join(api_message(v) for v in msg)
+    return " ".join(printable(str(msg)).split())
+
+
+GITLAB_STATES = {"opened": "open", "closed": "closed", "merged": "closed", "locked": "open"}  # locked: merging
+
+
+def gitlab_state(d, what):
+    state = d.get("state")
+    if not isinstance(state, str) or state not in GITLAB_STATES:
+        die(f"{what}: unknown state {state!r}")
+    return GITLAB_STATES[state]
+
+
+def gitlab_number(d, what):
+    n = d.get("iid") if isinstance(d, dict) else None
+    if not isinstance(n, int) or isinstance(n, bool):
+        die(f"{what}: the answer has no iid")
+    return n
+
+
+def gitlab_issue(d):
+    """A GitLab issue in the shape the commands read."""
+    n = gitlab_number(d, "an issue")
+    return {
+        "number": n,
+        "title": d.get("title") or "",
+        "body": d.get("description") or "",
+        "state": gitlab_state(d, f"issue {n}"),
+        "html_url": d.get("web_url"),
+    }
+
+
+def gitlab_pull(d):
+    """A merge request in the shape the commands read a PR in."""
+    n = gitlab_number(d, "a merge request")
+    what = f"MR {n}"
+    state = gitlab_state(d, what)
+    merged = d.get("state") == "merged"
+    branch = d.get("source_branch") or ""
+    source = d.get("source_project_id")
+    if not isinstance(source, int) or source != d.get("target_project_id"):
+        branch = f"fork:{branch}"  # never read as this project's branch: BRANCH_RE can't match a colon
+    landed = d.get("merge_commit_sha") or d.get("squash_commit_sha") or (d.get("sha") if merged else None)
+    return {
+        "number": n,
+        "title": d.get("title") or "",
+        "body": d.get("description") or "",
+        "state": state,
+        "merged": merged,
+        "html_url": d.get("web_url"),
+        "head": {"label": branch, "ref": branch, "sha": d.get("sha")},
+        "base": {"ref": d.get("target_branch")},
+        "merge_commit_sha": landed,
+    }
+
+
+def gitlab_note(d):
+    """A note in the shape the commands read a comment in; its URL is the item's, so the caller adds it."""
+    if not isinstance(d, dict) or not isinstance(d.get("id"), int):
+        die("a note: the answer has no id")
+    return {
+        "id": d["id"],
+        "body": d.get("body") or "",
+        "user": {"login": (d.get("author") or {}).get("username")},
+        "system": d.get("system"),
+        "noteable_type": d.get("noteable_type"),
+        "noteable_iid": d.get("noteable_iid"),
+    }
+
+
+class GitLab:
+    """Gitea's operations on GitLab, over `glab api`, with the same shapes back. A PR is a merge request, a comment a
+    note."""
+
+    edit_hint = "`glab issue update` or `glab mr update`"
+    created_as = "created"
+    unsupported = ("ci-wait", "merge", "merge-asked", "clean")
+    ITEMS = {"issue": "issues", "pr": "merge_requests"}
+    NOTEABLE = {"issue": "Issue", "pr": "MergeRequest"}
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self.user = None  # (login, id)
+        self.urls = {}  # (kind, n) -> the item's web_url
+
+    def _call(self, method, endpoint, body=None, ok=(200,)):
+        """One `glab api -i` call; returns (the parsed JSON body, the headers), and fails loud on any status not in ok.
+        glab writes the status line and headers to stdout before the body, and exits 1 on an HTTP error."""
+        cmd = ["glab", "api", "-i", "--hostname", self.ctx.host, "-X", method, endpoint]
+        sent = None
+        if body is not None:
+            cmd += ["-H", "Content-Type: application/json", "--input", "-"]
+            sent = json.dumps(body)
+        what = f"{method} {endpoint}"
+        p = run(cmd, timeout=60, input=sent)
+        parts = re.split(r"\r?\n\r?\n", p.stdout, maxsplit=1)
+        head = parts[0].splitlines()
+        status = re.match(r"HTTP/\S+ (\d{3})\b", head[0]) if head else None
+        if not status:
+            raise ApiError(f"{what}: no HTTP status line (glab exited {p.returncode}: {api_message(p.stderr)})")
+        code = int(status[1])
+        headers = {k.lower(): v.strip() for k, sep, v in (ln.partition(":") for ln in head[1:]) if sep}
+        text = parts[1] if len(parts) > 1 else ""
+        try:
+            data = json.loads(text) if text.strip() else None
+        except ValueError:
+            raise ApiError(f"{what}: HTTP {code} with a body that is not JSON", code) from None
+        if code not in ok:
+            msg = (data.get("message") or data.get("error")) if isinstance(data, dict) else None
+            raise ApiError(f"{what}: HTTP {code}{': ' + api_message(msg) if msg else ''}", code)
+        if p.returncode:
+            raise ApiError(f"{what}: HTTP {code}, but glab exited {p.returncode}: {api_message(p.stderr)}", code)
+        return data, headers
+
+    def _api(self, method, endpoint, body=None, ok=(200,)):
+        return self._call(method, endpoint, body, ok)[0]
+
+    def _project(self, path=None):
+        return f"projects/{urllib.parse.quote(path or f'{self.ctx.owner}/{self.ctx.repo}', safe='')}"
+
+    def _path(self, tail):
+        return f"{self._project()}/{tail}"
+
+    def _pages(self, tail, per_page=100):
+        """Every element of a list, page by page as X-Next-Page says: a short page is not the end."""
+        sep = "&" if "?" in tail else "?"
+        page = "1"
+        for _ in range(100):
+            data, headers = self._call("GET", self._path(f"{tail}{sep}per_page={per_page}&page={page}"))
+            if not isinstance(data, list):
+                die(f"{tail}: the answer is not a list")
+            if "x-next-page" not in headers:
+                die(f"{tail}: the list has no X-Next-Page header, so it can't be read as complete")
+            yield from data
+            page = headers["x-next-page"]
+            if not page:
+                return
+            if not page.isdigit():
+                die(f"{tail}: X-Next-Page is not a number")
+        die(f"{tail}: more than 100 pages: the list is not read as complete")
+
+    # ---- user and project ----
+
+    def current_user(self):
+        if self.user is None:
+            got = self._api("GET", "user")
+            got = got if isinstance(got, dict) else {}
+            login, uid = got.get("username"), got.get("id")
+            if not isinstance(login, str) or not name_ok(login):
+                die("the current user's login fails the allowlist")
+            if not isinstance(uid, int):
+                die("the current user's answer has no id")
+            self.user = (login, uid)
+        return self.user[0]
+
+    def use_repo(self, spec, issues=True):
+        """Point ctx at another project (--repo, `devflow issue`), before any write: the path is allowlisted, in the
+        same top-level group as origin's, and the project must exist, on origin's host, not archived and with issues on
+        (unless issues is False)."""
+        ctx = self.ctx
+        parts = spec.split("/")
+        if len(parts) < 2 or not all(name_ok(x) for x in parts):
+            die(f"{spec!r} is not <group>/<project> (letters, digits, . _ - only)", 2)
+        top = ctx.owner.split("/")[0]
+        if parts[0].lower() != top.lower():
+            die(f"{spec} is not in origin's top-level group {top}", 2)
+        try:
+            got = self._api("GET", self._project(spec))
+        except ApiError as e:
+            if e.code == 404:
+                die(f"no project {spec} on {ctx.host}", 2)
+            raise
+        got = got if isinstance(got, dict) else {}
+        full = got.get("path_with_namespace")
+        if not isinstance(full, str) or full.lower() != spec.lower():
+            die(f"asked for {spec}, the forge answered with {full!r}", 2)
+        url = got.get("web_url")
+        host = urllib.parse.urlsplit(url).hostname if isinstance(url, str) else None
+        if not host or host.lower() != ctx.host.lower():
+            die(f"{spec} is on {host!r}, not on origin's host {ctx.host}", 2)
+        if got.get("archived") is not False:
+            die(f"{spec} is archived (or its answer doesn't say it isn't)", 2)
+        if issues and (got.get("issues_enabled") is not True or got.get("issues_access_level") == "disabled"):
+            die(f"{spec} has issues turned off", 2)
+        ctx.owner, ctx.repo = "/".join(parts[:-1]), parts[-1]
+
+    def check_project(self):
+        """Before `start` and `ready`, which use the default branch: the project takes writes, and a profile that names
+        no default-branch doesn't silently mean `main` in a project whose default is another."""
+        got = self._api("GET", self._project())
+        got = got if isinstance(got, dict) else {}
+        if got.get("archived") is not False:
+            die(f"{self.ctx.owner}/{self.ctx.repo} is archived (or its answer doesn't say it isn't)")
+        default = got.get("default_branch")
+        if "default-branch" not in self.ctx.profile and default != "main":
+            if isinstance(default, str) and ref_ok(default):
+                die(f"the project's default branch is not main: add `default-branch: {default}` to the Git profile")
+            die("the project's default branch is not main: add `default-branch: <name>` to the Git profile")
+
+    def check_text(self, text, what):
+        n = quick_action_line(text)
+        if n:
+            die(f"{what}: GitLab would run line {n} as a quick action: put it in a ``` fence or reword it")
+
+    # ---- items: issues and merge requests ----
+
+    def _seen(self, kind, n, item):
+        self.urls[kind, n] = item["html_url"]
+        return item
+
+    def _url(self, kind, n):
+        """The item's web_url, from the read already made or a new one."""
+        if (kind, n) not in self.urls:
+            (self.get_issue if kind == "issue" else self.get_pull)(n)
+        url = self.urls[kind, n]
+        ok = isinstance(url, str) and url.isprintable() and " " not in url
+        if not ok or (urllib.parse.urlsplit(url).hostname or "") != self.ctx.host.lower():
+            die(f"{kind} {n}: its web_url is not a URL of {self.ctx.host}")
+        return url
+
+    def get_issue(self, n):
+        issue = gitlab_issue(self._api("GET", self._path(f"issues/{n}")))
+        if issue["number"] != n:
+            die(f"issue {n}: the answer is not that issue")
+        return self._seen("issue", n, issue)
+
+    def create_issue(self, title, text, login):
+        """Like Gitea's: (number, issue, whether the answer lists login as assignee)."""
+        self.check_text(text, "the issue body")
+        spec = f"{self.ctx.owner}/{self.ctx.repo}"
+        again = "don't run `devflow issue` again"
+        fields = {"title": title, "description": text, "assignee_ids": [self.user[1]]}
+        try:
+            got = self._api("POST", self._path("issues"), fields, ok=(201,))
+        except ApiError as e:
+            if 400 <= e.code < 500:  # the server refused it: nothing was created
+                raise
+            die(f"{e}: an issue may be created in {spec}, check the repo before a rerun")
+        except SystemExit:  # run() gave up after the request may have gone out
+            die(f"an issue may be created in {spec}, check the repo before a rerun")
+        got = got if isinstance(got, dict) else {}
+        n = got.get("iid")
+        if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+            die(f"an issue may be created in {spec}, but the answer has no number: check the repo, {again}")
+        ref = (got.get("references") or {}).get("full")
+        full = ref.rsplit("#", 1)[0] if isinstance(ref, str) else None
+        if not full or full.lower() != spec.lower():
+            die(f"issue {n} was created, but the answer names the repo {full!r}, not {spec}: check it, {again}")
+        assigned = login in [u.get("username") for u in got.get("assignees") or [] if isinstance(u, dict)]
+        return n, {"number": n}, assigned
+
+    def check_board(self):
+        """No board step on GitLab."""
+
+    def add_to_board(self, n, issue):
+        return issue, None
+
+    def _edit(self, kind, n, obj, mutate):
+        """PUT the fields mutate(obj) returns. GitLab has no version to guard the write, so the item is re-read right
+        before it: when what the edit was computed on changed, it is computed once more, then refused."""
+        read = self.get_issue if kind == "issue" else self.get_pull
+        what = f"{kind} {n}"
+        for _ in range(2):
+            edit = mutate(obj)
+            if edit is None:
+                return obj
+            cur = read(n)
+            if any(cur.get(k) != obj.get(k) for k in {"body", *edit}):
+                obj = cur
+                continue
+            fields = {("description" if k == "body" else k): v for k, v in edit.items()}
+            if "description" in fields:
+                self.check_text(fields["description"], f"the new text of {what}")
+            got = self._api("PUT", self._path(f"{self.ITEMS[kind]}/{n}"), fields)
+            done = (gitlab_issue if kind == "issue" else gitlab_pull)(got)
+            # the server drops the final newlines
+            if done["number"] != n or ("body" in edit and done["body"].rstrip("\n") != edit["body"].rstrip("\n")):
+                die(f"{what}: the answer to the edit is not what was sent: check it")
+            return self._seen(kind, n, done)
+        die(f"{what} changed while it was being edited: run it again")
+
+    def edit_issue(self, n, issue, mutate):
+        return self._edit("issue", n, issue, mutate)
+
+    def edit_pull(self, n, pr, mutate):
+        return self._edit("pr", n, pr, mutate)
+
+    def edited_line(self, obj, what):
+        url = obj.get("html_url")
+        if not url:
+            die(f"{what}: the answer has no web_url")
+        return url
+
+    # ---- notes ----
+
+    def _note(self, kind, n, data, url):
+        note = gitlab_note(data)
+        note["html_url"] = f"{url}#note_{note['id']}"
+        return note
+
+    def list_comments(self, n):
+        """The notes people wrote, oldest first: GitLab mixes its own system notes in."""
+        notes = [gitlab_note(x) for x in self._pages(f"issues/{n}/notes?sort=asc&order_by=created_at")]
+        return [x for x in notes if x["system"] is False]
+
+    def comment_url(self, n, c):
+        return f"{self._url('issue', n)}#note_{c['id']}"
+
+    def post_comment(self, n, body):
+        self.check_text(body, "the comment")
+        url = self._url("issue", n)  # before the write
+        got = self._api("POST", self._path(f"issues/{n}/notes"), {"body": body}, ok=(201,))
+        return self._note("issue", n, got, url)
+
+    def get_comment(self, kind, n, cid):
+        got = self._api("GET", self._path(f"{self.ITEMS[kind]}/{n}/notes/{cid}"))
+        return self._note(kind, n, got, self._url(kind, n))
+
+    def edit_comment(self, kind, n, cid, body):
+        self.check_text(body, "the comment")
+        url = self._url(kind, n)  # before the write
+        got = self._api("PUT", self._path(f"{self.ITEMS[kind]}/{n}/notes/{cid}"), {"body": body})
+        return self._note(kind, n, got, url)
+
+    def check_comment(self, kind, n, c, cid, login):
+        """A note of this very issue or MR, written by the current user."""
+        here = c.get("noteable_type") == self.NOTEABLE[kind] and c.get("noteable_iid") == n
+        if c.get("id") != cid or not here or c.get("system") is not False:
+            die(f"comment {cid} does not belong to {kind} {n}")
+        if c["user"]["login"] != login:
+            die(f"comment {cid} was not written by {login}")
+
+    # ---- merge requests ----
+
+    def get_pull(self, n):
+        pr = gitlab_pull(self._api("GET", self._path(f"merge_requests/{n}")))
+        if pr["number"] != n:
+            die(f"PR {n}: the answer is not that PR")
+        return self._seen("pr", n, pr)
+
+    def iter_pulls(self, state="all"):
+        """Newest first. Gitea's `closed` holds the merged ones, GitLab's doesn't: it is read as `all`."""
+        server = "opened" if state == "open" else "all"
+        for item in self._pages(f"merge_requests?state={server}&order_by=created_at&sort=desc", per_page=50):
+            yield gitlab_pull(item)
+
+    def draft_title(self, title):
+        return "Draft: " + self.ready_title(title)
+
+    def ready_title(self, title):
+        """The title without the forms GitLab reads as a draft."""
+        return re.sub(r"^\s*(?:(?:draft:|\[draft\]|\(draft\))\s*)+", "", title, flags=re.I)
+
+    def create_pull(self, title, body, head, base):
+        self.check_text(body, "the PR body")
+        self.current_user()
+        fields = {
+            "title": title,
+            "description": body,
+            "source_branch": head,
+            "target_branch": base,
+            "assignee_id": self.user[1],
+            "remove_source_branch": True,
+        }
+        got = self._api("POST", self._path("merge_requests"), fields, ok=(201,))
+        got = got if isinstance(got, dict) else {}
+        # not gitlab_pull(): the MR exists now, and the caller says so when the number is missing
+        return {"number": got.get("iid"), "html_url": got.get("web_url")}
+
+
 # ---- the status comment ----
 
 
@@ -579,7 +1000,7 @@ def update_status(ctx, n, checks, line, issue=None, unique=False):
     login = ctx.forge.current_user()
     comment = find_status_comment(ctx, n, login)
     if comment and unique and any(ln.endswith(f": {line}") for ln in comment["body"].split("\n")):
-        return comment.get("html_url")  # a rerun: the log has this line already
+        return ctx.forge.comment_url(n, comment)  # a rerun: the log has this line already
     if comment:
         body = apply_status(comment["body"], checks, line)
         done = ctx.forge.edit_comment("issue", n, comment["id"], body)
@@ -604,6 +1025,7 @@ def cmd_start(ctx, a):
     branch = f"{a.issue}-{a.slug}"
     if not BRANCH_RE.match(branch):
         die(f"branch {branch!r} fails the allowlist", 2)
+    ctx.forge.check_project()
     issue = ctx.forge.get_issue(a.issue)
     if issue.get("state") != "open":
         die(f"issue {a.issue} is {issue.get('state')}, not open")
@@ -671,7 +1093,7 @@ def cmd_issue(ctx, a):
     if why:
         die(f"issue {spec}#{n} was created WITHOUT the board ({why}): {again}, add it by hand")
     if not assigned:
-        die(f"issue {spec}#{n} was created and boarded, but the answer does not list {login} as assignee: {again}")
+        die(f"issue {spec}#{n} was {ctx.forge.created_as}, but the answer does not list {login} as assignee: {again}")
     print(n)
 
 
@@ -860,6 +1282,8 @@ def cmd_ready(ctx, a):
     if not re.search(rf"^Closes #{n}\b", body, re.M):
         die(f"{body_file} lacks the line 'Closes #{n}'")
     check_standard_line(ctx, wt, base, body, body_file)
+    ctx.forge.check_text(body, str(body_file))  # before the push
+    ctx.forge.check_project()
     issue = ctx.forge.get_issue(n)
     if issue.get("state") != "open":
         die(f"issue {n} is {issue.get('state')}, not open")
@@ -1612,7 +2036,7 @@ def cmd_clean(ctx, a):
     update_status(ctx, a.issue, [], line)
 
 
-FILED_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+$")
+FILED_RE = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+#[0-9]+$")  # a GitLab project path may be nested
 
 
 def lesson_items(section):
@@ -1703,7 +2127,7 @@ def kept_lines(body):
 
 
 CLOSES_RE = re.compile(
-    r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?(?:[ \t]+|[ \t]*\r?\n[ \t]*)((?:[\w.-]+/[\w.-]+)?#[0-9]+|https?://[^\s)>\]]+)",
+    r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?(?:[ \t]+|[ \t]*\r?\n[ \t]*)((?:[\w.-]+(?:/[\w.-]+)+)?#[0-9]+|https?://[^\s)>\]]+)",
     re.I,
 )
 FILED_LINE_RE = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?Filed:(.*)$", re.M)  # the line `devflow lessons --filed` writes
@@ -1715,7 +2139,7 @@ def pr_records(section):
     reference that an edit left out, so a copy that stays anywhere in the body, quoted or not, counts as kept."""
     out = {f"Closes {x.rstrip('.,;:`').lower()}" for x in CLOSES_RE.findall(section)}
     for line in FILED_LINE_RE.findall(section):
-        out |= {f"Filed: {x}" for x in re.findall(r"[\w.-]+/[\w.-]+#[0-9]+", line)}
+        out |= {f"Filed: {x}" for x in re.findall(r"[\w.-]+(?:/[\w.-]+)+#[0-9]+", line)}
     return out
 
 
@@ -1785,7 +2209,7 @@ def positive(s):
 
 def parser():
     ap = argparse.ArgumentParser(
-        prog="devflow", description="git-flow's Gitea mechanics (see the header of this file)", allow_abbrev=False
+        prog="devflow", description="git-flow's forge mechanics (see the header of this file)", allow_abbrev=False
     )
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start", allow_abbrev=False, help="worktree and status comment for an issue")
@@ -1795,10 +2219,10 @@ def parser():
     s = sub.add_parser("status", allow_abbrev=False, help="tick criteria and log a line in the status comment")
     s.add_argument("issue", type=int)
     s.add_argument("--check", type=int, action="append", default=[], metavar="N")
-    s.add_argument("--repo", metavar="OWNER/REPO", help="an issue of another repo on this Gitea")
+    s.add_argument("--repo", metavar="OWNER/REPO", help="an issue of another repo on this forge")
     s.add_argument("line", nargs="+")
     s.set_defaults(fn=cmd_status)
-    s = sub.add_parser("issue", allow_abbrev=False, help="open an issue in a repo of this Gitea and board it")
+    s = sub.add_parser("issue", allow_abbrev=False, help="open an issue in a repo of this forge (boarded on Gitea)")
     s.add_argument("target", metavar="OWNER/REPO")
     s.add_argument("--title", required=True)
     s.add_argument("--body-file", required=True, metavar="FILE|-")
@@ -1832,21 +2256,21 @@ def parser():
     s = sub.add_parser("prs", allow_abbrev=False, help="read-only: list the repo's PRs by state, newest first")
     s.add_argument("--state", choices=tuple(PR_FILTERS), default="all")
     s.add_argument("--limit", type=positive, metavar="N", help="print at most N PRs (the newest matches)")
-    s.add_argument("--repo", metavar="OWNER/REPO", help="the PRs of another repo on this Gitea")
+    s.add_argument("--repo", metavar="OWNER/REPO", help="the PRs of another repo on this forge")
     s.set_defaults(fn=cmd_prs, needs_issues=False)
     s = sub.add_parser(
         "lessons", allow_abbrev=False, help="the PR's ## Lessons items as JSON, or record the issues filed"
     )
     s.add_argument("pr", type=int)
     s.add_argument("--filed", nargs="+", metavar="REF")
-    s.add_argument("--repo", metavar="OWNER/REPO", help="a PR of another repo on this Gitea")
+    s.add_argument("--repo", metavar="OWNER/REPO", help="a PR of another repo on this forge")
     s.set_defaults(fn=cmd_lessons)
     s = sub.add_parser("body", allow_abbrev=False, help="replace or add one ## section of an issue, PR or comment")
     s.add_argument("kind", choices=("issue", "pr"))
     s.add_argument("number", type=int)
     s.add_argument("--section", required=True, metavar='"## X"')
     s.add_argument("--comment", type=int, metavar="ID")
-    s.add_argument("--repo", metavar="OWNER/REPO", help="an issue or PR of another repo on this Gitea")
+    s.add_argument("--repo", metavar="OWNER/REPO", help="an issue or PR of another repo on this forge")
     s.add_argument("--from", dest="src", required=True, metavar="FILE|-")
     s.set_defaults(fn=cmd_body)
     return ap
@@ -1862,6 +2286,8 @@ def main():
     if hasattr(a, "slug") and not SLUG_RE.match(a.slug):
         die(f"slug {a.slug!r} fails the allowlist [a-z0-9-]", 2)
     ctx = Ctx()
+    if a.cmd in ctx.forge.unsupported:
+        die(f"`devflow {a.cmd}` does not work on GitLab yet: use forges.md", 2)
     try:
         if getattr(a, "repo", None) is not None:
             ctx.forge.use_repo(a.repo, issues=getattr(a, "needs_issues", True))
