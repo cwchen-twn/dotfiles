@@ -2,14 +2,20 @@
 """devflow: git-flow's forge mechanics in one tested script (git-flow skill), for Gitea and GitLab. Python 3, stdlib
 only; tea and glab keep the auth.
 
-  devflow start <issue> <slug>                     board check, worktree, status comment; last line: the worktree path
+  devflow start <issue> <slug> [--target default|maintenance]
+                                                   board check, worktree on origin/<target>, status comment; last line:
+                                                   the worktree path
   devflow status <issue> [--check N]... [--] <line>   tick criteria by number and append a dated log line to the status
                                                    comment (created when there is none); last line: its URL
   devflow issue <owner/repo> --title T --body-file FILE|-
                                                    open an issue in a repo of this forge (the body needs a
                                                    `## Description`; on Gitea it goes on its owner's board); last line:
                                                    its number
-  devflow ready <issue> --body-file FILE           push the issue's branch and open the draft PR; last line: its number.
+  devflow ready <issue> --body-file FILE [--target default|maintenance]
+                                                   push the issue's branch and open the draft PR into <target>, titled
+                                                   from its oldest first-parent commit; last line: its number. It
+                                                   refuses commits of the other long-lived branch that <target> lacks,
+                                                   except on a merge-back branch into the default one.
                                                    In cwchen-twn/dotfiles, a branch changing home/dot_config/agents/ or
                                                    home/dot_claude/ needs a `Standard:` line in the body (#416)
   devflow ci-wait <pr>                             poll the head commit's CI; last two lines: the sha, then one word:
@@ -54,6 +60,9 @@ mean the repo of the checkout. An owner/repo, from --repo or `issue`, is allowli
 not be archived, with issues on (exit 2 otherwise, before any write); `prs` doesn't need the issues, because it reads
 pull requests only. On Gitea its owner must be in BOARDS; on GitLab it is a project path (`group/sub/project`) in the
 same top-level group as origin's. `start`, `ready`, `ci-wait` and `merge*` need the local checkout and take no --repo.
+
+--target names the branch of `start` and `ready`: the profile's default-branch or its maintenance-branch. It is
+required when the profile has a maintenance-branch; without one, `maintenance` is refused (both exit 2).
 
 Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md
 of the main checkout, and allowlists every name it reads from git or the API before it lands in a command. A host
@@ -199,6 +208,11 @@ class Ctx:
         if not ref_ok(self.default):
             die("default-branch fails the allowlist")
         self.maintenance = self.profile.get("maintenance-branch", "none")
+        if self.maintenance not in ("", "none"):
+            if not ref_ok(self.maintenance):
+                die("maintenance-branch fails the allowlist")
+            if self.maintenance == self.default:
+                die(f"maintenance-branch and default-branch are both {self.default}")
         if self.profile.get("branch", "<issue>-<slug>") != "<issue>-<slug>":
             die("the profile's branch: is not <issue>-<slug>, which devflow assumes")
         self.forge = forge(self)
@@ -558,8 +572,7 @@ QUICK_ACTION_RE = re.compile(r"^ {0,3}/[A-Za-z_]+(\s|$)")
 
 def quick_action_line(text):
     """The number of the first line GitLab would run as a quick action (and drop from the text), or None. Only a line
-    inside a closed ``` fence is safe: GitLab runs what follows an unclosed one, and the other places where scan()
-    ignores a heading (an HTML comment, a ~~~ fence) are not known to stop it."""
+    inside a closed ``` fence is let through, deliberately stricter than GitLab (README of the fixtures)."""
     lines = re.split(r"\r\n|\r|\n", text)
     fence, safe, inside = None, set(), []
     for i, ln in enumerate(lines):
@@ -996,6 +1009,12 @@ def apply_status(body, checks, line):
     return "\n".join(lines) + "\n"
 
 
+def new_status(issue):
+    """The status comment of an issue before its first log line."""
+    head = [MARKER, f"**Status** ({issue.get('title', '')})", ""] + [f"- [ ] {c}" for c in criteria(issue)]
+    return "\n".join(head) + "\n"
+
+
 def update_status(ctx, n, checks, line, issue=None, unique=False):
     login = ctx.forge.current_user()
     comment = find_status_comment(ctx, n, login)
@@ -1006,9 +1025,7 @@ def update_status(ctx, n, checks, line, issue=None, unique=False):
         done = ctx.forge.edit_comment("issue", n, comment["id"], body)
     else:
         issue = issue or ctx.forge.get_issue(n)
-        crit = criteria(issue)
-        head = [MARKER, f"**Status** ({issue.get('title', '')})", ""] + [f"- [ ] {c}" for c in crit]
-        body = apply_status("\n".join(head) + "\n", checks, line)
+        body = apply_status(new_status(issue), checks, line)
         done = ctx.forge.post_comment(n, body)
     url = (done or {}).get("html_url")
     if not url:
@@ -1019,9 +1036,27 @@ def update_status(ctx, n, checks, line, issue=None, unique=False):
 # ---- commands ----
 
 
+def has_maintenance(ctx):
+    return ctx.maintenance not in ("", "none")
+
+
+def target_branch(ctx, target):
+    """The branch --target names (None: not given), before any request."""
+    if target == "maintenance":
+        if not has_maintenance(ctx):
+            die("--target maintenance: the Git profile has no maintenance-branch", 2)
+        return ctx.maintenance
+    if target is None and has_maintenance(ctx):
+        die(
+            f"this repo has a maintenance-branch: give --target default ({ctx.default}) "
+            f"or --target maintenance ({ctx.maintenance})",
+            2,
+        )
+    return ctx.default
+
+
 def cmd_start(ctx, a):
-    if ctx.maintenance not in ("", "none"):
-        die("this repo has a maintenance-branch: start from it by hand (git-flow section 5)")
+    target = target_branch(ctx, a.target)
     branch = f"{a.issue}-{a.slug}"
     if not BRANCH_RE.match(branch):
         die(f"branch {branch!r} fails the allowlist", 2)
@@ -1030,6 +1065,7 @@ def cmd_start(ctx, a):
     if issue.get("state") != "open":
         die(f"issue {a.issue} is {issue.get('state')}, not open")
     ctx.forge.check_board()
+    ctx.forge.check_text(new_status(issue), "the status comment")  # before the worktree
 
     # Before any forge write: a worktree that is already there is a resume on its own branch, an error on another.
     wt = ctx.main / ".claude" / "worktrees" / branch
@@ -1046,7 +1082,7 @@ def cmd_start(ctx, a):
 
     if not resume:
         git("fetch", "origin", cwd=ctx.main)
-        git("worktree", "add", "--no-track", "-b", branch, str(wt), f"origin/{ctx.default}", cwd=ctx.main)
+        git("worktree", "add", "--no-track", "-b", branch, str(wt), f"origin/{target}", cwd=ctx.main)
     if any((wt / f).is_file() for f in ("mise.toml", ".mise.toml", ".config/mise.toml")):
         if not shutil.which("mise"):
             die(f"mise is not installed: cannot trust {wt}")
@@ -1260,7 +1296,22 @@ def check_standard_line(ctx, wt, base, body, body_file):
         die(f"{body_file}: 'Standard:' names {unknown}, which standard.md has no rule for; use {forms}")
 
 
+def check_target(ctx, wt, branch, target):
+    """Refuse a branch that carries commits of the other long-lived branch which its target lacks: --target is the
+    wrong one, or the branch was started from the other. A merge-back branch brings the maintenance commits to the
+    default branch on purpose."""
+    if not has_maintenance(ctx) or (target == ctx.default and MERGE_BACK_RE.match(branch)):
+        return
+    other = ctx.maintenance if target == ctx.default else ctx.default
+    span = f"origin/{target}..HEAD"
+    mine = git("rev-list", span, cwd=wt).splitlines()
+    theirs = len(mine) - len(git("rev-list", span, "--not", f"origin/{other}", cwd=wt).splitlines())
+    if theirs:
+        die(f"{branch} carries {theirs} commit(s) of origin/{other} that origin/{target} lacks: check --target")
+
+
 def cmd_ready(ctx, a):
+    target = target_branch(ctx, a.target)
     n = a.issue
     found = sorted((ctx.main / ".claude" / "worktrees").glob(f"{n}-*"))
     if len(found) != 1:
@@ -1271,10 +1322,12 @@ def cmd_ready(ctx, a):
         die(f"{wt} is on branch {branch!r}, not {n}-<slug>")
     if git("status", "--porcelain", cwd=wt):
         die(f"{wt} has uncommitted changes")
-    base = f"origin/{ctx.default}"
-    subjects = git("log", "--reverse", "--format=%s", f"{base}..HEAD", cwd=wt).splitlines()
+    base = f"origin/{target}"
+    # --first-parent: a merge-back branch is titled from its merge commit, not the oldest maintenance commit
+    subjects = git("log", "--reverse", "--first-parent", "--format=%s", f"{base}..HEAD", cwd=wt).splitlines()
     if not subjects:
         die(f"{branch} has no commits beyond {base}")
+    check_target(ctx, wt, branch, target)
     body_file = pathlib.Path(a.body_file)
     if not body_file.is_file():
         die(f"{body_file} is not a file")
@@ -1296,7 +1349,7 @@ def cmd_ready(ctx, a):
     title = ctx.forge.draft_title(subjects[0])
 
     git("push", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}", cwd=wt, timeout=1800)
-    pr = ctx.forge.create_pull(title, body, branch, ctx.default)
+    pr = ctx.forge.create_pull(title, body, branch, target)
     num = pr.get("number") if isinstance(pr, dict) else None
     if isinstance(num, bool) or not isinstance(num, int) or num < 1:
         die(f"the PR was created but the answer has no usable number ({num!r}): look it up by hand")
@@ -2207,6 +2260,9 @@ def positive(s):
     return n
 
 
+TARGETS = ("default", "maintenance")
+
+
 def parser():
     ap = argparse.ArgumentParser(
         prog="devflow", description="git-flow's forge mechanics (see the header of this file)", allow_abbrev=False
@@ -2215,6 +2271,7 @@ def parser():
     s = sub.add_parser("start", allow_abbrev=False, help="worktree and status comment for an issue")
     s.add_argument("issue", type=int)
     s.add_argument("slug")
+    s.add_argument("--target", choices=TARGETS, help="the branch to start from; required with a maintenance-branch")
     s.set_defaults(fn=cmd_start)
     s = sub.add_parser("status", allow_abbrev=False, help="tick criteria and log a line in the status comment")
     s.add_argument("issue", type=int)
@@ -2230,6 +2287,7 @@ def parser():
     s = sub.add_parser("ready", allow_abbrev=False, help="push the issue's branch and open the draft PR")
     s.add_argument("issue", type=int)
     s.add_argument("--body-file", required=True)
+    s.add_argument("--target", choices=TARGETS, help="the branch to merge into; required with a maintenance-branch")
     s.set_defaults(fn=cmd_ready)
     s = sub.add_parser("ci-wait", allow_abbrev=False, help="poll the PR head's CI; last line one word")
     s.add_argument("pr", type=int)

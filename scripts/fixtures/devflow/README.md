@@ -143,11 +143,13 @@ fields devflow may read; a diff's text is emptied.
 Not captured: `head_pipeline` with a pipeline (the project has no CI), a rebase that conflicts, and `rebase_in_progress`
 true in a GET.
 
-**Quick actions** (probed on 2026-12-22 on the same project): a line `/title x` or `/close` in a note or a description
-sent through the API (POST and PUT, issue and note) **runs** as a command and is dropped from the stored text, and a
-note that is only a command answers 202 without an id. It doesn't run inside a fence or a 4-space indented block, and
-`/usr/bin/env ...` (a slash after the word) is kept as text. devflow therefore refuses, before the write, a line
-matching `^ {0,3}/[A-Za-z_]+(\s|$)` outside a closed ` ``` ` fence.
+**Quick actions** (probed twice on 2026-12-22 on the same project): a line `/title x` or `/close` in a note or a
+description sent through the API (POST and PUT, issue and note) **runs** as a command and is dropped from the stored
+text, and a note that is only a command answers 202 without an id. Commands also run in upper case (`/TITLE x`);
+`/label ~nosuch` was dropped from the text, while an unknown `/nosuchcommand foo` was kept. Nothing ran inside a ` ``` `
+or `~~~` fence, a 4-space indented block, an HTML comment, a `<pre>` block, a blockquote, a list item or a multi-line
+code span, and `/usr/bin/env ...` (a slash after the word) is kept as text. devflow is deliberately stricter: before
+the write it refuses every line matching `^ {0,3}/[A-Za-z_]+(\s|$)` outside a closed ` ``` ` fence.
 
 ### GitLab stand-ins
 
@@ -172,5 +174,6 @@ build directory), so they can't drift from them.
 | `mr-edited.json`, `mr-filed.json` | `mr-get-fresh.json` | the description after the edit: a section changed; a `Filed:` line added |
 | `mr-list-merged.json` | `mr-list.json` | the newest MR `merged` |
 | `mr-list-fork.json`, `mr-list-locked.json`, `mr-list-weird.json` | `mr-list-src.json` | another `source_project_id`; `state` `locked`; an unknown one |
+| `issue-title.json`, `issue-slash.json` | `issue-get.json` | a title holding a line break and a command; a criterion starting with a slash word |
 
 The suite also wraps `fake-glab` for what a route can't say: a 200 with exit 1, and a list without `X-Next-Page`.

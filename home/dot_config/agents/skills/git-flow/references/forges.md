@@ -17,20 +17,21 @@ When in doubt, `glab repo view` / `tea repos ls` / `gh repo view` tells which lo
 
 ## Commands
 
-Same flow, three CLIs. `devflow` (home/dot_local/bin) is Gitea-only: the Gitea column's `devflow` cells are what to run
-there, and GitLab and GitHub keep their columns. `<n>` is the issue or PR number, and `<target>` the branch the change
-merges into (git-flow §0: the default branch, or the maintenance branch). Bodies are files written first (`issue.md`,
-`pr.md`), so quoting never breaks.
+Same flow, three CLIs. `devflow` (home/dot_local/bin) runs on Gitea and, for creating issues, the status comment, the
+draft PR/MR and body updates, on GitLab: where a cell names it, run that. `devflow start` and `devflow ready` take
+`--target default|maintenance`, required when the profile has a maintenance-branch. `<n>` is the issue or PR number, and
+`<target>` the branch the change merges into (git-flow §0: the default branch, or the maintenance branch). Bodies are
+files written first (`issue.md`, `pr.md`), so quoting never breaks.
 
 | Step | Gitea (`tea`) | GitLab (`glab`) | GitHub (`gh`) |
 |---|---|---|---|
 | Find issue | `tea issues ls --keyword "<words>" --state all` | `glab issue list --search "<words>" --all` | `gh issue list --search "<words>" --state all` |
-| Create issue | `devflow issue <owner/repo> --title "<title>" --body-file issue.md` (any repo of this Gitea; checks it, boards it, prints the number) | `glab issue create --assignee @me -t "<title>" -d "$(cat issue.md)"` | `gh issue create --assignee @me -t "<title>" -F issue.md` |
+| Create issue | `devflow issue <owner/repo> --title "<title>" --body-file issue.md` (any repo of this Gitea; checks it, boards it, prints the number) | `devflow issue <group/project> --title "<title>" --body-file issue.md` (in origin's top-level group) | `gh issue create --assignee @me -t "<title>" -F issue.md` |
 | Add to board | `devflow start <issue> <slug>` and `devflow issue` add the issue to its owner's board (the map lives in `devflow`) | none: GitLab repos have no board | `gh issue edit <n> --add-project "<title>"` |
-| Status comment (post, then edit in place) | `devflow status <issue> [--check N]… <line>` (`devflow start` posts it) | `glab api -X POST "projects/:id/issues/<n>/notes" -f body="$(cat status.md)"` (keep `.id`), then `-X PUT "projects/:id/issues/<n>/notes/<id>"` | `gh api "repos/{owner}/{repo}/issues/<n>/comments" -F body=@status.md` (keep `.id`), then `gh api -X PATCH "repos/{owner}/{repo}/issues/comments/<id>" -F body=@status.md` (not `--edit-last`: that edits your latest comment, whichever it is) |
-| Draft PR/MR | `devflow ready <issue> --body-file pr.md` (pushes, opens the `WIP:` draft) | `glab mr create --draft --source-branch <branch> --target-branch <target> --assignee @me --remove-source-branch -t "<type>: <Subject>" -d "$(cat pr.md)"` | `gh pr create --draft --base <target> -t "<type>: <Subject>" -F pr.md` |
+| Status comment (post, then edit in place) | `devflow status <issue> [--check N]… <line>` (`devflow start` posts it) | `devflow status <issue> [--check N]… <line>` (`devflow start` posts it) | `gh api "repos/{owner}/{repo}/issues/<n>/comments" -F body=@status.md` (keep `.id`), then `gh api -X PATCH "repos/{owner}/{repo}/issues/comments/<id>" -F body=@status.md` (not `--edit-last`: that edits your latest comment, whichever it is) |
+| Draft PR/MR | `devflow ready <issue> --body-file pr.md` [`--target …`] (pushes, opens the `WIP:` draft) | `devflow ready <issue> --body-file pr.md` [`--target …`] (pushes, opens the `Draft:` MR) | `gh pr create --draft --base <target> -t "<type>: <Subject>" -F pr.md` |
 | Mark ready | `devflow merge <pr>` drops `WIP:` itself | `glab mr update <n> --ready` | `gh pr ready <n>` |
-| Update body | `devflow body pr <n> --section "## X" --from FILE` replaces one `##` section under a version guard (`--repo <owner/repo>` for another repo's issue or PR, also on `status` and `lessons`; a whole-body rewrite: `tea pulls edit <n> --description-file pr.md`) | `glab mr update <n> -d "$(cat pr.md)"` | `gh pr edit <n> -F pr.md` |
+| Update body | `devflow body pr <n> --section "## X" --from FILE` replaces one `##` section under a version guard (`--repo <owner/repo>` for another repo's issue or PR, also on `status` and `lessons`; a whole-body rewrite: `tea pulls edit <n> --description-file pr.md`) | `devflow body pr <n> --section "## X" --from FILE` (a whole-body rewrite: `glab mr update <n> -d "$(cat pr.md)"`) | `gh pr edit <n> -F pr.md` |
 | CI status | `devflow ci-wait <pr>` · logs: `tea actions runs logs <id>` | `glab ci list` · `glab ci trace <job-id>` | `gh pr checks <n> --watch` · `gh run view <id> --log-failed` |
 | **Wait for CI** (background) | `devflow ci-wait <pr>`, with `run_in_background` | a bounded loop on `glab mr view <n> -F json` (Notes, "Waiting for CI") | `gh pr checks <n> --watch --fail-fast` |
 | **FF merge** | `devflow merge <pr>` (outside the agent classes, once the user said to merge: `devflow merge-asked <pr>`) | `glab mr update <n> --ready` (a draft can't merge), then `glab mr merge <n> --yes` (project `merge_method: ff`; auto-merge is on by default: it merges when the pipeline passes) | `gh pr merge <n> --rebase --delete-branch` |
@@ -74,9 +75,9 @@ merges into (git-flow §0: the default branch, or the maintenance branch). Bodie
 
 - **GitLab** fast-forwards only when the project's `merge_method` is `ff`. A draft MR can't merge: run
   `glab mr update <n> --ready` first. When the target moved, `glab mr merge <n> --rebase --yes` rebases on the
-  server, as Gitea's `"Do":"rebase"` does: never a local rebase and force-push. `glab issue create` prints
-  `.../-/work_items/<n>` URLs, not `/-/issues/<n>`: take the number from the last path segment. GitLab repos have no
-  board (personal-forge.md).
+  server, as Gitea's `"Do":"rebase"` does: never a local rebase and force-push. GitLab repos have no board
+  (personal-forge.md). `devflow` refuses text with a line that GitLab would run as a quick action (`/merge`, `/close`):
+  put such a line in a ``` fence.
 - **GitHub** `--rebase` replays the commits onto the target. With a branch already rebased, the result is the
   fast-forward equivalent.
 - **Gitea boards.** The owner → board map lives in `devflow` (`BOARDS`). The 1.27 API can't list projects or move a card

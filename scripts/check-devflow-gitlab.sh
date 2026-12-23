@@ -205,10 +205,67 @@ $r_closed"
 t start-default-named 1 "$closed" "$q_project
 $q_issue" -- start 2 first-change
 
-mk start-maintenance
-profile 'default-branch: main\nmaintenance-branch: 1.x'
+# a title that would put a command on a line of the status comment: refused before the worktree
+mk start-quick-title
+vary issue-title.json issue-get.json 'd["title"] = "x\n/close now"'
+ROUTES="$r_project
+GET $P/issues/2 200 $v/issue-title.json"
+t start-quick-title 1 "devflow: the status comment: GitLab would run line 3 as a quick action: *" "$q_project
+$q_issue" -- start 2 first-change
+[ ! -e "$(wt_of)" ] || bad start-quick-title "a worktree was created"
+
+# a criterion that starts with a slash word is a list item in the comment, which runs nothing
+mk start-slash-criterion
+vary issue-slash.json issue-get.json 'd["description"] = d["description"].replace("First", "/health answers")'
+ROUTES="$r_project
+GET $P/issues/2 200 $v/issue-slash.json
+$r_user
+$r_nonotes
+$r_post"
+LOGHAS=('- [ ] /health answers')
+t start-slash-criterion 0 "$(wt_of)" "$q_project
+$q_issue
+$q_user
+$q_notes
+$q_post" -- start 2 first-change
+
+# -- --target --
+maint='default-branch: main\nmaintenance-branch: release'
+longlived() { # main and release, each one commit ahead of where they parted, pushed and fetched
+    git -C "$repo" push -q origin "$(git -C "$repo" commit-tree -p origin/main -m 'fix(x): on release' 'origin/main^{tree}'):refs/heads/release"
+    git -C "$repo" push -q origin "$(git -C "$repo" commit-tree -p origin/main -m 'feat(x): on main' 'origin/main^{tree}'):refs/heads/main"
+    git -C "$repo" fetch -q origin
+    profile "$maint"
+}
+wants="devflow: this repo has a maintenance-branch: give --target default (main) or --target maintenance (release)"
+none="devflow: --target maintenance: the Git profile has no maintenance-branch"
+
+mk start-no-target
+profile "$maint"
 ROUTES=""
-t start-maintenance 1 "devflow: this repo has a maintenance-branch: start from it by hand (git-flow section 5)" "" -- start 2 first-change
+t start-no-target 2 "$wants" "" -- start 2 first-change
+mk start-no-maintenance
+ROUTES=""
+t start-no-maintenance 2 "$none" "" -- start 2 first-change --target maintenance
+mk start-bad-maintenance
+profile 'default-branch: main\nmaintenance-branch: a;b'
+t start-bad-maintenance 1 "devflow: maintenance-branch fails the allowlist" "" -- start 2 first-change --target default
+for target in default:main maintenance:release; do
+    name=start-target-${target%:*}
+    mk "$name"
+    longlived
+    ROUTES="$r_project
+$r_issue
+$r_user
+$r_nonotes
+$r_post"
+    t "$name" 0 "$(wt_of)" "$q_project
+$q_issue
+$q_user
+$q_notes
+$q_post" -- start 2 first-change --target "${target%:*}"
+    [ "$(git -C "$(wt_of)" rev-parse HEAD)" = "$(git -C "$cbare" rev-parse "${target#*:}")" ] || bad "$name" "the worktree is not at origin/${target#*:}"
+done
 
 # -- the transport --
 mk glab-down
@@ -421,6 +478,57 @@ printf '# f\n' >"$repo/CLAUDE.md"
 ROUTES="GET $P 200 $v/project-develop.json"
 t ready-default-unnamed 1 "$unnamed develop*" "$q_project" -- ready 2 --body-file "$in"
 ! pushed || bad ready-default-unnamed "the branch was pushed"
+
+target_case() { # target_case <case> <branch to start the work from> [branch name]: one commit on it
+    local b=${3:-2-first-change}
+    mk "$1"
+    longlived
+    git -C "$repo" worktree add -q --no-track -b "$b" "$repo/.claude/worktrees/$b" "origin/$2"
+    echo x >"$repo/.claude/worktrees/$b/change.txt"
+    git -C "$repo/.claude/worktrees/$b" add change.txt
+    git -C "$repo/.claude/worktrees/$b" commit -q -m "feat(x): a change"
+    body "$pr"
+}
+unpushed() { ! git -C "$cbare" rev-parse --verify --quiet "refs/heads/${1:-2-first-change}" >/dev/null || bad "$cur" "the branch was pushed"; }
+
+target_case ready-no-target main
+ROUTES=""
+t ready-no-target 2 "$wants" "" -- ready 2 --body-file "$in"
+unpushed
+ready_case ready-no-maintenance "$pr"
+ROUTES=""
+t ready-no-maintenance 2 "$none" "" -- ready 2 --body-file "$in" --target maintenance
+unpushed
+
+for target in default:main maintenance:release; do
+    name=ready-target-${target%:*}
+    target_case "$name" "${target#*:}"
+    ROUTES=$(ready_routes 201 mr-post.json)
+    LOGHAS=("\"target_branch\":\"${target#*:}\",\"title\":\"Draft: feat(x): a change\"")
+    t "$name" 0 1 "$ready_reqs
+$q_notes
+$q_post" -- ready 2 --body-file "$in" --target "${target%:*}"
+done
+
+carries() { echo "devflow: 2-first-change carries 1 commit(s) of origin/$1 that origin/$2 lacks: check --target"; }
+target_case ready-wrong-default release
+ROUTES=""
+t ready-wrong-default 1 "$(carries release main)" "" -- ready 2 --body-file "$in" --target default
+unpushed
+target_case ready-wrong-maintenance main
+ROUTES=""
+t ready-wrong-maintenance 1 "$(carries main release)" "" -- ready 2 --body-file "$in" --target maintenance
+unpushed
+
+# a merge-back branch: from the default branch, the maintenance branch merged in, titled from that merge
+target_case ready-merge-back main 2-merge-back
+git -C "$repo/.claude/worktrees/2-merge-back" reset -q --hard origin/main
+git -C "$repo/.claude/worktrees/2-merge-back" merge -q --no-ff -m "chore: merge release back" origin/release
+ROUTES=$(ready_routes 201 mr-post.json)
+LOGHAS=('"source_branch":"2-merge-back","target_branch":"main","title":"Draft: chore: merge release back"')
+t ready-merge-back 0 1 "$ready_reqs
+$q_notes
+$q_post" -- ready 2 --body-file "$in" --target default
 
 # -- body: an issue or MR --
 q_edit="PUT $P/issues/2"

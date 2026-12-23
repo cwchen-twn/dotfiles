@@ -881,6 +881,90 @@ mk ready-no-worktree
 ROUTES=""
 t ready-no-worktree 1 "devflow: expected one worktree .claude/worktrees/388-*, found 0" "" -- ready 388 --body-file "$body"
 
+# ---- --target on start and ready (a maintenance-branch) ----
+longlived() { # main and release, each one commit ahead of where they parted, and a profile naming both
+    git -C "$repo" push -q origin "$(git -C "$repo" commit-tree -p origin/main -m 'fix(x): on release' 'origin/main^{tree}'):refs/heads/release"
+    git -C "$repo" push -q origin "$(git -C "$repo" commit-tree -p origin/main -m 'feat(x): on main' 'origin/main^{tree}'):refs/heads/main"
+    git -C "$repo" fetch -q origin
+    printf '# f\n\n## Git profile\n\n```text\ndefault-branch: main\nmaintenance-branch: release\n```\n' >"$repo/CLAUDE.md"
+}
+wants="devflow: this repo has a maintenance-branch: give --target default (main) or --target maintenance (release)"
+none="devflow: --target maintenance: the Git profile has no maintenance-branch"
+wt=.claude/worktrees/388-paved-road
+
+mk start-no-target
+longlived
+ROUTES=""
+t start-no-target 2 "$wants" "" -- start 388 paved-road
+mk start-no-maintenance
+ROUTES=""
+t start-no-maintenance 2 "$none" "" -- start 388 paved-road --target maintenance
+mk start-same-branch
+printf '# f\n\n## Git profile\n\n```text\ndefault-branch: main\nmaintenance-branch: main\n```\n' >"$repo/CLAUDE.md"
+ROUTES=""
+t start-same-branch 1 "devflow: maintenance-branch and default-branch are both main" "" -- start 388 paved-road --target default
+for target in default:main maintenance:release; do
+    name=start-target-${target%:*}
+    mk "$name"
+    longlived
+    ROUTES="$r_issue
+$r_user
+$r_comments
+$r_post"
+    t "$name" 0 "$repo/$wt" "$q_issue
+GET user
+$q_comments
+$q_post" -- start 388 paved-road --target "${target%:*}"
+    [ "$(git -C "$repo/$wt" rev-parse HEAD)" = "$(git -C "$cbare" rev-parse "${target#*:}")" ] || bad "$name" "the worktree is not at origin/${target#*:}"
+done
+
+target_case() { # target_case <case> <branch to start the work from> [branch name]: one commit on it
+    local b=${3:-388-paved-road}
+    mk "$1"
+    longlived
+    git -C "$repo" worktree add -q --no-track -b "$b" "$repo/.claude/worktrees/$b" "origin/$2"
+    echo x >"$repo/.claude/worktrees/$b/change.txt"
+    git -C "$repo/.claude/worktrees/$b" add change.txt
+    git -C "$repo/.claude/worktrees/$b" commit -q -m "feat(x): a change"
+}
+unpushed() { ! git -C "$cbare" rev-parse -q --verify "refs/heads/388-paved-road" >/dev/null || bad "$cur" "the branch was pushed"; }
+
+target_case ready-no-target main
+ROUTES=""
+t ready-no-target 2 "$wants" "" -- ready 388 --body-file "$body"
+unpushed
+mk ready-no-maintenance
+mkbranch 388-paved-road
+ROUTES=""
+t ready-no-maintenance 2 "$none" "" -- ready 388 --body-file "$body" --target maintenance
+unpushed
+
+for target in default:main maintenance:release; do
+    name=ready-target-${target%:*}
+    target_case "$name" "${target#*:}"
+    ROUTES=$r_ready
+    LOGHAS=("\"base\":\"${target#*:}\"" '"title":"WIP: feat(x): a change"')
+    t "$name" 0 "407" "$q_ready" -- ready 388 --body-file "$body" --target "${target%:*}"
+done
+
+carries() { echo "devflow: 388-paved-road carries 1 commit(s) of origin/$1 that origin/$2 lacks: check --target"; }
+target_case ready-wrong-default release
+ROUTES=""
+t ready-wrong-default 1 "$(carries release main)" "" -- ready 388 --body-file "$body" --target default
+unpushed
+target_case ready-wrong-maintenance main
+ROUTES=""
+t ready-wrong-maintenance 1 "$(carries main release)" "" -- ready 388 --body-file "$body" --target maintenance
+unpushed
+
+# a merge-back branch: from the default branch, the maintenance branch merged in, titled from that merge
+target_case ready-merge-back main 388-merge-back
+git -C "$repo/.claude/worktrees/388-merge-back" reset -q --hard origin/main
+git -C "$repo/.claude/worktrees/388-merge-back" merge -q --no-ff -m "chore: merge release back" origin/release
+ROUTES=$r_ready
+LOGHAS=('"base":"main"' '"head":"388-merge-back"' '"title":"WIP: chore: merge release back"')
+t ready-merge-back 0 "407" "$q_ready" -- ready 388 --body-file "$body" --target default
+
 # ---- ready: the `Standard:` line of a dotfiles PR that changes the agents' config (#416) ----
 mkstd() { # mkstd <branch> [path]: a commit on the branch changing <path> (default: a file of the agents' config), with a standard.md
     local w=$repo/.claude/worktrees/$1
