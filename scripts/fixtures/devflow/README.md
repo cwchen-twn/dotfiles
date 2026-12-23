@@ -196,5 +196,12 @@ suite's build directory), so they can't drift from them.
 | `issue-title.json`, `issue-slash.json` | `issue-get.json` | a title holding a line break and a command; a criterion starting with a slash word |
 | `mr-ci-<status>.json`, `mr-ci-weird.json`, `mr-ci-nofield.json`, `mr-ci-nopipe.json` | `mr-ci-success.json` | another status of the pipeline: those GitLab documents and no capture has (`created`, `pending`, ...), and an unknown one; no `head_pipeline` field; a null one |
 | `mr-ci-other-<status>.json`, `mr-ci-earlier.json` | `mr-ci-<status>.json` | the pipeline's `sha` is another commit's |
+| `mr-ok.json`, `mr-draft.json`, `mr-checking.json`, `mr-<status>.json`, `mr-landed.json`, `mr-locked.json` | `mr-ci-success.json` | a body that says `Merge: agent`, and another `detailed_merge_status`, `state` or title |
+| `mr-files-many.json`, `mr-files-null.json`, `mr-nocount.json`, `mr-pushed.json` | `mr-ci-success.json` | `changes_count` `1000+` (from GitLab's docs) and null; no `diverged_commits_count`; another `sha` |
+| `mr-fork.json`, `mr-release.json`, `mr-back.json`, `mr-back-moved.json` | `mr-ci-success.json` | another `source_project_id`; the source branch `release`, and a merge-back branch, its target moved |
+| `mr-need-rebase.json`, `mr-old-error.json`, `mr-new-error.json` | `mr-moved.json`, `mr-conflict-error.json` | settled as `need_rebase`; the `sha` of `mr-moved.json`, with the same `merge_error` or another |
+| `project-merge.json`, `project-semi.json`, `project-nomethod.json`, `project-squash.json` | `project.json` | another `merge_method`, or none; `squash_option` `always` |
+| `mr-diffs-code.json`, `mr-diffs-nopath.json`, `mr-diffs-one.json` | `mr-diffs.json` | a path that is no docs path; no path; one file less |
+| `issue-ask.json`, `notes-merged.json` | `issue-get.json`, `notes-get.json` | `Merge: ask` in the plan; the status note with its `merged as` line |
 
 The suite also wraps `fake-glab` for what a route can't say: a 200 with exit 1, and a list without `X-Next-Page`.

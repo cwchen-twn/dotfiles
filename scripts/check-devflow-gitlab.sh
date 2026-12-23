@@ -58,14 +58,14 @@ $q_put" -- status 2 'done'
 notyet() { echo "devflow: \`devflow $1\` does not work on GitLab yet: use forges.md"; }
 # a host that only holds `gitlab` somewhere, and a project right under its group
 mk gl-selfhosted https://selfhosted-gitlab.example.com/group/project.git
-t gl-selfhosted 2 "$(notyet merge)" "" -- merge 1
+t gl-selfhosted 2 "$(notyet clean)" "" -- clean 2
 mk gl-one-part https://gitlab.example.com/project.git
 t gl-one-part 1 "devflow: the origin path 'project' is not <group>/<project>" "" -- status 2 x
 mk gl-bad-part 'https://gitlab.example.com/group/a;b/project.git'
 t gl-bad-part 1 "devflow: the origin path 'group/a;b/project' is not <group>/<project>" "" -- status 2 x
 
 # -- what PR 2 brings: refused before any request --
-for c in "merge 1" "merge-asked 1" "clean 2" "clean --list" "clean --prune"; do
+for c in "clean 2" "clean --list" "clean --prune"; do
     name=unsupported-${c// /_}
     mk "$name"
     # shellcheck disable=SC2086 # the words of the command

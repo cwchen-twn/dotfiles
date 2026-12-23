@@ -23,8 +23,9 @@ only; tea and glab keep the auth.
                                                    head pipeline: a cancelled one is failure, one that skipped every
                                                    job no-ci, one blocked on a manual job error
   devflow merge <pr>                               merge an agent-class PR and clean up; last line: the merged sha.
-                                                   A PR whose merge_base differs from base.sha (the target moved) is
-                                                   rebased on the server; a merge-back PR never is
+                                                   A PR whose target moved is rebased on the server; a merge-back PR
+                                                   never is. On GitLab the rebase ends the command: last two lines the
+                                                   new head and `rebased`, exit 10, then `ci-wait` and `merge` again
   devflow merge-asked <pr>                         the same for any PR, once the user said to merge it (it asks)
   devflow clean <issue> [--discard] [--remote]     remove the issue's worktree and branch when its work ends without a
                                                    merge (a merged PR: the cleanup `merge` runs). It refuses, listing
@@ -69,15 +70,15 @@ required when the profile has a maintenance-branch; without one, `maintenance` i
 Run from anywhere inside the repo. It reads the forge from `origin` and the Git profile from CLAUDE.md or AGENTS.md of
 the main checkout, and allowlists every name it reads from git or the API before it lands in a command. A host
 containing `gitlab` is GitLab (a PR is then a merge request), github.com is refused (exit 2) and any other host is
-Gitea. On GitLab `start`, `status`, `issue`, `ready`, `ci-wait`, `body`, `prs` and `lessons` work; `merge`,
-`merge-asked` and `clean` exit 2 (forges.md has the steps), and text that GitLab would run as a quick action (a line
-starting `/word`) is refused before it is sent. Every call is `tea api -i` or `glab api -i` and fails loud on an
-unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a failure, 2 a usage error or what the forge doesn't
-support. Test: scripts/check-devflow.sh and scripts/check-devflow-gitlab*.sh (a fake tea or glab and a git fixture);
-fixtures: scripts/fixtures/devflow/.
+Gitea. On GitLab every command but `clean` works (that one exits 2: forges.md has the steps); `merge` takes only
+fast-forward projects, and no MR of a fork or straight from the maintenance branch. Text that GitLab would run as a
+quick action (a line starting `/word`) is refused before it is sent. Every call is `tea api -i` or `glab api -i` and
+fails loud on an unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a failure, 2 a usage error or what
+the forge doesn't support, 10 a merge that ended in `rebased`. Test: scripts/check-devflow.sh and
+scripts/check-devflow-gitlab*.sh (a fake tea or glab and a git fixture); fixtures: scripts/fixtures/devflow/.
 
-ci-wait reads DEVFLOW_CI_INTERVAL (seconds between polls, default 20) and DEVFLOW_CI_POLLS (default 90), so a test can
-shorten them.
+ci-wait reads DEVFLOW_CI_INTERVAL (seconds between polls, default 20) and DEVFLOW_CI_POLLS (default 90), and merge on
+GitLab DEVFLOW_MERGE_INTERVAL (default 2) and DEVFLOW_MERGE_POLLS (default 60), so a test can shorten them.
 
 The owner -> board map (one project per owner on the personal Gitea) lives in BOARDS below.
 """
@@ -221,6 +222,15 @@ class Ctx:
 
 
 # ---- the forge ----
+
+
+def ci_interval():
+    return float(os.environ.get("DEVFLOW_CI_INTERVAL", "20"))
+
+
+def merge_polls():
+    """Seconds between two reads of a merge or rebase that GitLab runs in the background, and how many at most."""
+    return float(os.environ.get("DEVFLOW_MERGE_INTERVAL", "2")), int(os.environ.get("DEVFLOW_MERGE_POLLS", "60"))
 
 
 class ApiError(Exception):
@@ -542,6 +552,17 @@ class Gitea:
 
     # ---- merge ----
 
+    def check_merge(self, n, pr, merge_back):
+        """Before anything else of a merge; nothing to check on Gitea."""
+
+    def ci_for_merge(self, n, sha):
+        """ci_state's word, for a merge that doesn't wait for CI."""
+        return self.ci_state(n, sha)[0]
+
+    def settled_pull(self, n):
+        """The PR once the server knows whether it can merge."""
+        return self.get_pull(n)
+
     def mergeable(self, pr):
         return pr.get("mergeable") is True
 
@@ -561,7 +582,8 @@ class Gitea:
         return self.diverged(pr, n) and pr["base"]["sha"] != sha
 
     def merge_pull(self, n, sha, rebase, delete_branch):
-        """Merge the PR while its head is still sha: fast-forward only, or rebased on the server first."""
+        """Merge the PR while its head is still sha: fast-forward only, or rebased on the server first. (GitLab's
+        rebase is a call of its own: there `rebase` ends the command, and the new head needs its CI.)"""
         body = {
             "Do": "rebase" if rebase else "fast-forward-only",
             "head_commit_id": sha,
@@ -640,6 +662,7 @@ def gitlab_pull(d):
         "head": {"label": branch, "ref": branch, "sha": d.get("sha")},
         "base": {"ref": d.get("target_branch")},
         "merge_commit_sha": landed,
+        "changed_files": d.get("changes_count"),
     }
 
 
@@ -677,7 +700,7 @@ class GitLab:
     edit_hint = "`glab issue update` or `glab mr update`"
     closing_refs = staticmethod(lambda text: gitlab_closing_refs(text))
     created_as = "created"
-    unsupported = ("merge", "merge-asked", "clean")
+    unsupported = ("clean",)
     required_check = "head pipeline"
     ITEMS = {"issue": "issues", "pr": "merge_requests"}
     NOTEABLE = {"issue": "Issue", "pr": "MergeRequest"}
@@ -789,8 +812,9 @@ class GitLab:
         ctx.owner, ctx.repo = "/".join(parts[:-1]), parts[-1]
 
     def check_project(self):
-        """Before `start` and `ready`, which use the default branch: the project takes writes, and a profile that names
-        no default-branch doesn't silently mean `main` in a project whose default is another."""
+        """Before `start`, `ready` and `merge`, which use the default branch: the project takes writes, and a profile
+        that names no default-branch doesn't silently mean `main` in a project whose default is another. Returns the
+        project."""
         got = self._api("GET", self._project())
         got = got if isinstance(got, dict) else {}
         if got.get("archived") is not False:
@@ -800,6 +824,7 @@ class GitLab:
             if isinstance(default, str) and ref_ok(default):
                 die(f"the project's default branch is not main: add `default-branch: {default}` to the Git profile")
             die("the project's default branch is not main: add `default-branch: <name>` to the Git profile")
+        return got
 
     def check_text(self, text, what):
         n = quick_action_line(text)
@@ -971,6 +996,21 @@ class GitLab:
         # not gitlab_pull(): the MR exists now, and the caller says so when the number is missing
         return {"number": got.get("iid"), "html_url": got.get("web_url")}
 
+    def pull_files(self, pr):
+        """Every changed file of an MR, checked against its changes_count: a string, `1000+` when GitLab stopped."""
+        n, want = pr["number"], pr.get("changed_files")
+        if not isinstance(want, str) or not re.fullmatch(r"[0-9]+", want):
+            die(f"PR {n}: its changes_count is {want!r}, so its file list can't be read as complete")
+        files = []
+        for f in self._pages(f"merge_requests/{n}/diffs"):
+            names = (f.get("new_path"), f.get("old_path")) if isinstance(f, dict) else ()
+            if not names or not all(isinstance(x, str) and x for x in names):
+                die(f"PR {n}: a changed file has no path")
+            files.append({"filename": names[0], "previous_filename": names[1]})
+        if len(files) != int(want):
+            die(f"PR {n}: {len(files)} files listed, but the PR has {want} changed files")
+        return files
+
     # ---- CI ----
 
     def ci_state(self, n, sha):
@@ -997,6 +1037,113 @@ class GitLab:
     def runs_verdict(self, n, sha):
         """What Gitea's runs say when its required check is missing; here ci_state has read all there is."""
         return "none", 0
+
+    def ci_for_merge(self, n, sha):
+        """GitLab makes the pipeline a moment after a push or a rebase, so none counts only by the third read, as in
+        ci-wait: a merge right after either must not take a head for one without CI."""
+        for i in range(3):
+            if i:
+                time.sleep(ci_interval())
+            state = self.ci_state(n, sha)[0]
+            if state is not None:
+                return state
+        return None
+
+    # ---- merge ----
+
+    def check_merge(self, n, pr, merge_back):
+        """What devflow doesn't merge on GitLab: a fork's MR, one straight from the maintenance branch, and any MR of a
+        project that wouldn't land the very commits CI passed on."""
+        if (pr["head"]["label"]).startswith("fork:"):
+            die(f"PR {n} comes from a fork: devflow doesn't merge it")
+        if pr["merged"] or pr["state"] != "open":
+            return
+        if merge_back:
+            die(
+                f"PR {n} comes straight from the maintenance branch {self.ctx.maintenance}: "
+                "open one from an <issue>-merge-back branch instead"
+            )
+        got = self.check_project()
+        if got.get("merge_method") != "ff":
+            how = got.get("merge_method")
+            die(f"the project's merge method is {how!r}: devflow merges only on `ff` (fast-forward)")
+        if got.get("squash_option") == "always":
+            die("the project always squashes, so what lands is not the commit CI passed on: merge it by hand")
+
+    def _merge_view(self, n):
+        """The MR with what a merge or a rebase is decided on: (the raw answer, the PR)."""
+        flags = "include_diverged_commits_count=true&include_rebase_in_progress=true"
+        d = self._api("GET", self._path(f"merge_requests/{n}?{flags}"))
+        pr = gitlab_pull(d)
+        if pr["number"] != n:
+            die(f"PR {n}: the answer is not that PR")
+        pr["status"], pr["diverged"] = d.get("detailed_merge_status"), d.get("diverged_commits_count")
+        return d, pr
+
+    def settled_pull(self, n):
+        """The PR once GitLab has checked whether it can merge, which it does in the background. Right after a rebase
+        it mixes the old need_rebase with a diverged count of 0: not settled either."""
+        interval, polls = merge_polls()
+        for i in range(polls):
+            if i:
+                time.sleep(interval)
+            d, pr = self._merge_view(n)
+            stale = pr["status"] == "need_rebase" and pr["diverged"] == 0
+            unsettled = pr["status"] in ("checking", "unchecked", "preparing")
+            if not (unsettled or stale or d.get("rebase_in_progress") is True):
+                return pr
+        die(f"PR {n}: GitLab still says {pr['status']!r} after {polls} reads: run it again later")
+
+    def mergeable(self, pr):
+        """need_rebase passes: diverged() sees to it. Every other status is reported by its name."""
+        if pr["status"] not in ("mergeable", "need_rebase"):
+            die(f"PR {pr['number']} is not mergeable: GitLab says {pr['status']!r}")
+        return True
+
+    def diverged(self, pr, n):
+        """True when the target branch has commits the MR's branch lacks. Fails loud without the count."""
+        count = pr["diverged"]
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            die(f"PR {n}: it has no diverged_commits_count: no merge request was sent")
+        return count > 0
+
+    def moved_past(self, pr, n, sha):
+        return self.diverged(pr, n)
+
+    def merge_pull(self, n, sha, rebase, delete_branch):
+        """Fast-forward the MR while its head is still sha. With rebase the server rebases it instead, and the command
+        ends there with `rebased` and exit 10: CI has not run on the new head."""
+        if rebase:
+            print(self._rebase(n, sha), "rebased", sep="\n", flush=True)
+            sys.exit(10)
+        fields = {"sha": sha, "squash": False, "should_remove_source_branch": delete_branch}
+        got = self._api("PUT", self._path(f"merge_requests/{n}/merge"), fields)
+        interval, polls = merge_polls()
+        for _ in range(polls):
+            if not isinstance(got, dict) or got.get("state") != "locked":  # locked: still merging
+                return
+            time.sleep(interval)
+            got = self._merge_view(n)[0]
+
+    def _rebase(self, n, sha):
+        """One server rebase; returns the new head. The call only starts it, and neither rebase_in_progress nor the
+        diverged count says when it is over: a new sha does, or merge_error. An error like the one of an earlier try
+        may be that one, still there, so it counts only once it has stayed."""
+        old = self._merge_view(n)[0].get("merge_error")
+        self._api("PUT", self._path(f"merge_requests/{n}/rebase"), ok=(202,))
+        interval, polls = merge_polls()
+        same = 0
+        for _ in range(polls):
+            time.sleep(interval)
+            d, pr = self._merge_view(n)
+            if pr["head"]["sha"] != sha:
+                return head_sha(pr)
+            error = d.get("merge_error")
+            if error and d.get("rebase_in_progress") is not True:
+                same += 1
+                if error != old or same >= 5:
+                    die(f"PR {n}: the server could not rebase it: {api_message(error)}")
+        die(f"PR {n}: the server rebase has not finished after {polls} reads: check the PR")
 
 
 # ---- the status comment ----
@@ -1408,7 +1555,7 @@ def cmd_ready(ctx, a):
 
 def cmd_ci_wait(ctx, a):
     os.chdir(ctx.main)  # removing a worktree after another PR's merge must not take this process's cwd with it
-    interval = float(os.environ.get("DEVFLOW_CI_INTERVAL", "20"))
+    interval = ci_interval()
     polls = int(os.environ.get("DEVFLOW_CI_POLLS", "90"))
 
     def killed(*_):
@@ -1543,7 +1690,7 @@ def moved_in_race(ctx, n, sha):
     reads diverged. A target whose tip is this PR's own head did not move: the fast-forward landed though the call
     failed. A re-read that fails or has a bad field is False, so the caller reports the original error."""
     try:
-        cur = ctx.forge.get_pull(n)
+        cur = ctx.forge.settled_pull(n)
         return (
             cur.get("state") == "open"
             and cur.get("merged") is not True
@@ -1561,6 +1708,7 @@ def cmd_merge(ctx, a):
     label = (pr.get("head") or {}).get("label") or ""
     base = (pr.get("base") or {}).get("ref") or ""
     merge_back = ctx.maintenance not in ("", "none") and label == ctx.maintenance
+    ctx.forge.check_merge(n, pr, merge_back)
     if not (BRANCH_RE.match(label) or merge_back or (label.startswith("renovate/") and ref_ok(label))):
         die(f"PR {n}: the head label {label!r} fails the allowlist")
     if not ref_ok(base):
@@ -1579,8 +1727,8 @@ def cmd_merge(ctx, a):
         cls = pr_class(ctx, pr, label)
         if cls is None:
             die(f"PR {n} is in no class (planned, docs, deps-minor): run `devflow merge-asked {n}` if the user agrees")
-    state, _ = ctx.forge.ci_state(a.pr, sha)
-    if state is None:
+    state = ctx.forge.ci_for_merge(n, sha)
+    if state in (None, "no-ci"):
         verdict, total = ctx.forge.runs_verdict(a.pr, sha)
         if verdict == "running":
             die(f"PR {n}: CI has not finished on {sha}")
@@ -1610,7 +1758,7 @@ def cmd_merge(ctx, a):
         return None if title == cur.get("title") else {"title": title}
 
     ctx.forge.edit_pull(n, pr, ready)
-    pr = ctx.forge.get_pull(n)
+    pr = ctx.forge.settled_pull(n)
     if head_sha(pr) != sha:
         die(f"PR {n}: the head moved to {head_sha(pr)} while merging; CI passed on {sha}")
     if not ctx.forge.mergeable(pr):

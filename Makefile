@@ -53,13 +53,17 @@ test/snippets:
 test/devflow:
 	scripts/check-devflow.sh
 
-##test/devflow-gitlab: devflow on a GitLab origin runs against a fake glab (fixtures from real captures); it can run beside test/devflow
-.PHONY: test/devflow-gitlab
+##test/devflow-gitlab: devflow on a GitLab origin runs against a fake glab (fixtures from real captures): two suites at the same time
+.PHONY: test/devflow-gitlab test/devflow-gitlab/base test/devflow-gitlab/merge
 test/devflow-gitlab:
+	$(MAKE) --no-print-directory -j2 $(addprefix $@/,base merge)
+
+test/devflow-gitlab/base:
 	scripts/check-devflow-gitlab.sh
 
-##test/claude-next: claude-next finds fixture checkouts by origin URL and names each forge's CLI (outside tmux)
-.PHONY: test/claude-next
+test/devflow-gitlab/merge: test/devflow-gitlab/%:
+	scripts/check-devflow-gitlab-$*.sh
+
 test/claude-next:
 	scripts/check-claude-next.sh
 
