@@ -139,9 +139,20 @@ fields devflow may read; a diff's text is emptied.
 | `mr-mergeable.json`, `mr-merge-200.json`, `mr-merged.json` | before, the answer of, and after `PUT .../merge` with the head's `sha`. After a fast-forward `merge_commit_sha` and `squash_commit_sha` are null and `sha` is what landed |
 | `mr-merge-badsha.json`, `mr-merge-draft.json`, `mr-merge-diverged.json` | the merge refused: another `sha` (409), a draft (405), a target that moved (405, the same text as the draft's: only `detailed_merge_status` tells them apart) |
 | `mr-diverged.json`, `mr-rebase-202.json`, `mr-rebasing.json`, `mr-rebased.json` | the target moved (`need_rebase`, `diverged_commits_count` 1); `PUT .../rebase` (202); the GET right after it; the GET once done. **Right after the 202 the MR still has the old `sha` with `rebase_in_progress` false**, so that field alone doesn't say the rebase is over |
+| `mr-ci-success.json`, `mr-ci-failed.json`, `mr-ci-running.json`, `mr-ci-canceling.json`, `mr-ci-canceled.json` | a ready MR whose `head_pipeline` is in that state (`canceling` lasted 40 s on a cancelled job). The pipeline holds its own `sha` |
+| `mr-ci-skipped.json`, `mr-ci-optional.json`, `mr-ci-manual.json` | the head commit says `[ci skip]` (`skipped`, from an MR pipeline: its `ref` is `refs/merge-requests/<n>/head`); the only job is manual and optional (`skipped` too); the only job is manual and required (`manual`: blocked) |
+| `mr-ci-none.json` | a branch without a CI config: `head_pipeline` stays null |
+| `mr-moved.json`, `mr-moved-stale.json`, `mr-moved-unchecked.json`, `mr-moved-ready.json` | a server rebase of an MR with a pipeline: before (`unchecked`, `diverged_commits_count` 1); the GET right after the 202 (**the old `sha` and `need_rebase`, but `diverged_commits_count` 0**); the new `sha`, whose own pipeline runs; settled |
+| `mr-moved-merge.json`, `mr-moved-merged.json` | the answer of its merge and the GET after it |
+| `mr-conflict.json`, `mr-conflict-error.json` | a rebase that conflicts: before, and the first GET after the 202, with `merge_error` set and the `sha` unchanged. A fast-forward project calls a conflict `need_rebase` too, so only the rebase tells |
 
-Not captured: `head_pipeline` with a pipeline (the project has no CI), a rebase that conflicts, and `rebase_in_progress`
-true in a GET.
+The `mr-ci-*`, `mr-moved*` and `mr-conflict*` files were captured on 2026-12-23, from one MR per state; their `iid`,
+branch and title are renumbered to those of the other files, the shas are their own.
+
+Not captured: `rebase_in_progress` true in a GET (polled without a pause, three rebases never showed it).
+
+**Rebases** (probed on 2026-12-23): `merge_error` survives into the next rebase, with the same text when it fails again;
+a push to the branch clears it. A pipeline of the new head showed up within 2 s of a push or a rebase.
 
 **Quick actions** (probed on 2026-12-22 and 23 on the same project): a line `/title x` or `/close` in a note or a
 description sent through the API (POST and PUT, issue and note) **runs** as a command and is dropped from the stored

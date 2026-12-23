@@ -1,0 +1,62 @@
+{
+  "id": 1009,
+  "iid": 1,
+  "project_id": 1002,
+  "title": "feat: 2-first-change",
+  "description": null,
+  "state": "opened",
+  "created_at": "2026-12-23T12:55:51.986Z",
+  "updated_at": "2026-12-23T12:57:32.323Z",
+  "merged_at": null,
+  "closed_at": null,
+  "target_branch": "main",
+  "source_branch": "2-first-change",
+  "author": {
+    "id": 1001,
+    "username": "dev",
+    "name": "Dev",
+    "state": "active",
+    "web_url": "https://gitlab.example.com/dev"
+  },
+  "assignees": [],
+  "source_project_id": 1002,
+  "target_project_id": 1002,
+  "draft": false,
+  "work_in_progress": false,
+  "merge_when_pipeline_succeeds": false,
+  "merge_status": "can_be_merged",
+  "detailed_merge_status": "need_rebase",
+  "sha": "92283c8c438f6d1ae38f2017b8e1b317723cfd1c",
+  "merge_commit_sha": null,
+  "squash_commit_sha": null,
+  "should_remove_source_branch": null,
+  "force_remove_source_branch": true,
+  "references": {
+    "short": "!1",
+    "relative": "!1",
+    "full": "group/sub/project!1"
+  },
+  "web_url": "https://gitlab.example.com/group/sub/project/-/merge_requests/1",
+  "has_conflicts": false,
+  "changes_count": "2",
+  "head_pipeline": {
+    "id": 1020,
+    "iid": 1,
+    "project_id": 1002,
+    "sha": "92283c8c438f6d1ae38f2017b8e1b317723cfd1c",
+    "ref": "2-first-change",
+    "status": "success",
+    "source": "push",
+    "created_at": "2026-12-23T12:55:51.727Z",
+    "updated_at": "2026-12-23T12:56:08.233Z",
+    "web_url": "https://gitlab.example.com/group/sub/project/-/pipelines/1020"
+  },
+  "diff_refs": {
+    "base_sha": "56e62257610b692adce982d00fdbcf72e7b64966",
+    "head_sha": "92283c8c438f6d1ae38f2017b8e1b317723cfd1c",
+    "start_sha": "56e62257610b692adce982d00fdbcf72e7b64966"
+  },
+  "diverged_commits_count": 0,
+  "rebase_in_progress": false,
+  "merge_error": null
+}
