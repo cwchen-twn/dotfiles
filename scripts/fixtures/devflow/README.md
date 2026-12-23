@@ -143,13 +143,21 @@ fields devflow may read; a diff's text is emptied.
 Not captured: `head_pipeline` with a pipeline (the project has no CI), a rebase that conflicts, and `rebase_in_progress`
 true in a GET.
 
-**Quick actions** (probed twice on 2026-12-22 on the same project): a line `/title x` or `/close` in a note or a
+**Quick actions** (probed on 2026-12-22 and 23 on the same project): a line `/title x` or `/close` in a note or a
 description sent through the API (POST and PUT, issue and note) **runs** as a command and is dropped from the stored
 text, and a note that is only a command answers 202 without an id. Commands also run in upper case (`/TITLE x`);
-`/label ~nosuch` was dropped from the text, while an unknown `/nosuchcommand foo` was kept. Nothing ran inside a ` ``` `
-or `~~~` fence, a 4-space indented block, an HTML comment, a `<pre>` block, a blockquote, a list item or a multi-line
-code span, and `/usr/bin/env ...` (a slash after the word) is kept as text. devflow is deliberately stricter: before
-the write it refuses every line matching `^ {0,3}/[A-Za-z_]+(\s|$)` outside a closed ` ``` ` fence.
+`/label ~nosuch` was dropped from the text, while an unknown `/nosuchcommand foo` was kept. Nothing ran inside a ` ```
+` or `~~~` fence, a 4-space indented block, an HTML comment, a `<pre>` block, a blockquote, a list item or a multi-line
+code span, and `/usr/bin/env ...` (a slash after the word) is kept as text. A fence that only looks closed stops
+nothing: the command ran in `- a`, blank, an indented ` ``` `, `/title x`, an indented ` ``` ` (the unindented line
+ends the list item), and after a ` ``` ` inside an HTML comment or a `<p>` block. GitLab deletes every CR first, so
+`/\rtitle x` ran too. A title keeps its line breaks. devflow therefore refuses every line matching `^
+{0,3}/[A-Za-z_]+(\s|$)`, fenced or not, once the CRs are gone. Parallel notes with commands on one issue can answer 409
+`Resource lock`.
+
+**Closing references** (probed on 2026-12-23 with `GET .../merge_requests/<n>/closes_issues`): `Implements #3`,
+`Closing #3, #5 and #6`, `Fixes issue #3`, `Resolving issues #3, #5`, `Implementing: #3` and `Closes #3 #5` close every
+issue they name; `Closes` with the reference on the next line closes none.
 
 ### GitLab stand-ins
 

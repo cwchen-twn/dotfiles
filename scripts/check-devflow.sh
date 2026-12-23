@@ -947,6 +947,21 @@ for target in default:main maintenance:release; do
     t "$name" 0 "407" "$q_ready" -- ready 388 --body-file "$body" --target "${target%:*}"
 done
 
+# a resume checks --target too: the worktree was started from the other branch
+target_case start-resume-wrong-target main
+ROUTES=$r_issue
+t start-resume-wrong-target 1 "devflow: 388-paved-road carries 1 commit(s) of origin/main that origin/release lacks: check --target" "$q_issue" -- start 388 paved-road --target maintenance
+target_case start-resume-target release
+ROUTES="$r_issue
+$r_user
+$r_comments
+$r_post"
+LOGHAS=('worktree resumed at')
+t start-resume-target 0 "$repo/$wt" "$q_issue
+GET user
+$q_comments
+$q_post" -- start 388 paved-road --target maintenance
+
 carries() { echo "devflow: 388-paved-road carries 1 commit(s) of origin/$1 that origin/$2 lacks: check --target"; }
 target_case ready-wrong-default release
 ROUTES=""

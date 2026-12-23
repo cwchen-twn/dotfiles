@@ -206,13 +206,19 @@ t start-default-named 1 "$closed" "$q_project
 $q_issue" -- start 2 first-change
 
 # a title that would put a command on a line of the status comment: refused before the worktree
-mk start-quick-title
+mk start-title-lines
 vary issue-title.json issue-get.json 'd["title"] = "x\n/close now"'
 ROUTES="$r_project
-GET $P/issues/2 200 $v/issue-title.json"
-t start-quick-title 1 "devflow: the status comment: GitLab would run line 3 as a quick action: *" "$q_project
-$q_issue" -- start 2 first-change
-[ ! -e "$(wt_of)" ] || bad start-quick-title "a worktree was created"
+GET $P/issues/2 200 $v/issue-title.json
+$r_user
+$r_nonotes
+$r_post"
+LOGHAS=('**Status** (x /close now)')
+t start-title-lines 0 "$(wt_of)" "$q_project
+$q_issue
+$q_user
+$q_notes
+$q_post" -- start 2 first-change
 
 # a criterion that starts with a slash word is a list item in the comment, which runs nothing
 mk start-slash-criterion
@@ -266,6 +272,11 @@ $q_notes
 $q_post" -- start 2 first-change --target "${target%:*}"
     [ "$(git -C "$(wt_of)" rev-parse HEAD)" = "$(git -C "$cbare" rev-parse "${target#*:}")" ] || bad "$name" "the worktree is not at origin/${target#*:}"
 done
+
+mk start-merge-back-maintenance
+longlived
+ROUTES=""
+t start-merge-back-maintenance 1 "devflow: 2-merge-back is a merge-back branch, which goes into main: use --target default" "" -- start 2 merge-back --target maintenance
 
 # -- the transport --
 mk glab-down
@@ -348,7 +359,7 @@ t status-endless 1 "devflow: issues/2/notes*: more than 100 pages: the list is n
 mk status-quick
 ROUTES="$r_user
 $r_notes"
-t status-quick 1 "devflow: the comment: GitLab would run line 10 as a quick action: put it in a \`\`\` fence or reword it" "$q_user
+t status-quick 1 "devflow: the comment: GitLab would run line 10 as a quick action, even in a fence: write it inside a line" "$q_user
 $q_notes" -- status 2 $'ok\n/close'
 
 mk status-bad-user
@@ -392,8 +403,8 @@ repo_case repo-issues-disabled 200 "$v/other-disabled.json" "devflow: group/othe
 repo_case repo-host 200 "$v/other-host.json" "devflow: group/other is on 'elsewhere.example.org', not on origin's host gitlab.example.com"
 
 # -- issue --
-text='## Description\n\ntext\n\n```\n/close\n```\n'
-new_issue='{"assignee_ids":[1001],"description":"## Description\n\ntext\n\n```\n/close\n```\n","title":"feat: A test issue"}'
+text='## Description\n\ntext\n\n```\nrun /close\n```\n'
+new_issue='{"assignee_ids":[1001],"description":"## Description\n\ntext\n\n```\nrun /close\n```\n","title":"feat: A test issue"}'
 issue_case() { # issue_case <case> <status> <answer> <want status> <message>: `devflow issue` with that POST answer
     mk "$1"
     body "$text"
@@ -426,7 +437,7 @@ mk issue-quick
 body '## Description\n\n/close\n'
 ROUTES="$r_project
 $r_user"
-t issue-quick 1 "devflow: the issue body: GitLab would run line 3 as a quick action: *" "$q_project
+t issue-quick 1 "devflow: the issue body: GitLab would run line 3 as a quick action, *" "$q_project
 $q_user" -- issue group/sub/project --title t --body-file "$in"
 
 # -- ready --
@@ -465,7 +476,7 @@ t ready-no-number 1 "devflow: the PR was created but the answer has no usable nu
 
 ready_case ready-quick "$pr/merge\n"
 ROUTES=""
-t ready-quick 1 "devflow: $fx/ready-quick/in.md: GitLab would run line 8 as a quick action: *" "" -- ready 2 --body-file "$in"
+t ready-quick 1 "devflow: $fx/ready-quick/in.md: GitLab would run line 8 as a quick action, *" "" -- ready 2 --body-file "$in"
 ! pushed || bad ready-quick "the branch was pushed"
 
 ready_case ready-archived "$pr"
@@ -520,6 +531,12 @@ ROUTES=""
 t ready-wrong-maintenance 1 "$(carries main release)" "" -- ready 2 --body-file "$in" --target maintenance
 unpushed
 
+# the default branch has nothing the maintenance one lacks, so only the name tells
+target_case ready-merge-back-maintenance release 2-merge-back
+ROUTES=""
+t ready-merge-back-maintenance 1 "devflow: 2-merge-back is a merge-back branch, which goes into main: use --target default" "" -- ready 2 --body-file "$in" --target maintenance
+unpushed 2-merge-back
+
 # a merge-back branch: from the default branch, the maintenance branch merged in, titled from that merge
 target_case ready-merge-back main 2-merge-back
 git -C "$repo/.claude/worktrees/2-merge-back" reset -q --hard origin/main
@@ -565,7 +582,7 @@ body_issue body-issue-not-sent 1 "devflow: issue 2: the answer to the edit is no
 $q_edit 200 issue-get.json" "$q_issue
 $q_issue
 $q_edit"
-body_issue body-issue-quick 1 "devflow: the new text of issue 2: GitLab would run line 3 as a quick action: *" "$r_issue" "$q_issue
+body_issue body-issue-quick 1 "devflow: the new text of issue 2: GitLab would run line 3 as a quick action, *" "$r_issue" "$q_issue
 $q_issue" '## Description\n\n/close\n'
 
 mk body-pr
@@ -621,7 +638,7 @@ note_refused note-of-an-mr 'd["noteable_type"] = "MergeRequest"' "$not_here"
 note_case note-404 1 "devflow: GET $note: HTTP 404: 404 Not found" "$r_user
 GET $note 404 note-404.json" "$q_user
 GET $note"
-note_case note-quick 1 "devflow: the comment: GitLab would run line * as a quick action: *" "$r_user
+note_case note-quick 1 "devflow: the comment: GitLab would run line * as a quick action, *" "$r_user
 GET $note 200 note-get.json
 $r_issue" "$note_reqs
 GET $note" '## Notes\n\n/close\n'

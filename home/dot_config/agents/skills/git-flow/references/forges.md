@@ -76,8 +76,8 @@ files written first (`issue.md`, `pr.md`), so quoting never breaks.
 - **GitLab** fast-forwards only when the project's `merge_method` is `ff`. A draft MR can't merge: run
   `glab mr update <n> --ready` first. When the target moved, `glab mr merge <n> --rebase --yes` rebases on the
   server, as Gitea's `"Do":"rebase"` does: never a local rebase and force-push. GitLab repos have no board
-  (personal-forge.md). `devflow` refuses text with a line that GitLab would run as a quick action (`/merge`, `/close`):
-  put such a line in a ``` fence.
+  (personal-forge.md). GitLab runs a line that starts with a quick action (`/merge`, `/close`) in any
+  text sent to it, `glab`'s too: `devflow` refuses such a line, even in a fence.
 - **GitHub** `--rebase` replays the commits onto the target. With a branch already rebased, the result is the
   fast-forward equivalent.
 - **Gitea boards.** The owner → board map lives in `devflow` (`BOARDS`). The 1.27 API can't list projects or move a card

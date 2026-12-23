@@ -2,8 +2,10 @@
 (python3 -I scripts/test_devflow.py).
 """
 
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import pathlib
 import unittest
 
@@ -334,17 +336,27 @@ class QuickActions(unittest.TestCase):
             ("a\n/title x\nb", 2),
             ("   /merge", 1),
             ("a\r\n/close\r\n", 2),
-            ("```\n/close", 2),  # an unclosed fence stops nothing
-            ("```\na\n```\n/close", 4),
+            ("a\r/x\n/close", 2),
+            ("x\n/\rclose", 2),  # GitLab deletes a CR before it looks
+            ("x\n\r/close", 2),
+            ("```\n/close", 2),
+            ("```\n/close\n```", 2),
             ("~~~\n/close\n~~~", 2),
             ("<!--\n/close\n-->", 2),
+            # each of these ran on GitLab, though the line sits between two fence lines
+            ("- a\n\n  ```\n/close\n  ```", 4),
+            ("<!--\n```\n-->\n/close\n```\nx\n```", 4),
+            ("<p>\n```\n</p>\n\n/close\n\n```\n```", 5),
         ):
             self.assertEqual(devflow.quick_action_line(text), line, repr(text))
 
+    def test_an_edit_cannot_arm_a_hidden_command(self):
+        body = "## Lessons\n\n- none\n\n<?\n\n## Notes\n\n- x:\n\n  ```\n/approve\n  ```\n\n?>\n"
+        new = devflow.edited_body(body, "Lessons", "- one", "MR 7", pr=True)
+        self.assertIsNotNone(devflow.quick_action_line(new))
+
     def test_lines_gitlab_keeps(self):
         for text in (
-            "```\n/close\n```",
-            "````md\n```\n/close\n```\n````",
             "    /close",
             "/usr/bin/env python3",
             "- /close",
@@ -354,6 +366,27 @@ class QuickActions(unittest.TestCase):
             "/2",
         ):
             self.assertIsNone(devflow.quick_action_line(text), repr(text))
+
+
+class ClosingRefs(unittest.TestCase):
+    def test_what_gitlab_closes(self):  # each phrase probed with the MR's closes_issues
+        for text, refs in (
+            ("Implements #3", ["#3"]),
+            ("Closing #3, #5 and #6", ["#3", "#5", "#6"]),
+            ("Fixes issue #3", ["#3"]),
+            ("Resolving issues #3, #5", ["#3", "#5"]),
+            ("Implementing: #3", ["#3"]),
+            ("Closes #3 #5", ["#3", "#5"]),
+            ("Closes group/sub/project#3", ["group/sub/project#3"]),
+            ("see #3", []),
+        ):
+            self.assertEqual(devflow.gitlab_closing_refs(text), refs, text)
+
+    def test_an_edit_that_drops_one_is_refused_on_gitlab(self):
+        body = "## What\n\nImplements #12\n"
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            devflow.edited_body(body, "What", "x", "MR 1", pr=True, closing=devflow.gitlab_closing_refs)
+        self.assertEqual(devflow.edited_body(body, "What", "x", "PR 1", pr=True), "## What\n\nx\n")
 
 
 class GitLabTitle(unittest.TestCase):

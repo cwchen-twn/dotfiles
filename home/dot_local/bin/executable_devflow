@@ -245,6 +245,7 @@ class Gitea:
 
     required_check = "(pull_request) status"  # what CI must report on a PR's head, as the messages name it
     edit_hint = "`tea issues edit` or `tea pulls edit`"  # how a person edits what devflow won't
+    closing_refs = staticmethod(lambda text: closing_refs(text))
     created_as = "created and boarded"  # what `issue` has done once the issue is filed
     unsupported = ()  # subcommands this forge refuses
 
@@ -571,21 +572,11 @@ QUICK_ACTION_RE = re.compile(r"^ {0,3}/[A-Za-z_]+(\s|$)")
 
 
 def quick_action_line(text):
-    """The number of the first line GitLab would run as a quick action (and drop from the text), or None. Only a line
-    inside a closed ``` fence is let through, deliberately stricter than GitLab (README of the fixtures)."""
-    lines = re.split(r"\r\n|\r|\n", text)
-    fence, safe, inside = None, set(), []
-    for i, ln in enumerate(lines):
-        was, fence = fence, _fence(ln, fence)
-        if was is None:
-            continue
-        if fence is None:  # closed
-            if was[0] == "`":
-                safe.update(inside)
-            inside = []
-        else:
-            inside.append(i)
-    return next((i + 1 for i, ln in enumerate(lines) if i not in safe and QUICK_ACTION_RE.match(ln)), None)
+    """The number of the first line GitLab would run as a quick action (and drop from the text), or None. A line in a
+    fence is refused too: GitLab decides by Markdown blocks, and a fence that a list item or an HTML block ends early
+    looks closed to a line scanner while the command under it runs. GitLab deletes every CR first."""
+    lines = text.replace("\r", "").split("\n")
+    return next((i for i, ln in enumerate(lines, 1) if QUICK_ACTION_RE.match(ln)), None)
 
 
 def api_message(msg):
@@ -669,6 +660,7 @@ class GitLab:
     note."""
 
     edit_hint = "`glab issue update` or `glab mr update`"
+    closing_refs = staticmethod(lambda text: gitlab_closing_refs(text))
     created_as = "created"
     unsupported = ("ci-wait", "merge", "merge-asked", "clean")
     ITEMS = {"issue": "issues", "pr": "merge_requests"}
@@ -796,7 +788,7 @@ class GitLab:
     def check_text(self, text, what):
         n = quick_action_line(text)
         if n:
-            die(f"{what}: GitLab would run line {n} as a quick action: put it in a ``` fence or reword it")
+            die(f"{what}: GitLab would run line {n} as a quick action, even in a fence: write it inside a line")
 
     # ---- items: issues and merge requests ----
 
@@ -1011,7 +1003,10 @@ def apply_status(body, checks, line):
 
 def new_status(issue):
     """The status comment of an issue before its first log line."""
-    head = [MARKER, f"**Status** ({issue.get('title', '')})", ""] + [f"- [ ] {c}" for c in criteria(issue)]
+    title = re.sub(
+        r"[\r\n]+", " ", issue.get("title") or ""
+    )  # a title can hold line breaks, and text of its own after them
+    head = [MARKER, f"**Status** ({title})", ""] + [f"- [ ] {c}" for c in criteria(issue)]
     return "\n".join(head) + "\n"
 
 
@@ -1060,6 +1055,7 @@ def cmd_start(ctx, a):
     branch = f"{a.issue}-{a.slug}"
     if not BRANCH_RE.match(branch):
         die(f"branch {branch!r} fails the allowlist", 2)
+    check_merge_back(ctx, branch, target)
     ctx.forge.check_project()
     issue = ctx.forge.get_issue(a.issue)
     if issue.get("state") != "open":
@@ -1075,6 +1071,9 @@ def cmd_start(ctx, a):
         on = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=wt).stdout.strip()
         if top.returncode or pathlib.Path(top.stdout.strip()).resolve() != wt.resolve() or on != branch:
             die(f"{wt} exists but is not a worktree on branch {branch} (it is on {on or 'no branch'})")
+        if has_maintenance(ctx):
+            git("fetch", "origin", cwd=ctx.main)
+            check_target(ctx, wt, branch, target)
 
     issue, why = ctx.forge.add_to_board(a.issue, issue)
     if why:
@@ -1296,6 +1295,12 @@ def check_standard_line(ctx, wt, base, body, body_file):
         die(f"{body_file}: 'Standard:' names {unknown}, which standard.md has no rule for; use {forms}")
 
 
+def check_merge_back(ctx, branch, target):
+    """A merge-back branch goes into the default branch: check_target can't tell when that one has nothing new."""
+    if has_maintenance(ctx) and target == ctx.maintenance and MERGE_BACK_RE.match(branch):
+        die(f"{branch} is a merge-back branch, which goes into {ctx.default}: use --target default")
+
+
 def check_target(ctx, wt, branch, target):
     """Refuse a branch that carries commits of the other long-lived branch which its target lacks: --target is the
     wrong one, or the branch was started from the other. A merge-back branch brings the maintenance commits to the
@@ -1322,6 +1327,7 @@ def cmd_ready(ctx, a):
         die(f"{wt} is on branch {branch!r}, not {n}-<slug>")
     if git("status", "--porcelain", cwd=wt):
         die(f"{wt} has uncommitted changes")
+    check_merge_back(ctx, branch, target)
     base = f"origin/{target}"
     # --first-parent: a merge-back branch is titled from its merge commit, not the oldest maintenance commit
     subjects = git("log", "--reverse", "--first-parent", "--format=%s", f"{base}..HEAD", cwd=wt).splitlines()
@@ -2183,20 +2189,35 @@ CLOSES_RE = re.compile(
     r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?(?:[ \t]+|[ \t]*\r?\n[ \t]*)((?:[\w.-]+(?:/[\w.-]+)+)?#[0-9]+|https?://[^\s)>\]]+)",
     re.I,
 )
+# GitLab closes on more words, on `issue #1` and on a list (`Closing #1, #2 and #3`), probed with closes_issues
+GITLAB_REF = r"(?:(?:[\w.-]+(?:/[\w.-]+)+)?#[0-9]+|https?://[^\s)>\],]+)"
+GITLAB_CLOSES_RE = re.compile(
+    r"\b(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):?\s+"
+    rf"((?:issues?\s+)?{GITLAB_REF}(?:(?:[ \t]*,?[ \t]+and[ \t]+|[ \t]*,?[ \t]*)(?:issues?[ \t]+)?{GITLAB_REF})*)",
+    re.I,
+)
 FILED_LINE_RE = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?Filed:(.*)$", re.M)  # the line `devflow lessons --filed` writes
 
 
-def pr_records(section):
+def closing_refs(text):
+    return CLOSES_RE.findall(text)
+
+
+def gitlab_closing_refs(text):
+    return [ref for run in GITLAB_CLOSES_RE.findall(text) for ref in re.findall(GITLAB_REF, run)]
+
+
+def pr_records(section, closing=closing_refs):
     """What a section of a PR body records beside its prose: the issues it closes (a keyword and a reference) and the
     `owner/repo#N` refs of its `Filed:` line. It reads the raw text, code and comments included: the aim is to catch a
     reference that an edit left out, so a copy that stays anywhere in the body, quoted or not, counts as kept."""
-    out = {f"Closes {x.rstrip('.,;:`').lower()}" for x in CLOSES_RE.findall(section)}
+    out = {f"Closes {x.rstrip('.,;:`').lower()}" for x in closing(section)}
     for line in FILED_LINE_RE.findall(section):
         out |= {f"Filed: {x}" for x in re.findall(r"[\w.-]+(?:/[\w.-]+)+#[0-9]+", line)}
     return out
 
 
-def edited_body(body, heading, text, what, pr=False, hint="the forge's own edit"):
+def edited_body(body, heading, text, what, pr=False, hint="the forge's own edit", closing=closing_refs):
     """The body with its section replaced; the refusals that need the body itself (also run again on a re-read)."""
     problem = scan(body.split("\n"))[1]
     if problem:
@@ -2209,7 +2230,7 @@ def edited_body(body, heading, text, what, pr=False, hint="the forge's own edit"
             f"the edit would add, change or drop a 'Merge:' or attribution line of {what}: keep those lines in the "
             f"input as they are (a new Merge: decision goes through {hint})"
         )
-    lost = pr_records(get_section(body, heading) or "") - pr_records(new) if pr else None
+    lost = pr_records(get_section(body, heading) or "", closing) - pr_records(new, closing) if pr else None
     if lost:
         die(f"the edit would drop {sorted(lost)[0]!r} from {what}: keep that reference in the input")
     return new
@@ -2240,7 +2261,8 @@ def cmd_body(ctx, a):
 
     def mutate(cur):
         old = cur.get("body") or ""
-        new = edited_body(old, heading, text, what, pr=a.kind == "pr", hint=ctx.forge.edit_hint)
+        forge = ctx.forge
+        new = edited_body(old, heading, text, what, a.kind == "pr", forge.edit_hint, forge.closing_refs)
         return None if new == old else {"body": new}
 
     if a.kind == "issue":
