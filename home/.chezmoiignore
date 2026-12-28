@@ -42,6 +42,12 @@
 {{ if not (has "kitty" .desktop) }}
 .config/kitty
 {{ end }}
+{{- /* Linux only: macOS keeps profiles in ~/Library/Thunderbird, under another install ID.
+     Debian only: Ubuntu's package is a snap, with its own profile dir */}}
+{{ if or (ne (dig "osRelease" "id" "" .chezmoi) "debian") (not (has "thunderbird" .desktop)) }}
+.thunderbird
+.local/bin/thunderbird-save
+{{ end }}
 {{ if not (has "dbeaver" .desktop) }}
 .local/share/DBeaverData
 {{ end }}

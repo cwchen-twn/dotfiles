@@ -34,6 +34,51 @@
       delay: 10
       when: "'vscode' in desktop"
 
+    # Thunderbird from trixie-security (#466): testing gets its security releases only by migration, which stalls (153.9
+    # was blocked while testing kept 153.7), and testing's build needs the system rnp, whose security bugs flagged both
+    # for removal. The security build bundles its own. Before the packages below, so that a new machine never tries
+    # testing's. libvpx9 comes along: testing doesn't have it, and at priority 1 it would never be updated. The pin also
+    # holds against newer builds, so it doesn't end by itself. Once forky is stable (it has its own security updates
+    # then): for one run, remove thunderbird-trixie and the drop-in below with state: absent, then delete these tasks.
+    - name: Trixie-security source and pins on testing (cups and Thunderbird)
+      when: ansible_facts['distribution_release'] == 'forky'
+      block:
+        - name: Nothing from trixie by default
+          ansible.builtin.copy:
+            dest: /etc/apt/preferences.d/trixie-low
+            mode: "0644"
+            content: |
+              # Managed by ansible (dotfiles desktop role): only pinned packages come from trixie (#62, #466).
+              Package: *
+              Pin: release n=trixie
+              Pin-Priority: 1
+
+              Package: *
+              Pin: release n=trixie-security
+              Pin-Priority: 1
+        - name: Thunderbird from trixie-security
+          ansible.builtin.copy:
+            dest: /etc/apt/preferences.d/thunderbird-trixie
+            mode: "0644"
+            content: |
+              # Managed by ansible (dotfiles desktop role): Thunderbird's security releases (#466).
+              Package: thunderbird thunderbird-l10n-* libvpx9
+              Pin: release n=trixie-security
+              Pin-Priority: 990
+          when: "'thunderbird' in desktop"
+        # The cups source file used to list it too, until its own task rewrites it: apt only warns about that.
+        - name: Trixie-security source
+          ansible.builtin.copy:
+            dest: /etc/apt/sources.list.d/trixie-security.sources
+            mode: "0644"
+            content: |
+              # Managed by ansible (dotfiles desktop role): for the packages pinned to it only (#62, #466).
+              Types: deb
+              URIs: http://security.debian.org/debian-security
+              Suites: trixie-security
+              Components: main
+              Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
     - name: Apt desktop packages
       ansible.builtin.apt:
         update_cache: true
@@ -48,7 +93,37 @@
           libreoffice: [libreoffice, libreoffice-qt6]
           calibre: [calibre]
           fcitx5: [fcitx5, fcitx5-chewing, fcitx5-chinese-addons, fonts-noto-cjk]  # input methods: ~/.config/fcitx5/profile
+          thunderbird: [thunderbird]   # on testing from trixie-security, pinned above
           supersonic: [libmpv2, playerctl]  # the player itself comes from mise; playerctl drives the media keys
+
+    # Machines that already had testing's Thunderbird move to the pinned one (state present above leaves it alone).
+    - name: Thunderbird at the newest security release  # noqa: package-latest
+      ansible.builtin.apt: { name: [thunderbird, libvpx9], state: latest }
+      when: "'thunderbird' in desktop and ansible_facts['distribution_release'] == 'forky'"
+
+    # Not an unattended-upgrades origin: it ignores the priority 1 above, and with trixie-security allowed it would also
+    # move dbus, WebKit, Ruby and more to trixie's builds (its own candidate code, run on a testing machine). So the
+    # daily upgrade service (on AC power only) upgrades just these after unattended-upgrades is done. --no-remove, and no "-" before the command: an
+    # upgrade that is held (apt-listbugs) or can't go through shows up as a failed unit.
+    - name: Thunderbird's daily security upgrade on testing
+      when: "'thunderbird' in desktop and ansible_facts['distribution_release'] == 'forky'"
+      block:
+        - name: Drop-in dir
+          ansible.builtin.file: { path: /etc/systemd/system/apt-daily-upgrade.service.d, state: directory, mode: "0755" }
+        - name: Upgrade Thunderbird after unattended-upgrades
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/apt-daily-upgrade.service.d/thunderbird.conf
+            mode: "0644"
+            content: |
+              # Managed by ansible (dotfiles desktop role): Thunderbird from trixie-security (#466).
+              [Service]
+              Environment=DEBIAN_FRONTEND=noninteractive
+              ExecStartPost=/usr/bin/apt-get -qy -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold \
+                  --no-remove install --only-upgrade thunderbird libvpx9
+          register: thunderbird_dropin
+        - name: Reload systemd  # noqa: no-handler
+          ansible.builtin.systemd_service: { daemon_reload: true }
+          when: thunderbird_dropin is changed
 
     # nvim has no PDF viewer: PDFs from nvim and the file manager open in zathura (vim keys, catppuccin in
     # ~/.config/zathura; #450). It brings its Poppler backend, zathura-pdf-poppler.
@@ -103,12 +178,6 @@
               Suites: trixie
               Components: main
               Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-
-              Types: deb
-              URIs: http://security.debian.org/debian-security
-              Suites: trixie-security
-              Components: main
-              Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
           when: cups_pin
         - name: Cups pinned to trixie's 2.4.10, nothing else from trixie
           ansible.builtin.copy:
@@ -116,14 +185,6 @@
             mode: "0644"
             content: |
               # Managed by ansible (dotfiles desktop role): trixie's cups while testing's is broken (#62).
-              Package: *
-              Pin: release n=trixie
-              Pin-Priority: 1
-
-              Package: *
-              Pin: release n=trixie-security
-              Pin-Priority: 1
-
               Package: {{ (cups_pkgs + ['libcupsimage2t64', 'cups-bsd']) | join(' ') }}
               Pin: version 2.4.10-*
               Pin-Priority: 1001
@@ -387,6 +448,7 @@
       balena-etcher: balenaetcher
       calibre: calibre
       obsidian: obsidian
+      thunderbird: thunderbird
       dbeaver: dbeaver-community
 
 # kitty replaced Alacritty (#102).

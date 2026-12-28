@@ -1,0 +1,40 @@
+// Mozilla User Preferences
+
+user_pref("some.other", "a	b");
+user_pref("app.update.lastUpdateTime.addon-background-update-timer", 1798483586);
+user_pref("mail.account.account1.identities", "id1");
+user_pref("mail.account.account1.server", "server2");
+user_pref("mail.account.account2.server", "server3");
+user_pref("mail.account.lastKey", 3);
+user_pref("mail.accountmanager.accounts", "account1,account2");
+user_pref("mail.accountmanager.defaultaccount", "account1");
+user_pref("mail.accountmanager.localfoldersserver", "server3");
+user_pref("mail.identity.id1.fcc_folder", "imap://a%40a.invalid@imap.a.invalid/[Gmail]/Sent Mail");
+user_pref("mail.identity.id1.fullName", "Ana Müller");
+user_pref("mail.identity.id1.htmlSigText", "Ana \"A\"\nMüller");
+user_pref("mail.identity.id1.organization", "a	b c");
+user_pref("mail.identity.id1.smtpServer", "smtp1");
+user_pref("mail.identity.id1.useremail", "a@a.invalid");
+user_pref("mail.identity.id1.valid", true);
+user_pref("mail.server.server2.authMethod", 10);
+user_pref("mail.server.server2.clientid", "00000000-0000-0000-0000-000000000000");
+user_pref("mail.server.server2.directory", "/home/ci/.thunderbird/x/ImapMail/imap.a.invalid");
+user_pref("mail.server.server2.directory-rel", "[ProfD]ImapMail/imap.a.invalid");
+user_pref("mail.server.server2.hostname", "imap.a.invalid");
+user_pref("mail.server.server2.lastFilterTime", 29916180);
+user_pref("mail.server.server2.namespace.personal", "\"\"");
+user_pref("mail.server.server2.port", 993);
+user_pref("mail.server.server2.serverIDResponse", "(\"name\" \"GImap\" \"remote-host\" \"2001:db8::1\")");
+user_pref("mail.server.server2.type", "imap");
+user_pref("mail.server.server2.userName", "a@a.invalid");
+user_pref("mail.server.server3.directory", "/home/ci/.thunderbird/x/Mail/Local Folders");
+user_pref("mail.server.server3.directory-rel", "[ProfD]Mail/Local Folders");
+user_pref("mail.server.server3.hostname", "Local Folders");
+user_pref("mail.server.server3.type", "none");
+user_pref("mail.server.server3.userName", "nobody");
+user_pref("mail.smtp.defaultserver", "smtp1");
+user_pref("mail.smtpserver.smtp1.authMethod", 10);
+user_pref("mail.smtpserver.smtp1.hostname", "smtp.a.invalid");
+user_pref("mail.smtpserver.smtp1.username", "a@a.invalid");
+user_pref("mail.smtpserver.smtp2.hostname", "smtp.cancelled.invalid");
+user_pref("mail.smtpservers", "smtp1,smtp2");

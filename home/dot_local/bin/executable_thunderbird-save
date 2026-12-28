@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""thunderbird-save [--profile DIR] [--source DIR]: save Thunderbird's accounts and signatures.
+
+~/.thunderbird/dotfiles/user.js is applied at every start, so an account added or changed in the app is gone after a
+restart unless it is saved first. Quit Thunderbird right after the change and run this: it copies the account settings
+from prefs.js into user.js, keeps the other lines of user.js, and encrypts the file into the dotfiles source
+(chezmoi add --encrypt). Commit that file through git-flow. Passwords and sign-ins aren't in prefs.js and stay out.
+--profile reads the accounts of another profile; --source is another dotfiles checkout, such as an issue's worktree.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+LINE = re.compile(r'user_pref\("((?:[^"\\]|\\.)*)", (.*)\);', re.DOTALL)
+# What a save replaces. The `default` entries (mail.identity.default.*) are settings, not accounts.
+ACCOUNT = re.compile(
+    r"mail\.((account|identity|server|smtpserver)\.(?!default\.)[^.]+\.|accountmanager\.|account\.lastKey$|smtpservers$|smtp\.defaultserver$)"
+)
+# Written by Thunderbird itself: timestamps, what the server said (it includes this machine's IP), absolute paths, and
+# an ID per install.
+VOLATILE = re.compile(
+    r"\.(lastFilterTime|nextFilterTime|serverIDResponse|clientid|directory|storeContractID|timeout"
+    r"|max_cached_connections|namespace\..*|capability)$"
+)
+
+
+def die(msg):
+    sys.exit(f"thunderbird-save: {msg}")
+
+
+def account_key(line):
+    m = re.match(r'user_pref\("([^"]+)"', line)
+    return m and ACCOUNT.match(m[1]) and m[1]
+
+
+def read_prefs(path):
+    prefs = {}
+    # Not splitlines(): it also splits on characters a pasted signature can hold (U+2028)
+    for line in path.read_text(encoding="utf-8").split("\n"):
+        if key := account_key(line):
+            m = LINE.fullmatch(line)
+            try:
+                prefs[key] = json.loads(m[2], strict=False)
+            except (TypeError, ValueError):
+                die(f"{path}: can't read the setting {key}")
+    return prefs
+
+
+def js(value):
+    """JSON, minus the short escapes that Mozilla's prefs parser doesn't know (it reads \\n, \\r and \\uXXXX)."""
+    short = {"\\t": "\\u0009", "\\b": "\\u0008", "\\f": "\\u000c"}
+    return re.sub(r"\\.", lambda m: short.get(m[0], m[0]), json.dumps(value, ensure_ascii=False))
+
+
+def running(profile):
+    lock = profile / "lock"
+    if not lock.is_symlink():
+        return False
+    pid = os.readlink(lock).rpartition("+")[2]
+    return pid.isdigit() and Path("/proc", pid).exists()
+
+
+def account_prefs(prefs):
+    """The settings of the listed accounts only: a cancelled setup leaves others behind."""
+    accounts = [a for a in prefs.get("mail.accountmanager.accounts", "").split(",") if a]
+    servers = [prefs[f"mail.account.{a}.server"] for a in accounts]
+    ids = [i for a in accounts for i in prefs.get(f"mail.account.{a}.identities", "").split(",") if i]
+    if not ids:
+        die("no mail account in this profile, nothing changed")
+    smtp = []
+    for i in ids:
+        s = prefs.get(f"mail.identity.{i}.smtpServer") or prefs.get("mail.smtp.defaultserver")
+        if not s:
+            die(f"identity {i} has no SMTP server")
+        if s not in smtp:
+            smtp.append(s)
+        if prefs.get(f"mail.identity.{i}.attach_signature"):
+            die(f"identity {i} takes its signature from a file: paste it into the signature text instead")
+    keep = tuple(
+        [f"mail.account.{a}." for a in accounts]
+        + [f"mail.server.{s}." for s in servers]
+        + [f"mail.identity.{i}." for i in ids]
+        + [f"mail.smtpserver.{s}." for s in smtp]
+        + ["mail.accountmanager.", "mail.account.lastKey"]
+    )
+    out = {k: v for k, v in prefs.items() if k.startswith(keep) and not VOLATILE.search(k)}
+    default = prefs.get("mail.smtp.defaultserver")
+    out["mail.smtp.defaultserver"] = default if default in smtp else smtp[0]
+    out["mail.smtpservers"] = ",".join(smtp)
+    return out, sum(f"mail.account.{a}.identities" in prefs for a in accounts)
+
+
+def write(path, text):
+    tmp = path.with_suffix(".tmp")
+    tmp.touch(mode=0o600)
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+
+
+def main():
+    home = Path.home()
+    target = home / ".thunderbird/dotfiles/user.js"
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--profile", type=Path, default=target.parent)
+    ap.add_argument("--source", type=Path)
+    args = ap.parse_args()
+    if running(args.profile):
+        die("Thunderbird is running: quit it first, it saves its settings on exit")
+    if not (args.profile / "prefs.js").is_file():
+        die(f"{args.profile} has no prefs.js")
+    if not target.is_file():
+        die(f"{target} is missing: run chezmoi apply first")
+    chezmoi = ["chezmoi", *(["--source", str(args.source)] if args.source else [])]
+    old = target.read_text(encoding="utf-8")
+    # The encrypted file is replaced whole, and its diff shows nothing: never write over a version this machine lacks.
+    # A mistyped --source stops here too (chezmoi add would create it).
+    source = subprocess.run([*chezmoi, "cat", str(target)], stdout=subprocess.PIPE)
+    if source.returncode:
+        die("can't read user.js in the dotfiles source, nothing changed")
+    if source.stdout.decode() != old:
+        die(f"{target} differs from the dotfiles source, nothing changed: compare with chezmoi diff, then apply")
+    prefs, count = account_prefs(read_prefs(args.profile / "prefs.js"))
+    lines = [line for line in old.rstrip("\n").split("\n") if not account_key(line)]
+    lines += [f'user_pref("{k}", {js(v)});' for k, v in sorted(prefs.items())]
+    write(target, "\n".join(lines) + "\n")
+    if subprocess.run([*chezmoi, "add", "--encrypt", str(target)]).returncode:
+        write(target, old)
+        die("chezmoi add failed, nothing changed")
+    print(f"saved {count} accounts, encrypted in the dotfiles source. Commit it through git-flow.")
+
+
+if __name__ == "__main__":
+    main()

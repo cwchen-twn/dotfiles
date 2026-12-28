@@ -45,7 +45,7 @@
         # panel.conf rows go to the guarded panel step below (the running panel saves over that file); the rest here.
         lxqt_ini: >-
           {%- set out = [] -%}
-          {%- for r in panel_ini + hidpi_ini + dark_ini + browser_ini + markdown_ini + pdf_ini + office_ini + terminal_ini + lock_ini -%}
+          {%- for r in panel_ini + hidpi_ini + dark_ini + browser_ini + mail_ini + markdown_ini + pdf_ini + office_ini + terminal_ini + lock_ini -%}
             {%- if r[0] != 'lxqt/panel.conf' -%}{%- set _ = out.append(r) -%}{%- endif -%}
           {%- endfor -%}
           {{ out }}
@@ -101,6 +101,15 @@
               {%- for m in lxqt_browser_mimetypes -%}
                 {%- set _ = out.append([f, 'Default Applications', m, 'brave-browser.desktop']) -%}
               {%- endfor -%}
+            {%- endfor -%}
+          {%- endif -%}
+          {{ out }}
+        # mailto: links open Thunderbird (Ubuntu's is a snap, under another .desktop name).
+        mail_ini: >-
+          {%- set out = [] -%}
+          {%- if 'thunderbird' in desktop and ansible_facts['distribution'] == 'Debian' -%}
+            {%- for f in ['mimeapps.list', 'lxqt-mimeapps.list'] -%}
+              {%- set _ = out.append([f, 'Default Applications', 'x-scheme-handler/mailto', 'thunderbird.desktop']) -%}
             {%- endfor -%}
           {%- endif -%}
           {{ out }}

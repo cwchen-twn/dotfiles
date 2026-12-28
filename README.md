@@ -19,7 +19,7 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b ~/.local/bin init --apply \
 |---|---|
 | devops | kubernetes (kubectl, helm, kubectx), terraform, docker, tailscale, qemu (+ qemu-utils, cloud-image-utils) |
 | runtimes | node (+pnpm), go, java (+maven, gradle), rust, bun, python (uv) |
-| desktop | brave, vscode, kitty, libinput-gestures, libreoffice, balena-etcher, calibre, obsidian, dbeaver, fcitx5, supersonic, zapfast |
+| desktop | brave, vscode, kitty, libinput-gestures, libreoffice, balena-etcher, calibre, obsidian, dbeaver, fcitx5, supersonic, zapfast, thunderbird |
 | extras | postgres, openvpn (2.x), openfortivpn, nordvpn, nvidia-cuda, claude-code, mint |
 
 With `tailscale` selected on Linux, the devops role makes your user the Tailscale operator, and a user service
@@ -104,13 +104,15 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   the target's RAM + 16 GB; a smaller one is ordinary swap, next to a `/swapfile` for the image.
 - The `lxqt` Ansible role sets only specific keys in `~/.config/lxqt/*.conf` (LXQt rewrites those files, so chezmoi
   doesn't own them): system-wide dark mode (LXQt theme/palette, GTK, freedesktop color-scheme);
-  Brave as default browser; LibreOffice as default for office documents (Calibre claims .docx/.odt too), on its Qt6
+  Brave as default browser; Thunderbird for `mailto:` links;
+  LibreOffice as default for office documents (Calibre claims .docx/.odt too), on its Qt6
   backend (`SAL_USE_VCLPLUGIN=qt6`: LXQt 2.x themes only Qt6, so the Qt5 backend stayed light) with Colibre Dark
   icons and a light page in the dark UI (Appearance "Light": documents' own black text and borders stay readable;
   `/usr/lib/libreoffice/share/registry/zz-dark.xcd`); kitty as terminal (Ctrl+Alt+T); panel quick launch and
-  menu favorites (file manager, Brave, kitty, VS Code, Obsidian, DBeaver, Supersonic, ZapFast, as selected);
-  panel widgets (`lxqt_panel_plugins`: Debian default minus mount and the X11-only tray/keyboard widgets, plus the CPU
-  monitor). Qlipper, LXQt's clipboard history, doesn't start (`~/.config/autostart/lxqt-qlipper-autostart.desktop`).
+  menu favorites (file manager, Brave, Thunderbird, kitty, VS Code, Obsidian, DBeaver, Supersonic, ZapFast, as
+  selected); panel widgets (`lxqt_panel_plugins`: Debian default minus mount and the X11-only tray/keyboard widgets,
+  plus the CPU monitor). Qlipper, LXQt's clipboard history, doesn't start
+  (`~/.config/autostart/lxqt-qlipper-autostart.desktop`).
 - PDFs open in [zathura](https://pwmt.org/projects/zathura/) on Linux desktops and in Preview on macOS, from the file
   manager (default for `application/pdf`, set by the `lxqt` role) and from nvim (`:e`, nvim-tree, Telescope). zathura
   (apt, `desktop` role; `~/.config/zathura/zathurarc`, chezmoi) fits the width, recolours pages to Catppuccin Mocha
@@ -410,6 +412,29 @@ Calls: headphones switch to the headset profile (HFP: mic on, phone-call quality
 joining a Meet, and back to A2DP music quality afterwards (`~/.config/pulse/default.pa`, `auto_switch=2`). For better
 voice quality, pick the MacBook's mic in the meeting instead and the headphones stay in A2DP. Pick the output in
 the panel volume menu / `pavucontrol` (profile A2DP for music, HSP/HFP when you need the mic).
+
+## Mail (Thunderbird)
+
+- **Thunderbird** (desktop app `thunderbird`): every account in one unified inbox, dark, with its signature.
+  chezmoi deploys the `dotfiles` profile on Debian (`~/.thunderbird/dotfiles`); macOS and Ubuntu (a snap there)
+  get only the app.
+- **Accounts** and signatures live in the age-encrypted `user.js` of that profile. Thunderbird applies it at every
+  start, so what is changed in the app reverts at the next one, a new account included, unless it is saved first:
+  change it in the app, quit Thunderbird, run `thunderbird-save`, and commit the encrypted file through git-flow
+  (`thunderbird-save --source <worktree>/home` writes it straight into the issue's worktree). The other settings:
+  `chezmoi edit --apply ~/.thunderbird/dotfiles/user.js`. The folder view is only seeded (`xulstore.json`), so that
+  one can be changed in the app.
+- **On a new machine:** put the age key in place first, then start Thunderbird and sign in once per account: in the
+  browser for providers with OAuth, else with the password (an app password with 2FA on). Tokens and passwords stay on
+  the machine.
+- **Old mail:** the last 90 days are downloaded for offline use; older messages load when opened.
+- **Version:** the ESR, from Debian's security updates. On Debian testing it comes from trixie-security, pinned for this
+  package only: testing gets security releases late (153.9 was blocked while testing stayed on 153.7), and its build
+  depends on `rnp`, flagged for removal over security bugs. A drop-in on `apt-daily-upgrade.service` upgrades it daily
+  on AC power; trixie-security is not an unattended-upgrades origin, because that would also move dbus and WebKit to
+  trixie's builds. The release channel is only needed for Microsoft Graph (154+).
+- **Existing machine:** add `"thunderbird"` to `desktop` in `~/.config/chezmoi/chezmoi.toml`. Other profiles are kept,
+  and Thunderbird opens the `dotfiles` one; `thunderbird -P` picks another.
 
 ## Music (Navidrome)
 
