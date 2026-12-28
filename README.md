@@ -108,9 +108,9 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   backend (`SAL_USE_VCLPLUGIN=qt6`: LXQt 2.x themes only Qt6, so the Qt5 backend stayed light) with Colibre Dark
   icons and a light page in the dark UI (Appearance "Light": documents' own black text and borders stay readable;
   `/usr/lib/libreoffice/share/registry/zz-dark.xcd`); kitty as terminal (Ctrl+Alt+T); panel quick launch and
-  menu favorites (file manager, Brave, kitty, VS Code, Obsidian, DBeaver, Supersonic, ZapFast, as selected;
-  Screenshot; Notifications On/Off); panel widgets (`lxqt_panel_plugins`: Debian default minus mount and the X11-only
-  tray/keyboard widgets, plus the CPU monitor).
+  menu favorites (file manager, Brave, kitty, VS Code, Obsidian, DBeaver, Supersonic, ZapFast, as selected);
+  panel widgets (`lxqt_panel_plugins`: Debian default minus mount and the X11-only tray/keyboard widgets, plus the CPU
+  monitor). Qlipper, LXQt's clipboard history, doesn't start (`~/.config/autostart/lxqt-qlipper-autostart.desktop`).
 - PDFs open in [zathura](https://pwmt.org/projects/zathura/) on Linux desktops and in Preview on macOS, from the file
   manager (default for `application/pdf`, set by the `lxqt` role) and from nvim (`:e`, nvim-tree, Telescope). zathura
   (apt, `desktop` role; `~/.config/zathura/zathurarc`, chezmoi) fits the width, recolours pages to Catppuccin Mocha
@@ -182,12 +182,12 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   `~/.config/labwc/` (`rc.xml`: workspaces, touchpad, brightness/backlight/media/volume keys; `autostart`: fcitx5,
   kanshi, and swayidle for the keyboard backlight, the lock and screens off; `environment`). Screenshots
   (`~/.local/bin/screenshot`: grim, slurp, satty): Super+Shift+3 whole screen, +4 a region, +5 a region annotated in
-  satty (also the panel's Screenshot button); Print / Shift+Print / Ctrl+Print on an external keyboard. Gestures
+  satty (also Screenshot in the app menu); Print / Shift+Print / Ctrl+Print on an external keyboard. Gestures
   press keys through `~/.local/bin/sendkey` (wtype). Title bars in Catppuccin (`themerc-override`).
   `clip-img FILE` puts an image on the clipboard as an image: Ctrl+V in Claude Code attaches it (screenshots are
   copied the same way). kitty takes dropped files and folders too (pastes the path).
 - Notifications: Super+N turns the popups of every app off and on (`~/.local/bin/dnd`, LXQt's do-not-disturb), as do
-  "Notifications On/Off" in the desktop's right-click menu and the panel button. What arrives meanwhile waits in the
+  "Notifications On/Off" in the desktop's right-click menu and the app menu. What arrives meanwhile waits in the
   notification tray icon; one without a timeout (the failed-hibernation warning) shows once they are on again. An
   app's own sounds still play, and the volume keys show no level meanwhile. The tray menu's "Do Not Disturb" is the same
   setting, but its check mark doesn't follow Super+N (lxqt-notificationd 2.4).

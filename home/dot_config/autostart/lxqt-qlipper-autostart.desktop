@@ -1,0 +1,7 @@
+[Desktop Entry]
+# Managed by chezmoi: replaces /etc/xdg/autostart/lxqt-qlipper-autostart.desktop to keep Qlipper (clipboard history) out
+# of the tray. Not removed with apt: LXQt recommends it, so an install would bring it back.
+Type=Application
+Name=Qlipper
+Exec=qlipper
+Hidden=true

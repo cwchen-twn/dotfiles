@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # dnd [toggle|on|off|status]: LXQt's do-not-disturb, which hides the notification popups of every app; what arrives
-# meanwhile waits in the notification tray icon, and a popup without a timeout shows once it is off again. Bound to Super+N in ~/.config/labwc/rc.xml; also in the desktop's
-# right-click menu and a panel button (~/.local/share/applications/dnd.desktop). Sounds an app plays itself (ZapFast's)
-# are not notifications: mute them in the app.
+# meanwhile waits in the notification tray icon, and a popup without a timeout shows once it is off again. Bound to
+# Super+N in ~/.config/labwc/rc.xml; also in the desktop's right-click menu and the app menu
+# (~/.local/share/applications/dnd.desktop). Sounds an app plays itself (ZapFast's) are not notifications: mute them in
+# the app.
 # lxqt-notificationd watches its config file and applies a change 1 s later (liblxqt 2.4). While a popup is still open
 # it also shows new ones, do-not-disturb or not: silence starts once the open popups are gone.
 set -eu

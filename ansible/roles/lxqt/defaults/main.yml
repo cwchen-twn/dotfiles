@@ -24,8 +24,6 @@ lxqt_favorites:
   - { app: dbeaver, files: [/usr/share/applications/dbeaver-ce.desktop] }
   - { app: supersonic, files: ["{{ home }}/.local/share/applications/supersonic.desktop"] }
   - { app: zapfast, files: [/usr/share/applications/zapfast.desktop] }
-  - { app: "", files: ["{{ home }}/.local/share/applications/screenshot.desktop"] }
-  - { app: "", files: ["{{ home }}/.local/share/applications/dnd.desktop"] }
 
 # Panel widgets, left to right: Debian's default minus `mount` (removable media), `volume` (it controls one fixed
 # device, so it showed the speakers while sound played on Bluetooth headphones: pasystray in the tray instead, desktop

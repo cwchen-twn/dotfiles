@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # screenshot [region|edit]: save the whole screen, or a region picked with the mouse, to ~/Pictures/Screenshots and
 # copy it to the clipboard (grim, slurp, wl-copy). `edit` opens the region in satty to annotate first; satty saves and
-# copies it on Enter/Ctrl+S. Bound to Super+Shift+3/4/5 and Print in ~/.config/labwc/rc.xml; `edit` is also the panel's
-# Screenshot button (~/.local/share/applications/screenshot.desktop).
+# copies it on Enter/Ctrl+S. Bound to Super+Shift+3/4/5 and Print in ~/.config/labwc/rc.xml; `edit` is also the
+# app menu's Screenshot entry (~/.local/share/applications/screenshot.desktop).
 set -eu
 PATH=$HOME/.local/share/mise/shims:$PATH # satty comes from mise; labwc and the panel don't put its shims on PATH
 dir=${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots
