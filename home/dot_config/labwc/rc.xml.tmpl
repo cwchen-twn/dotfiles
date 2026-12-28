@@ -48,24 +48,35 @@
   -->
   <keyboard>
     <default />
+    <!-- label: Terminal (kitty) -->
     <keybind key="C-A-t"><action name="Execute" command="kitty" /></keybind>
+    <!-- label: Main menu -->
     <keybind key="A-F1">
       <action name="Execute" command="gdbus call --session -d org.kde.StatusNotifierWatcher -o /global_key_shortcuts/panel/mainmenu/show_hide -m org.lxqt.global_key_shortcuts.client.activated" />
     </keybind>
+    <!-- label: Run a command (LXQt runner) -->
     <keybind key="A-F2"><action name="Execute" command="lxqt-runner" /></keybind>
+    <!-- label: Lock the screen -->
     <keybind key="C-A-l"><action name="Execute" command="loginctl lock-session" /></keybind>
 
-    <!-- Notification popups off/on (LXQt's do-not-disturb). -->
+    <!-- Notification popups off/on (LXQt's do-not-disturb). The line above each keybind, `label: ...`, describes it
+         (make lint). -->
+    <!-- label: Notification popups off/on -->
     <keybind key="W-n"><action name="Execute" command="~/.local/bin/dnd" /></keybind>
 
     <!-- Workspaces (also the 4-finger swipes, ~/.config/libinput-gestures.conf). -->
+    <!-- label: Previous workspace -->
     <keybind key="C-A-Left"><action name="GoToDesktop" to="left" wrap="no" /></keybind>
+    <!-- label: Next workspace -->
     <keybind key="C-A-Right"><action name="GoToDesktop" to="right" wrap="no" /></keybind>
+    <!-- label: Move the window to the previous workspace -->
     <keybind key="C-A-S-Left"><action name="SendToDesktop" to="left" wrap="no" /></keybind>
+    <!-- label: Move the window to the next workspace -->
     <keybind key="C-A-S-Right"><action name="SendToDesktop" to="right" wrap="no" /></keybind>
     <!-- Show the desktop (also the 4-finger swipe up). labwc {{ $labwc }}: {{ if semverCompare ">=0.20.0" $labwc }}its
          own toggle.{{ else }}no toggle before 0.20, and lxqt-panel 2.1's
          show-desktop does nothing under labwc, so this minimizes every window.{{ end }} -->
+    <!-- label: Show or hide the desktop -->
     <keybind key="C-A-d">
 {{- if semverCompare ">=0.20.0" $labwc }}
       <action name="ToggleShowDesktop" />
@@ -75,42 +86,62 @@
     </keybind>
 {{- if semverCompare ">=0.9.2" $labwc }}
     <!-- Snap to a half, a quarter when combined (Super+Left then Super+Up). -->
+    <!-- label: Snap the window to the left half -->
     <keybind key="W-Left"><action name="SnapToEdge" direction="left" combine="yes" /></keybind>
+    <!-- label: Snap the window to the right half -->
     <keybind key="W-Right"><action name="SnapToEdge" direction="right" combine="yes" /></keybind>
+    <!-- label: Snap the window to the top half -->
     <keybind key="W-Up"><action name="SnapToEdge" direction="up" combine="yes" /></keybind>
+    <!-- label: Snap the window to the bottom half -->
     <keybind key="W-Down"><action name="SnapToEdge" direction="down" combine="yes" /></keybind>
 {{- end }}
 
     <!-- Screenshots to ~/Pictures/Screenshots and the clipboard: whole screen, a region, or a region annotated in
     satty. Super+Shift+3/4/5 as on macOS (the MacBook has no Print key); Print keys for an external keyboard. -->
+    <!-- label: Screenshot: whole screen -->
     <keybind key="W-S-3"><action name="Execute" command="~/.local/bin/screenshot" /></keybind>
+    <!-- label: Screenshot: a region -->
     <keybind key="W-S-4"><action name="Execute" command="~/.local/bin/screenshot region" /></keybind>
+    <!-- label: Screenshot: a region, annotated in satty -->
     <keybind key="W-S-5"><action name="Execute" command="~/.local/bin/screenshot edit" /></keybind>
+    <!-- label: Screenshot: whole screen -->
     <keybind key="Print"><action name="Execute" command="~/.local/bin/screenshot" /></keybind>
+    <!-- label: Screenshot: a region -->
     <keybind key="S-Print"><action name="Execute" command="~/.local/bin/screenshot region" /></keybind>
+    <!-- label: Screenshot: a region, annotated in satty -->
     <keybind key="C-Print"><action name="Execute" command="~/.local/bin/screenshot edit" /></keybind>
 
     <!-- Screen brightness: 5% steps, never below 1% (fully dark looks like a dead screen). -->
+    <!-- label: Screen brightness up -->
     <keybind key="XF86_MonBrightnessUp">
       <action name="Execute" command="brightnessctl -q -c backlight --min-value=1% set 5%+" />
     </keybind>
+    <!-- label: Screen brightness down -->
     <keybind key="XF86_MonBrightnessDown">
       <action name="Execute" command="brightnessctl -q -c backlight --min-value=1% set 5%-" />
     </keybind>
     <!-- MacBook keyboard backlight. -->
+    <!-- label: Keyboard backlight up -->
     <keybind key="XF86_KbdBrightnessUp">
       <action name="Execute" command="brightnessctl -q -d smc::kbd_backlight set +10%" />
     </keybind>
+    <!-- label: Keyboard backlight down -->
     <keybind key="XF86_KbdBrightnessDown">
       <action name="Execute" command="brightnessctl -q -d smc::kbd_backlight set 10%-" />
     </keybind>
     <!-- Media and volume keys: one line per keybind, media-check reads them that way. Player: the active one (MPRIS). -->
+    <!-- label: Play or pause -->
     <keybind key="XF86_AudioPlay"><action name="Execute" command="playerctl play-pause" /></keybind>
+    <!-- label: Next track -->
     <keybind key="XF86_AudioNext"><action name="Execute" command="playerctl next" /></keybind>
+    <!-- label: Previous track -->
     <keybind key="XF86_AudioPrev"><action name="Execute" command="playerctl previous" /></keybind>
     <!-- Volume of the current default output (~/.local/bin/vol), so Bluetooth headphones too. -->
+    <!-- label: Volume up -->
     <keybind key="XF86_AudioRaiseVolume"><action name="Execute" command="~/.local/bin/vol up" /></keybind>
+    <!-- label: Volume down -->
     <keybind key="XF86_AudioLowerVolume"><action name="Execute" command="~/.local/bin/vol down" /></keybind>
+    <!-- label: Mute -->
     <keybind key="XF86_AudioMute"><action name="Execute" command="~/.local/bin/vol mute" /></keybind>
   </keyboard>
 

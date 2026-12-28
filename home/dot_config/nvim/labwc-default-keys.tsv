@@ -1,0 +1,16 @@
+A-Tab	Next window
+A-S-Tab	Previous window
+W-Return	Terminal (lab-sensible-terminal)
+A-F4	Close the window
+W-a	Maximize the window, or back
+W-d	Show or hide the desktop
+W-Left	Snap the window to the left half
+W-Right	Snap the window to the right half
+W-Up	Snap the window to the top half
+W-Down	Snap the window to the bottom half
+A-Space	Window menu
+XF86AudioLowerVolume	Volume down
+XF86AudioRaiseVolume	Volume up
+XF86AudioMute	Mute
+XF86MonBrightnessUp	Screen brightness up
+XF86MonBrightnessDown	Screen brightness down

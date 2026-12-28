@@ -37,11 +37,11 @@ tidy: $(addsuffix /tidy,$(STACKS))
 
 ##lint: Static checks (read-only)
 .PHONY: lint
-lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/rules-index lint/hygiene
+lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/rules-index lint/labwc-keys lint/hygiene
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
@@ -124,6 +124,11 @@ test/hibernate:
 test/ssh-fleet:
 	scripts/ssh-fleet-test.sh
 
+##test/labwc-keys: The labwc key check fails on a keybind without a label and on a built-in key list that differs from labwc's
+.PHONY: test/labwc-keys
+test/labwc-keys:
+	scripts/check-labwc-keys-test.sh
+
 ##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
 .PHONY: audit
 audit: lint test
@@ -179,6 +184,11 @@ lint/budgets:
 .PHONY: lint/rules-index
 lint/rules-index:
 	scripts/check-rules-index.sh
+
+##lint/labwc-keys: Every labwc keybind has a label for the cheat sheet, and the listed built-in keys are labwc's (where its docs are)
+.PHONY: lint/labwc-keys
+lint/labwc-keys:
+	scripts/check-labwc-keys.py
 
 ##lint/hygiene: pre-commit-hooks file checks on every file (whitespace, EOF, YAML/JSON/TOML, keys)
 .PHONY: lint/hygiene
