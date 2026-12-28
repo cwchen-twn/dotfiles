@@ -19,7 +19,7 @@ shown where its app is installed:
 
 - **Desktop** (Linux desktops): labwc's keys from the deployed `rc.xml`, where the `<!-- label: ... -->` line above
   each `<keybind>` is its description (`make lint` requires one); labwc's built-in keys from
-  `labwc-default-keys.tsv` (compared with labwc's documentation by `make lint` where installed); the touchpad
+  `labwc-default-keys.tsv`, those the installed labwc documents (`make lint` fails on one the list lacks); the touchpad
   gestures from `libinput-gestures.conf`; fcitx5's Ctrl+Space.
 - **Terminal**: kitty's Shift+Enter, and tmux's keys as `list-keys -N` reports them on a private server that loads only
   the `bind` and `unbind` lines of `~/.tmux.conf`. A binding without `-N "text"` is not listed, and neither are the

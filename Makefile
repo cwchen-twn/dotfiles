@@ -124,7 +124,7 @@ test/hibernate:
 test/ssh-fleet:
 	scripts/ssh-fleet-test.sh
 
-##test/labwc-keys: The labwc key check fails on a keybind without a label and on a built-in key list that differs from labwc's
+##test/labwc-keys: The labwc key check fails on a keybind without a label and on a built-in key of labwc that is not listed
 .PHONY: test/labwc-keys
 test/labwc-keys:
 	scripts/check-labwc-keys-test.sh
@@ -190,7 +190,7 @@ lint/budgets:
 lint/rules-index:
 	scripts/check-rules-index.sh
 
-##lint/labwc-keys: Every labwc keybind has a label for the cheat sheet, and the listed built-in keys are labwc's (where its docs are)
+##lint/labwc-keys: Every labwc keybind has a label for the cheat sheet, and labwc's built-in keys (where its docs are) are listed
 .PHONY: lint/labwc-keys
 lint/labwc-keys:
 	scripts/check-labwc-keys.py

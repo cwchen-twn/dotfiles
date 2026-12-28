@@ -20,6 +20,15 @@ case ${1:-} in
         exit 2
         ;;
 esac
+# A key held down repeats (labwc: after 600 ms, then every 40 ms), and each repeat would open a tab: from a key or a
+# menu, a press within 800 ms of the last one, ignored ones included, does nothing.
+if [ "$(uname)" = Linux ] && [ ! -t 2 ]; then
+    stamp=${XDG_RUNTIME_DIR:-/tmp}/keys.last
+    now=$(date +%s%3N)
+    last=$(cat "$stamp" 2>/dev/null || true)
+    echo "$now" >"$stamp"
+    [ $((now - ${last:-0})) -ge 800 ] || exit 0
+fi
 if [ ! -f "$page" ]; then
     say "no page yet ($page): run :Cheatsheet in Neovim, or chezmoi apply"
     exit 1

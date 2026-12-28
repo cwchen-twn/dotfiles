@@ -3,8 +3,9 @@
 
 - Every <keybind> in home/dot_config/labwc/rc.xml.tmpl has a `<!-- label: ... -->` line right above it. The template is
   read, not the rendered file, so both sides of every version branch are covered.
-- The built-in keys listed in home/dot_config/nvim/labwc-default-keys.tsv (shown where rc.xml says <default />) are
-  the ones labwc's documentation binds, where that documentation is installed (not in CI).
+- Every built-in key that labwc's documentation binds, where that documentation is installed (not in CI), is described
+  in home/dot_config/nvim/labwc-default-keys.tsv. The list covers every labwc release in use, so a key only another
+  release binds is fine: the cheat sheet shows the ones the installed labwc documents.
 """
 
 import gzip
@@ -69,11 +70,9 @@ def check_defaults(path, doc):
         return [*errors, f"{doc}: cannot read: {e}"]
     if not documented:
         return [*errors, f"{doc}: no <keyboard><keybind> found"]
-    errors += [
+    return errors + [
         f"{path}: {k} is one of labwc's default keys ({doc}) and is not listed" for k in documented if k not in listed
     ]
-    errors += [f"{path}: {k} is not one of labwc's default keys ({doc})" for k in listed if k not in documented]
-    return errors
 
 
 def main():

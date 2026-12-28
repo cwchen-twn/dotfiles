@@ -327,15 +327,35 @@ local function parse_rc(lines)
 	return rows, by_key, defaults
 end
 
--- labwc's built-in keys (its docs hold no descriptions) that our rc.xml doesn't rebind
-local function parse_defaults(lines, bound)
+local LABWC_DOC = "/usr/share/doc/labwc/rc.xml.all.gz"
+
+-- The keys the installed labwc binds by default, from its documentation: they change between releases. nil without it.
+local function documented_defaults()
+	if vim.fn.filereadable(LABWC_DOC) == 0 then
+		return nil
+	end
+	local doc = vim.system({ "gzip", "-dcf", LABWC_DOC }, { text = true }):wait()
+	local keys = {}
+	-- its commented-out keybinds are examples
+	for key in (doc.stdout or ""):gsub("<!%-%-.-%-%->", ""):gmatch('<keybind key="([^"]+)"') do
+		keys[labwc_norm(key)] = true
+	end
+	if doc.code ~= 0 or not next(keys) then
+		error("no keybinds in " .. LABWC_DOC, 0)
+	end
+	return keys
+end
+
+-- labwc's built-in keys (its docs hold no descriptions, so the list does) that this labwc has and our rc.xml doesn't
+-- rebind
+local function parse_defaults(lines, bound, documented)
 	local rows = {}
 	for _, line in ipairs(lines) do
 		local key, desc = line:match("^([^\t]+)\t(.+)$")
 		if not key then
 			error("unexpected line in labwc-default-keys.tsv: " .. line, 0)
 		end
-		if not bound[labwc_norm(key)] then
+		if not bound[labwc_norm(key)] and (not documented or documented[labwc_norm(key)]) then
 			table.insert(rows, { key = labwc_key(key), desc = desc })
 		end
 	end
@@ -404,7 +424,8 @@ local function desktop_sections(errors)
 	end)
 	if ok and defaults then
 		section("labwc built-in", sections, errors, function()
-			return parse_defaults(read_lines(vim.fn.stdpath("config") .. "/labwc-default-keys.tsv"), by_key)
+			local list = read_lines(vim.fn.stdpath("config") .. "/labwc-default-keys.tsv")
+			return parse_defaults(list, by_key, documented_defaults())
 		end)
 	end
 	local gestures = config_home() .. "/libinput-gestures.conf"

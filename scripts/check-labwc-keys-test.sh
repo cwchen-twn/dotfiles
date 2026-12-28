@@ -1,7 +1,7 @@
 #!/bin/bash
 # check-labwc-keys.py passes on the real files and fails on each kind of mistake: a scratch copy gets one mutation at a
 # time (a keybind without a label, in either version branch too, a stray label, no keybinds at all, a default key
-# missing or extra, unparsable or empty documentation). The documentation is a small fixture in the layout of labwc
+# not listed, unparsable or empty documentation). The documentation is a small fixture in the layout of labwc
 # 0.20's rc.xml.all, so the test runs where labwc isn't installed.
 set -euo pipefail
 
@@ -79,7 +79,7 @@ restore
 doc "${keys[@]}" W-new
 expect_fail "default key not listed" "W-new is one of labwc's default keys"
 doc "${keys[@]:1}"
-expect_fail "listed key labwc doesn't bind" "${keys[0]} is not one of labwc's default keys"
+expect_pass "listed key only another labwc release binds"
 doc "${keys[@]}"
 edit "$tsv" '{ print } END { print "W-x no tab" }'
 expect_fail "unreadable default key line" "labwc-default-keys.tsv:[0-9]*: expected"
