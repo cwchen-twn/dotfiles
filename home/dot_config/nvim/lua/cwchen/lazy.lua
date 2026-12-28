@@ -14,10 +14,6 @@ vim.opt.rtp:prepend(lazypath)
 require("lazy").setup({
 	spec = {
 		{ "LazyVim/LazyVim", import = "lazyvim.plugins", opts = { colorscheme = "catppuccin" } },
-		-- familiar tools instead of LazyVim's newer defaults (snacks picker, blink.cmp, snacks dashboard)
-		{ import = "lazyvim.plugins.extras.editor.telescope" },
-		{ import = "lazyvim.plugins.extras.coding.nvim-cmp" },
-		{ import = "lazyvim.plugins.extras.ui.alpha" },
 		-- languages: LSP, treesitter, formatter and linter per language, installed by mason.
 		-- Mason is the ONLY installer of language servers: Claude Code uses the same binaries
 		-- (claude-plugins/mason-lsp). A new server = a mason package here + one entry there.

@@ -1,11 +1,6 @@
 -- Personal additions and overrides on top of LazyVim.
 return {
 	"christoomey/vim-tmux-navigator", -- <C-h/j/k/l> across nvim splits and tmux panes
-	"inkarkat/vim-ReplaceWithRegister", -- gr{motion}: replace with register
-	{
-		"szw/vim-maximizer",
-		keys = { { "<leader>sm", "<cmd>MaximizerToggle<CR>", desc = "Maximize/minimize a split" } },
-	},
 	{ "catgoose/nvim-colorizer.lua", event = { "BufReadPre", "BufNewFile" }, opts = {} },
 	{ "kylechui/nvim-surround", version = "*", event = "VeryLazy", opts = {} },
 
@@ -24,14 +19,18 @@ return {
 		},
 	},
 
-	-- tabs in the bufferline (we use <leader>t* for tabs)
-	{ "akinsho/bufferline.nvim", opts = { options = { mode = "tabs", separator_style = "slant" } } },
+	-- no tab line: H/L and [b/]b are LazyVim's :bprevious/:bnext
+	{ "akinsho/bufferline.nvim", enabled = false },
 
-	-- dashboard: keep the NEOVIM header
+	-- picker and dashboard: hidden files in <leader>ff and grep, and the NEOVIM header
 	{
-		"goolord/alpha-nvim",
-		opts = function(_, dashboard)
-			dashboard.section.header.val = {
+		"folke/snacks.nvim",
+		opts = function(_, opts)
+			local search = { hidden = true, exclude = { "node_modules", ".git", ".venv" } }
+			opts.picker = vim.tbl_deep_extend("force", opts.picker or {}, {
+				sources = { files = search, grep = search },
+			})
+			opts.dashboard.preset.header = table.concat({
 				"                                                     ",
 				"  ███╗   ██╗███████╗ ██████╗ ██╗   ██╗██╗███╗   ███╗ ",
 				"  ████╗  ██║██╔════╝██╔═══██╗██║   ██║██║████╗ ████║ ",
@@ -40,54 +39,23 @@ return {
 				"  ██║ ╚████║███████╗╚██████╔╝ ╚████╔╝ ██║██║ ╚═╝ ██║ ",
 				"  ╚═╝  ╚═══╝╚══════╝ ╚═════╝   ╚═══╝  ╚═╝╚═╝     ╚═╝ ",
 				"                                                     ",
-			}
+			}, "\n")
 		end,
-	},
-
-	-- telescope: our keys, <C-j>/<C-k> in the prompt, hidden files
-	{
-		"nvim-telescope/telescope.nvim",
 		keys = {
-			{ "<leader>ff", "<cmd>Telescope find_files<cr>", desc = "Find files in cwd" },
-			{ "<leader>fr", "<cmd>Telescope oldfiles<cr>", desc = "Recent files" },
-			{ "<leader>fs", "<cmd>Telescope live_grep<cr>", desc = "Find string in cwd" },
-			{ "<leader>fc", "<cmd>Telescope grep_string<cr>", desc = "Find string under cursor in cwd" },
+			-- the picker's git diff; <leader>gd is diffview's (below), and two specs declaring one key pick a random winner
+			{ "<leader>gd", false },
 		},
-		opts = function(_, opts)
-			local actions = require("telescope.actions")
-			opts.defaults = vim.tbl_deep_extend("force", opts.defaults or {}, {
-				path_display = { "truncate" },
-				mappings = {
-					i = {
-						["<C-k>"] = actions.move_selection_previous,
-						["<C-j>"] = actions.move_selection_next,
-						["<C-q>"] = actions.send_selected_to_qflist + actions.open_qflist,
-					},
-				},
-			})
-			local ignore = { "node_modules", "%.git/", "%.venv" }
-			opts.pickers = vim.tbl_deep_extend("force", opts.pickers or {}, {
-				find_files = { hidden = true, file_ignore_patterns = ignore },
-				live_grep = {
-					file_ignore_patterns = ignore,
-					additional_args = function()
-						return { "--hidden" }
-					end,
-				},
-			})
-		end,
 	},
 
 	-- completion: <C-j>/<C-k> to move through suggestions
 	{
-		"hrsh7th/nvim-cmp",
-		opts = function(_, opts)
-			local cmp = require("cmp")
-			opts.mapping = vim.tbl_extend("force", opts.mapping or {}, {
-				["<C-k>"] = cmp.mapping.select_prev_item(),
-				["<C-j>"] = cmp.mapping.select_next_item(),
-			})
-		end,
+		"saghen/blink.cmp",
+		opts = {
+			keymap = {
+				["<C-j>"] = { "select_next", "fallback" },
+				["<C-k>"] = { "select_prev", "fallback" },
+			},
+		},
 	},
 
 	-- LSP servers LazyVim's language extras don't cover (mason installs them).
@@ -150,7 +118,7 @@ return {
 
 	-- side-by-side diffs: working tree vs index, a commit (from Flog: gD), one file's history
 	{
-		"sindrets/diffview.nvim",
+		"dlyongemallo/diffview-plus.nvim",
 		cmd = { "DiffviewOpen", "DiffviewClose", "DiffviewFileHistory", "DiffviewToggleFiles" },
 		keys = {
 			{ "<leader>gd", "<cmd>DiffviewOpen<cr>", desc = "Diffview (working tree)" },
@@ -227,10 +195,6 @@ return {
 	-- markdown preview (from LazyVim's markdown extra): open in the default browser, on localhost only
 	{
 		"iamcco/markdown-preview.nvim",
-		keys = {
-			{ "<leader>mp", "<cmd>MarkdownPreviewToggle<cr>", desc = "Markdown Preview", ft = "markdown" },
-			{ "<leader>ms", "<cmd>MarkdownPreviewStop<cr>", desc = "Stop Markdown Preview", ft = "markdown" },
-		},
 		init = function()
 			vim.g.mkdp_auto_close = 1
 			vim.g.mkdp_open_to_the_world = 0

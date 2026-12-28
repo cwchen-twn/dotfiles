@@ -54,3 +54,7 @@ opt.swapfile = false
 -- Python LSP for LazyVim's lang.python extra (must be set before the extras load): pyrefly, which Claude
 -- Code also uses (claude-plugins/mason-lsp), instead of the default pyright
 vim.g.lazyvim_python_lsp = "pyrefly"
+-- LazyVim's current picker and completion, named because our lazyvim.json has no install_version: without it
+-- LazyVim takes this for an old install and picks fzf-lua
+vim.g.lazyvim_picker = "snacks"
+vim.g.lazyvim_cmp = "blink.cmp"

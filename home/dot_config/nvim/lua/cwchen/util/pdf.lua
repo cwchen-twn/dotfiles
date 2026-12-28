@@ -56,7 +56,7 @@ function M.open(path)
 	watch(obj, path)
 end
 
---- :e, nvim-tree, Telescope and a buffer-list switch all read the file through BufReadCmd: open the viewer and drop
+--- :e, nvim-tree, the snacks picker and a buffer-list switch all read the file through BufReadCmd: open the viewer and drop
 --- the buffer, which puts the previous one back in its window. A PDF loaded without being shown (:vimgrep, :bufdo,
 --- bufload()) opens nothing and is unloaded again, so switching to it later still opens it.
 function M.setup()

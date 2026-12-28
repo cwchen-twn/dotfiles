@@ -8,61 +8,36 @@ local keymap = vim.keymap -- for conciseness
 -- use jk to exit insert mode
 keymap.set("i", "jk", "<ESC>", { desc = "Exit insert mode with jk" })
 
--- clear search highlights
-keymap.set("n", "<leader>nh", ":nohl<CR>", { desc = "Clear search highlights" })
-
 -- delete single character without copying into register
 -- keymap.set("n", "x", '"_x')
 
--- increment/decrement numbers
+-- increment (tmux takes <C-a>; decrement is <C-x>)
 keymap.set("n", "<leader>+", "<C-a>", { desc = "Increment number" }) -- increment
-keymap.set("n", "<leader>-", "<C-x>", { desc = "Decrement number" }) -- decrement
 
--- window management
-keymap.set("n", "<leader>sv", "<C-w>v", { desc = "Split window vertically" }) -- split window vertically
-keymap.set("n", "<leader>sh", "<C-w>s", { desc = "Split window horizontally" }) -- split window horizontally
-keymap.set("n", "<leader>se", "<C-w>=", { desc = "Make splits equal size" }) -- make split windows equal width & height
-keymap.set("n", "<leader>sx", "<cmd>close<CR>", { desc = "Close current split" }) -- close current split window
-
-keymap.set("n", "<leader>to", "<cmd>tabnew<CR>", { desc = "Open new tab" }) -- open new tab
-keymap.set("n", "<leader>tx", "<cmd>tabclose<CR>", { desc = "Close current tab" }) -- close current tab
-keymap.set("n", "<leader>tn", "<cmd>tabn<CR>", { desc = "Go to next tab" }) --  go to next tab
-keymap.set("n", "<leader>tp", "<cmd>tabp<CR>", { desc = "Go to previous tab" }) --  go to previous tab
-keymap.set("n", "<leader>tf", "<cmd>tabnew %<CR>", { desc = "Open current buffer in new tab" }) --  move current buffer to new tab
-
----------------------
--- LSP (in addition to LazyVim's gd/gr/gI/gy/K/<leader>ca/<leader>cr)
-keymap.set("n", "gR", "<cmd>Telescope lsp_references<CR>", { desc = "LSP references" })
-keymap.set("n", "gi", "<cmd>Telescope lsp_implementations<CR>", { desc = "LSP implementations" })
-keymap.set("n", "gt", "<cmd>Telescope lsp_type_definitions<CR>", { desc = "LSP type definitions" })
-keymap.set("n", "<leader>rn", vim.lsp.buf.rename, { desc = "Rename symbol" })
-keymap.set("n", "<leader>D", "<cmd>Telescope diagnostics bufnr=0<CR>", { desc = "Diagnostics in file" })
-keymap.set("n", "<leader>d", vim.diagnostic.open_float, { desc = "Diagnostics on line" })
-keymap.set("n", "<leader>rs", "<cmd>LspRestart<CR>", { desc = "Restart LSP" })
-
----------------------
--- git hunks (gitsigns; LazyVim also maps ]h/[h and <leader>gh*)
-local function gs(fn, ...)
-	local args = { ... }
-	return function()
-		require("gitsigns")[fn](unpack(args))
-	end
+-- across nvim splits and tmux panes (vim-tmux-navigator); set here because this file loads after LazyVim's window maps
+for key, dir in pairs({ h = "Left", j = "Down", k = "Up", l = "Right" }) do
+	keymap.set("n", "<C-" .. key .. ">", "<cmd>TmuxNavigate" .. dir .. "<cr>", { desc = "Go to " .. dir .. " pane" })
 end
-keymap.set("n", "<leader>hs", gs("stage_hunk"), { desc = "Stage/unstage hunk" })
-keymap.set("n", "<leader>hr", gs("reset_hunk"), { desc = "Reset hunk" })
-keymap.set("v", "<leader>hs", function()
-	require("gitsigns").stage_hunk({ vim.fn.line("."), vim.fn.line("v") })
-end, { desc = "Stage/unstage selection" })
-keymap.set("v", "<leader>hr", function()
-	require("gitsigns").reset_hunk({ vim.fn.line("."), vim.fn.line("v") })
-end, { desc = "Reset selection" })
-keymap.set("n", "<leader>hS", gs("stage_buffer"), { desc = "Stage buffer" })
-keymap.set("n", "<leader>hR", gs("reset_buffer"), { desc = "Reset buffer" })
-keymap.set("n", "<leader>hp", gs("preview_hunk"), { desc = "Preview hunk" })
-keymap.set("n", "<leader>hb", gs("blame_line", { full = true }), { desc = "Blame line" })
-keymap.set("n", "<leader>hd", gs("diffthis"), { desc = "Diff against index" })
-keymap.set("n", "<leader>hD", gs("diffthis", "~"), { desc = "Diff against last commit" })
-keymap.set("n", "<leader>tb", gs("toggle_current_line_blame"), { desc = "Toggle line blame" })
+
+---------------------
+-- LSP (LazyVim maps the rest)
+-- :lsp restart starts the new client only once the old server has exited, and lua_ls doesn't exit when asked to: kill
+-- what is still running after 2 s (a no-op for a server that has exited)
+keymap.set("n", "<leader>rs", function()
+	local clients = vim.lsp.get_clients({ bufnr = 0 })
+	vim.cmd("lsp restart")
+	vim.defer_fn(function()
+		for _, client in ipairs(clients) do
+			client:stop(true)
+		end
+	end, 2000)
+end, { desc = "Restart LSP" })
+
+---------------------
+-- git line blame (LazyVim maps the hunk keys under <leader>gh)
+keymap.set("n", "<leader>tb", function()
+	require("gitsigns").toggle_current_line_blame()
+end, { desc = "Toggle line blame" })
 
 ---------------------
 -- cheat sheet generated from the live keymaps (lua/cwchen/cheatsheet.lua)

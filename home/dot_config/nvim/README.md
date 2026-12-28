@@ -2,10 +2,11 @@
 
 [LazyVim](https://www.lazyvim.org/) plus personal overrides, on Neovim 0.12 (mise).
 
-- `lua/cwchen/lazy.lua`: LazyVim + extras (telescope, nvim-cmp, alpha, languages, prettier, eslint).
+- `lua/cwchen/lazy.lua`: LazyVim + extras (languages, prettier, eslint).
 - `lua/cwchen/core/`: options and keymaps, loaded after LazyVim's defaults via `lua/config/`.
 - `lua/cwchen/plugins/`: only additions/overrides (catppuccin, nvim-tree instead of the snacks explorer/neo-tree,
-  auto-session instead of persistence, tmux navigator, flog, maximizer, colorizer, surround, telescope/cmp keys).
+  auto-session instead of persistence, no bufferline, tmux navigator, flog, diffview, colorizer, surround, the snacks
+  picker and dashboard settings, blink.cmp keys).
 - `lazy-lock.json`: pinned plugin commits. Update with `:Lazy update`, then
   `chezmoi re-add ~/.config/nvim/lazy-lock.json`.
 
