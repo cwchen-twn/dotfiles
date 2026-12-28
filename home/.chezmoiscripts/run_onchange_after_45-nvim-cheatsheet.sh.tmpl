@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
-# Regenerate the Neovim cheat sheet (~/.local/share/nvim/cheatsheet.html) whenever the nvim config, its plugin
-# lockfile or zathura's man page changes, so it always matches the real keys. In Neovim: :Cheatsheet / <Space>ch.
+# Regenerate the cheat sheet (~/.local/share/nvim/cheatsheet.html: desktop, terminal, Neovim and PDF viewer keys)
+# whenever a source of it changes, so it always matches the real keys: the nvim config (its lockfile and the
+# hand-written labwc defaults are in it), labwc's rc.xml, the touchpad gestures, .tmux.conf, zathura's man page, the
+# labwc and tmux versions and which of the apps are installed. In Neovim: :Cheatsheet / <Space>ch.
 # nvim config hash: {{ range (glob (joinPath .chezmoi.sourceDir "dot_config/nvim/**/*")) }}{{ if not (stat .).isDir }}{{ include . | sha256sum }}{{ end }}{{ end }}
 {{- $zathuraMan := "/usr/share/man/man1/zathura.1.gz" }}
+# labwc keys hash: {{ include "dot_config/labwc/rc.xml.tmpl" | sha256sum }}
+# gestures hash: {{ include "dot_config/libinput-gestures.conf.tmpl" | sha256sum }}
+# tmux keys hash: {{ include "dot_tmux.conf" | sha256sum }}
+# labwc version: {{ if lookPath "labwc" }}{{ output "labwc" "--version" | trim }}{{ else }}not installed{{ end }}
+# tmux version: {{ if lookPath "tmux" }}{{ output "tmux" "-V" | trim }}{{ else }}not installed{{ end }}
+# installed: {{ range list "kitty" "fcitx5" "libinput-gestures" }}{{ if lookPath . }}{{ . }} {{ end }}{{ end }}
 # zathura manual hash: {{ if stat $zathuraMan }}{{ include $zathuraMan | sha256sum }}{{ else }}not installed{{ end }}
 set -uo pipefail
 export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"

@@ -1,7 +1,7 @@
 {{- if eq .chezmoi.os "linux" }}
 command -q fdfind; and not command -q fd; and alias fd fdfind
 alias sysinfo "inxi -Fxz"
-alias nvim-keys "xdg-open ~/.local/share/nvim/cheatsheet.html"   # generated from the live nvim config
+alias nvim-keys "keys neovim"   # the Neovim part of the cheat sheet (~/.local/bin/keys)
 {{- end }}
 {{- if and (has "postgres" .extras) (eq .chezmoi.os "linux") }}
 # postgres isn't started at boot (memory): start/stop it when needed

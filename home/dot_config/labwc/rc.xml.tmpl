@@ -59,8 +59,10 @@
     <!-- label: Lock the screen -->
     <keybind key="C-A-l"><action name="Execute" command="loginctl lock-session" /></keybind>
 
-    <!-- Notification popups off/on (LXQt's do-not-disturb). The line above each keybind, `label: ...`, describes it
-         (make lint). -->
+    <!-- The keys of this setup (~/.local/bin/keys), and notification popups off/on (LXQt's do-not-disturb).
+         The line above each keybind, `label: ...`, is its row in that cheat sheet (make lint). -->
+    <!-- label: This cheat sheet -->
+    <keybind key="W-slash"><action name="Execute" command="~/.local/bin/keys" /></keybind>
     <!-- label: Notification popups off/on -->
     <keybind key="W-n"><action name="Execute" command="~/.local/bin/dnd" /></keybind>
 

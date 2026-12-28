@@ -362,7 +362,7 @@ pins merge themselves on green CI.
 | what apt installed by hand | `apt-mark showmanual` |
 | Claude Code plugins / MCP | `claude plugin list`, `claude mcp list` |
 | Neovim plugins / LSP tools | `:Lazy`, `:Mason` (lockfile: `~/.config/nvim/lazy-lock.json`) |
-| Neovim keymaps | `nvim-keys` (cheat sheet generated from the live config), `:Cheatsheet`, or press Space and wait |
+| keyboard shortcuts | `keys` or Super+/ (cheat sheet generated from the live config: desktop, terminal, Neovim, PDF viewer; [details](home/dot_config/nvim/README.md)). Neovim: `nvim-keys`, `:Cheatsheet`, or press Space and wait |
 
 ## Secrets
 

@@ -1,8 +1,10 @@
--- Cheat sheet generated from the live config: every mapping that has a description (LazyVim's, the plugins' and
--- ours), grouped by which-key's groups, plus the LSP keys, the nvim-tree panel keys and, where zathura is installed,
--- the PDF viewer's keys from its man page. Apart from the few git graph rows nothing is hand-written, so it can't go
--- stale.
---   :Cheatsheet          regenerate from this session and open it in the browser   (<leader>ch)
+-- Cheat sheet of this machine's keys, generated from the live config, in four parts; a part shows where its app is
+-- installed. Desktop: labwc's rc.xml (the `label:` comment above each keybind), the touchpad gestures. Terminal: kitty
+-- and tmux (`list-keys -N`). Neovim: every mapping that has a description (LazyVim's, the plugins' and ours), grouped
+-- by which-key's groups, plus the LSP and nvim-tree panel keys. PDF viewer: zathura's man page. Hand-written, as no
+-- config holds them: the git graph rows, labwc's built-in keys (labwc-default-keys.tsv), kitty's and fcitx5's.
+-- ~/.local/bin/keys (Super+/) opens the page.
+--   :Cheatsheet          regenerate from this session and open the Neovim part in the browser   (<leader>ch)
 --   headless (chezmoi):  nvim --headless -c 'lua require("cwchen.cheatsheet").headless()'
 local M = {}
 
@@ -267,6 +269,274 @@ local function zathura_keys()
 	return nil, tostring(res)
 end
 
+local function read_lines(path)
+	if vim.fn.filereadable(path) == 0 then
+		error("can't read " .. path, 0)
+	end
+	return vim.fn.readfile(path)
+end
+
+local function config_home()
+	local dir = vim.env.XDG_CONFIG_HOME
+	return (dir and dir ~= "") and dir or (vim.env.HOME .. "/.config")
+end
+
+local LABWC_MODS = { W = "Super", C = "Ctrl", A = "Alt", S = "Shift" }
+local LABWC_NAMES = { slash = "/", Return = "Enter" }
+
+-- "C-A-S-Left" -> "Ctrl-Alt-Shift-Left", "XF86_AudioPlay" -> "Audio Play"
+local function labwc_key(k)
+	local out = {}
+	while k:match("^[WCAS]%-.") do
+		table.insert(out, LABWC_MODS[k:sub(1, 1)])
+		k = k:sub(3)
+	end
+	local media = k:match("^XF86_?(.+)$")
+	if media then
+		-- "MonBrightnessUp" -> "Screen Brightness Up"
+		k = media:gsub("^Mon", "Screen"):gsub("^Kbd", "Keyboard"):gsub("(%l)(%u)", "%1 %2")
+	else
+		k = LABWC_NAMES[k] or k
+	end
+	table.insert(out, k)
+	return table.concat(out, "-")
+end
+
+-- Comparable form: labwc reads XF86_AudioMute (ours) and XF86AudioMute (its own docs) as the same key
+local function labwc_norm(k)
+	return (k:gsub("XF86_", "XF86"):lower())
+end
+
+-- The deployed rc.xml: each <keybind> with the `<!-- label: ... -->` line above it (make lint keeps them there), and
+-- whether <default /> loads labwc's built-in keys too
+local function parse_rc(lines)
+	local rows, by_key, defaults, label = {}, {}, false, nil
+	for _, line in ipairs(lines) do
+		local key = line:match('^%s*<keybind key="([^"]+)">')
+		if key then
+			local row = { key = labwc_key(key), desc = label or "(no label)" }
+			table.insert(rows, row)
+			by_key[labwc_norm(key)] = row
+		end
+		defaults = defaults or line:match("^%s*<default%s*/>") ~= nil
+		label = line:match("^%s*<!%-%- label: (.-) %-%->%s*$")
+	end
+	if #rows == 0 then
+		error("no <keybind> in rc.xml", 0)
+	end
+	return rows, by_key, defaults
+end
+
+-- labwc's built-in keys (its docs hold no descriptions) that our rc.xml doesn't rebind
+local function parse_defaults(lines, bound)
+	local rows = {}
+	for _, line in ipairs(lines) do
+		local key, desc = line:match("^([^\t]+)\t(.+)$")
+		if not key then
+			error("unexpected line in labwc-default-keys.tsv: " .. line, 0)
+		end
+		if not bound[labwc_norm(key)] then
+			table.insert(rows, { key = labwc_key(key), desc = desc })
+		end
+	end
+	return rows
+end
+
+local SENDKEY_MODS = { ctrl = "C", alt = "A", shift = "S", super = "W", logo = "W", win = "W" }
+
+-- libinput-gestures.conf's `gesture <type> <direction> [fingers] <command>`. A sendkey command is described by the
+-- label of the labwc key it presses.
+local function parse_gestures(lines, by_key)
+	local rows = {}
+	for _, line in ipairs(lines) do
+		if line:match("^%s*gesture%s") then
+			local kind, dir, fingers, command = line:match("^%s*gesture%s+(%a+)%s+([%a_]+)%s+(%d+)%s+(.-)%s*$")
+			if not kind then
+				error("unexpected gesture line: " .. line, 0)
+			end
+			local desc = command
+			local combo = command:match("^%S*sendkey%s+(%S+)$")
+			if combo then
+				local parts = vim.split(combo, "+", { plain = true })
+				for i = 1, #parts - 1 do
+					parts[i] = SENDKEY_MODS[parts[i]:lower()] or parts[i]
+				end
+				local key = table.concat(parts, "-")
+				local bound = by_key[labwc_norm(key)]
+				desc = bound and bound.desc or ("Sends " .. labwc_key(key))
+			end
+			table.insert(rows, { key = fingers .. "-finger " .. kind .. " " .. dir, desc = desc })
+		end
+	end
+	if #rows == 0 then
+		error("no gesture lines", 0)
+	end
+	return rows
+end
+
+-- A section's rows, or its error: the page says so instead of listing half of them
+local function section(title, sections, errors, get)
+	local ok, rows = pcall(get)
+	if not ok then
+		table.insert(errors, title .. ": " .. tostring(rows))
+		table.insert(sections, { title = title, error = tostring(rows) })
+	elseif #rows > 0 then
+		table.insert(sections, { title = title, rows = rows })
+	end
+end
+
+local function has(exe)
+	return vim.fn.executable(exe) == 1
+end
+
+-- The desktop session's keys: never on macOS, nor on a server (no labwc, and chezmoi doesn't deploy its config)
+local function desktop_sections(errors)
+	local sections = {}
+	local rc = config_home() .. "/labwc/rc.xml"
+	if vim.uv.os_uname().sysname == "Darwin" or not has("labwc") or vim.fn.filereadable(rc) == 0 then
+		return sections
+	end
+	local ok, rows, by_key, defaults = pcall(function()
+		return parse_rc(read_lines(rc))
+	end)
+	section("labwc", sections, errors, function()
+		return ok and rows or error(rows, 0)
+	end)
+	if ok and defaults then
+		section("labwc built-in", sections, errors, function()
+			return parse_defaults(read_lines(vim.fn.stdpath("config") .. "/labwc-default-keys.tsv"), by_key)
+		end)
+	end
+	local gestures = config_home() .. "/libinput-gestures.conf"
+	if ok and has("libinput-gestures") and vim.fn.filereadable(gestures) == 1 then
+		section("touchpad gestures", sections, errors, function()
+			return parse_gestures(read_lines(gestures), by_key)
+		end)
+	end
+	if has("fcitx5") then
+		section("input method (fcitx5)", sections, errors, function()
+			return { { key = "Ctrl-Space", desc = "Switch input method" } }
+		end)
+	end
+	return sections
+end
+
+local TMUX_MODS = { C = "Ctrl", M = "Alt", S = "Shift" }
+local TMUX_NAMES = { DC = "Delete", IC = "Insert", PPage = "Page Up", NPage = "Page Down", BTab = "Shift-Tab" }
+
+-- "C-M-x" -> "Ctrl-Alt-x", "PPage" -> "Page Up"
+local function tmux_key(k)
+	local out = {}
+	while k:match("^[CMS]%-.") do
+		table.insert(out, TMUX_MODS[k:sub(1, 1)])
+		k = k:sub(3)
+	end
+	table.insert(out, TMUX_NAMES[k] or k)
+	return table.concat(out, "-")
+end
+
+-- The part of ~/.tmux.conf that makes bindings: the prefix, bind and unbind lines. Nothing else reaches the private
+-- server, above all not the plugin lines and `run .../tpm`: tmux-continuum would restore or save over real sessions.
+local function tmux_bindings(lines)
+	local kept = {}
+	for _, line in ipairs(lines) do
+		local l = vim.trim(line)
+		local cmd = l:match("^(%S+)")
+		if
+			cmd == "bind"
+			or cmd == "bind-key"
+			or cmd == "unbind"
+			or cmd == "unbind-key"
+			or l:match("^set%S*%s+%-g%s+prefix2?%s+%S+$")
+		then
+			-- an unescaped `;` outside quotes would end the binding and run what follows while loading
+			local bare = l:gsub("\\.", ""):gsub('"[^"]*"', ""):gsub("'[^']*'", "")
+			if bare:find(";", 1, true) or l:find("[\\{]$") or l:find("@plugin", 1, true) then
+				error("won't load this .tmux.conf line: " .. l, 0)
+			end
+			table.insert(kept, l)
+		end
+	end
+	return kept
+end
+
+local TMUX_TABLES = {
+	{ table = "prefix", title = "tmux, after %s" },
+	{ table = "root", title = "tmux, without the prefix" },
+	{ table = "copy-mode-vi", title = "tmux copy mode (%s [)" },
+}
+
+-- tmux's defaults and ~/.tmux.conf's bindings that have a note, from a private server on its own socket, which exits
+-- when the command ends
+local function tmux_sections(errors)
+	local sections = {}
+	if not has("tmux") then
+		return sections
+	end
+	local ok, res = pcall(function()
+		local conf = vim.env.HOME .. "/.tmux.conf"
+		local filtered, sock = vim.fn.tempname(), vim.fn.tempname()
+		vim.fn.writefile(vim.fn.filereadable(conf) == 1 and tmux_bindings(vim.fn.readfile(conf)) or {}, filtered)
+		-- source-file, not -f: an error in the file then fails the command
+		local cmd = { "tmux", "-S", sock, "-f", "/dev/null", "start-server", ";", "source-file", filtered }
+		vim.list_extend(cmd, { ";", "show-options", "-gv", "prefix" })
+		for _, t in ipairs(TMUX_TABLES) do
+			vim.list_extend(cmd, { ";", "display-message", "-p", "@@" .. t.table })
+			vim.list_extend(cmd, { ";", "list-keys", "-N", "-P", "", "-T", t.table })
+		end
+		local done, out = pcall(function()
+			return vim.system(cmd, { text = true, env = { TMUX = "" } }):wait(10000)
+		end)
+		vim.system({ "tmux", "-S", sock, "kill-server" }):wait(5000) -- ours only; normally already gone
+		vim.fn.delete(sock)
+		vim.fn.delete(filtered)
+		if not done or out.code ~= 0 then
+			error("tmux failed: " .. vim.trim(done and out.stderr or tostring(out)), 0)
+		end
+		local keys, current, prefix = {}, nil, nil
+		for line in vim.gsplit(out.stdout, "\n", { trimempty = true }) do
+			local marker = line:match("^@@(.+)$")
+			if marker then
+				current, keys[marker] = marker, {}
+			elseif not current then
+				prefix = tmux_key(line)
+			else
+				local key, desc = line:match("^%s*(%S+)%s+(.+)$")
+				if not key then
+					error("unexpected line from tmux list-keys: " .. line, 0)
+				end
+				key = tmux_key(key)
+				table.insert(keys[current], { key = current == "prefix" and prefix .. " " .. key or key, desc = desc })
+			end
+		end
+		if not prefix or not keys.prefix or #keys.prefix == 0 then
+			error("tmux listed no keys", 0)
+		end
+		return { keys = keys, prefix = prefix }
+	end)
+	if not ok then
+		table.insert(errors, "tmux: " .. tostring(res))
+		return { { title = "tmux", error = tostring(res) } }
+	end
+	for _, t in ipairs(TMUX_TABLES) do
+		if #res.keys[t.table] > 0 then
+			table.insert(sections, { title = t.title:format(res.prefix), rows = res.keys[t.table] })
+		end
+	end
+	return sections
+end
+
+local function terminal_sections(errors)
+	local sections = {}
+	if has("kitty") then
+		section("kitty", sections, errors, function()
+			return { { key = "Shift-Enter", desc = "New line without sending (Claude Code)" } }
+		end)
+	end
+	vim.list_extend(sections, tmux_sections(errors))
+	return sections
+end
+
 local function lazyvim_version()
 	local ok, lock = pcall(function()
 		return vim.json.decode(table.concat(vim.fn.readfile(vim.fn.stdpath("config") .. "/lazy-lock.json"), "\n"))
@@ -280,21 +550,34 @@ local CSS = [[
 :root{--bg:#171426;--panel:#22162f;--text:#d6e2f5;--muted:#8b9bbd;--accent:#5c729d;--key:#b7cef1;--line:#2e2a45}
 @media (prefers-color-scheme: light){:root{--bg:#f6f7fb;--panel:#fff;--text:#1d2233;--muted:#5b6478;--accent:#3d5a8f;--key:#24324f;--line:#dde2ee}}
 *{box-sizing:border-box}body{margin:0;padding:24px 16px;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}
-header{max-width:1400px;margin:0 auto 16px}h1{margin:0 0 4px;font-size:22px}.meta{color:var(--muted);font-size:12px}
-input{width:100%;max-width:420px;margin-top:12px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:14px}
+header,nav,.bar{max-width:1400px;margin:0 auto}h1{margin:0 0 4px;font-size:22px}.meta{color:var(--muted);font-size:12px}
+.bar{position:sticky;top:0;background:var(--bg);padding:8px 0;margin-bottom:8px}a{color:var(--accent)}nav a{margin-right:12px}
+input{width:100%;max-width:420px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:14px}
 main{max-width:1400px;margin:0 auto;columns:3 360px;column-gap:16px}
 section{break-inside:avoid;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 16px}
 h2{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
 table{width:100%;border-collapse:collapse}td{padding:3px 0;vertical-align:top;border-top:1px solid var(--line)}tr:first-child td{border-top:0}
 td.k{white-space:nowrap;padding-right:10px;width:1%}kbd{font:12px/1.2 ui-monospace,monospace;color:var(--key);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
-td.w{white-space:normal;width:45%}td.w kbd{display:inline-block}.m{color:var(--muted);font-size:11px;margin-left:4px}.intro{max-width:1400px;margin:0 auto 16px;color:var(--muted)}
-@media print{body{background:#fff;color:#000;padding:0;font-size:10px}input,.intro{display:none}main{columns:3}section{border:1px solid #ccc}kbd{color:#000;background:#fff}}
+td.w{white-space:normal;width:45%}td.w kbd{display:inline-block}.m{color:var(--muted);font-size:11px;margin-left:4px}.intro,.note{max-width:1400px;margin:0 auto 16px;color:var(--muted)}
+.part{scroll-margin-top:56px}h2.title{max-width:1400px;margin:24px auto 8px;font-size:18px;text-transform:none;letter-spacing:0;color:var(--text)}
+section.long{column-span:all;margin-top:16px}section.long table,section.long tbody{display:block}section.long tbody{columns:3 360px;column-gap:24px}
+section.long tr{display:flex;break-inside:avoid;border-top:1px solid var(--line)}section.long td{border-top:0}section.long td.k{width:11em;flex:none}
+@media print{body{background:#fff;color:#000;padding:0;font-size:10px}nav,.bar,.intro{display:none}main{columns:3}section{border:1px solid #ccc}kbd{color:#000;background:#fff}}
 ]]
 
 local JS = [[
-document.getElementById('q').addEventListener('input',e=>{const q=e.target.value.toLowerCase();
-document.querySelectorAll('section').forEach(s=>{let any=false;s.querySelectorAll('tr').forEach(r=>{const hit=!q||r.textContent.toLowerCase().includes(q);r.style.display=hit?'':'none';any=any||hit});s.style.display=any?'':'none'})});
+const q=document.getElementById('q'),focus=()=>q.focus({preventScroll:true});focus();
+// again after load: going to an anchor takes the focus away
+addEventListener('load',()=>setTimeout(focus));
+q.addEventListener('input',()=>{const t=q.value.toLowerCase();
+document.querySelectorAll('section').forEach(s=>{let any=false;s.querySelectorAll('tr').forEach(r=>{const hit=!t||r.textContent.toLowerCase().includes(t);r.style.display=hit?'':'none';any=any||hit});s.style.display=any?'':'none'});
+document.querySelectorAll('.part').forEach(p=>{p.style.display=!t||[...p.querySelectorAll('section')].some(s=>s.style.display!=='none')?'':'none'})});
 ]]
+
+-- The page that opens the sheet at its Neovim part
+local function neovim_page()
+	return (M.path:gsub("%.html$", "-neovim.html"))
+end
 
 function M.write(bufnr)
 	local rows = collect(bufnr)
@@ -310,19 +593,89 @@ function M.write(bufnr)
 		local pa, pb = a == "general" and 0 or 1, b == "general" and 0 or 1
 		return pa == pb and a < b or pa < pb
 	end)
+	local errors = {}
+	local desktop, terminal = desktop_sections(errors), terminal_sections(errors)
+	local zathura, zathura_err = zathura_keys()
+	if zathura_err then
+		table.insert(errors, "zathura: " .. zathura_err)
+	end
+	local parts = {}
+	if #desktop > 0 then
+		table.insert(parts, { id = "desktop", title = "Desktop" })
+	end
+	if #terminal > 0 then
+		table.insert(parts, { id = "terminal", title = "Terminal" })
+	end
+	table.insert(parts, { id = "neovim", title = "Neovim" })
+	if zathura or zathura_err then
+		table.insert(parts, { id = "pdf", title = "PDF viewer" })
+	end
 	local h = {
 		"<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>",
-		"<title>Neovim cheat sheet</title><style>" .. CSS .. "</style></head><body><header><h1>Neovim cheat sheet</h1>",
+		"<title>Cheat sheet</title><style>" .. CSS .. "</style></head><body><header><h1>Cheat sheet</h1>",
 		string.format(
-			"<div class=meta>Generated %s from the live config &middot; Neovim %s &middot; LazyVim %s &middot; %d mappings. Regenerate: <kbd>:Cheatsheet</kbd> or <kbd>Space c h</kbd></div>",
-			os.date("%Y-%m-%d %H:%M"),
+			"<div class=meta>Generated %s from the live config. Regenerate: <kbd>:Cheatsheet</kbd> or <kbd>Space c h</kbd> in Neovim</div></header>",
+			os.date("%Y-%m-%d %H:%M")
+		),
+		"<nav>",
+	}
+	for _, p in ipairs(parts) do
+		table.insert(h, string.format("<a href='#%s'>%s</a>", p.id, p.title))
+	end
+	table.insert(h, "</nav>")
+	table.insert(
+		h,
+		"<div class=bar><input id=q placeholder='Filter: type a key or a word (e.g. git, rename, Space f)'></div>"
+	)
+	local function open_part(id, title)
+		table.insert(h, string.format("<div class=part id=%s><h2 class=title>%s</h2>", id, title))
+	end
+	local function add_sections(sections)
+		table.insert(h, "<main>")
+		for _, s in ipairs(sections) do
+			table.insert(
+				h,
+				string.format(
+					"<section%s><h2>%s</h2><table>",
+					#(s.rows or {}) > 40 and " class=long" or "",
+					esc(s.title)
+				)
+			)
+			if s.error then
+				table.insert(h, "<tr><td>Keys not listed: " .. esc(s.error) .. "</td></tr>")
+			end
+			for _, r in ipairs(s.rows or {}) do
+				table.insert(
+					h,
+					string.format("<tr><td class=k><kbd>%s</kbd></td><td>%s</td></tr>", esc(r.key), esc(r.desc))
+				)
+			end
+			table.insert(h, "</table></section>")
+		end
+		table.insert(h, "</main></div>")
+	end
+	if #desktop > 0 then
+		open_part("desktop", "Desktop")
+		table.insert(
+			h,
+			"<p class=note><kbd>Super</kbd> is the Command key on Apple keyboards, the Windows key elsewhere.</p>"
+		)
+		add_sections(desktop)
+	end
+	if #terminal > 0 then
+		open_part("terminal", "Terminal")
+		add_sections(terminal)
+	end
+	open_part("neovim", "Neovim")
+	table.insert(
+		h,
+		string.format(
+			"<p class=intro>Neovim %s &middot; LazyVim %s &middot; %d mappings. Leader is <kbd>Space</kbd>. In Neovim, press <kbd>Space</kbd> (or <kbd>g</kbd>, <kbd>]</kbd>, <kbd>z</kbd>) and wait: the which-key popup shows the same keys live. Mode is normal unless marked.</p><main>",
 			esc(tostring(vim.version())),
 			esc(lazyvim_version()),
 			#rows
-		),
-		"<input id=q placeholder='Filter: type a key or a word (e.g. git, rename, Space f)' autofocus></header>",
-		"<p class=intro>Leader is <kbd>Space</kbd>. In Neovim, press <kbd>Space</kbd> (or <kbd>g</kbd>, <kbd>]</kbd>, <kbd>z</kbd>) and wait: the which-key popup shows the same keys live. Mode is normal unless marked.</p><main>",
-	}
+		)
+	)
 	for _, cat in ipairs(order) do
 		table.sort(cats[cat], function(a, b)
 			return a.key < b.key
@@ -357,9 +710,22 @@ function M.write(bufnr)
 		end
 		table.insert(h, "</table></section>")
 	end
-	local zathura, zathura_err = zathura_keys()
+	-- Flog's keys exist only inside its buffer (ftplugin and our gD), so a live scan of normal buffers misses them
+	table.insert(h, "<section><h2>git graph (Space g v)</h2><table>")
+	for _, r in ipairs({
+		{ "gD", "Commit in diffview (side-by-side diffs)" },
+		{ "Enter", "Commit's changes in a split" },
+		{ "d d", "Diff the commit against its parent" },
+		{ "g ?", "All Flog keys" },
+		{ "g q", "Close the graph" },
+	}) do
+		table.insert(h, string.format("<tr><td class=k><kbd>%s</kbd></td><td>%s</td></tr>", esc(r[1]), esc(r[2])))
+	end
+	table.insert(h, "</table></section>")
+	table.insert(h, "</main></div>")
 	if zathura or zathura_err then
-		table.insert(h, "<section><h2>PDF viewer (zathura)</h2><table>")
+		open_part("pdf", "PDF viewer")
+		table.insert(h, "<main><section><h2>PDF viewer (zathura)</h2><table>")
 		if zathura_err then
 			table.insert(
 				h,
@@ -378,24 +744,19 @@ function M.write(bufnr)
 				)
 			)
 		end
-		table.insert(h, "</table></section>")
+		table.insert(h, "</table></section></main></div>")
 	end
-	-- Flog's keys exist only inside its buffer (ftplugin and our gD), so a live scan of normal buffers misses them
-	table.insert(h, "<section><h2>git graph (Space g v)</h2><table>")
-	for _, r in ipairs({
-		{ "gD", "Commit in diffview (side-by-side diffs)" },
-		{ "Enter", "Commit's changes in a split" },
-		{ "d d", "Diff the commit against its parent" },
-		{ "g ?", "All Flog keys" },
-		{ "g q", "Close the graph" },
-	}) do
-		table.insert(h, string.format("<tr><td class=k><kbd>%s</kbd></td><td>%s</td></tr>", esc(r[1]), esc(r[2])))
-	end
-	table.insert(h, "</table></section>")
-	table.insert(h, "</main><script>" .. JS .. "</script></body></html>")
+	table.insert(h, "<script>" .. JS .. "</script></body></html>")
 	vim.fn.mkdir(vim.fn.fnamemodify(M.path, ":h"), "p")
 	vim.fn.writefile(vim.split(table.concat(h, "\n"), "\n"), M.path)
-	return M.path, #rows, zathura_err
+	-- xdg-open drops the #fragment of a file:// URL: this sibling page is how the Neovim part opens at its anchor
+	local target = vim.fn.fnamemodify(M.path, ":t") .. "#neovim"
+	vim.fn.writefile({
+		"<!doctype html><meta charset=utf-8><title>Cheat sheet: Neovim</title>",
+		"<meta http-equiv=refresh content='0; url=" .. esc(target) .. "'>",
+		"<a href='" .. esc(target) .. "'>Neovim keys</a>",
+	}, neovim_page())
+	return M.path, #rows, #errors > 0 and table.concat(errors, "; ") or nil
 end
 
 -- From a running session: include the LSP keys of the current buffer when a server is attached.
@@ -403,9 +764,9 @@ function M.open()
 	local path, n, err = M.write(vim.api.nvim_get_current_buf())
 	vim.notify(string.format("Cheat sheet: %d mappings -> %s", n, path))
 	if err then
-		vim.notify("Cheat sheet: zathura's keys not listed: " .. err, vim.log.levels.WARN)
+		vim.notify("Cheat sheet: keys not listed: " .. err, vim.log.levels.WARN)
 	end
-	vim.ui.open(path)
+	vim.ui.open(neovim_page())
 end
 
 -- For chezmoi/scripts: load everything LazyVim loads lazily, attach a language server to a scratch Lua file so its
@@ -433,7 +794,7 @@ function M.headless()
 	vim.wait(1000) -- let LspAttach handlers set their keys
 	local path, n, err = M.write(buf)
 	-- one line: the chezmoi script keeps only the last
-	local note = err and (" (zathura's keys not listed: " .. err .. ")") or ""
+	local note = err and (" (keys not listed: " .. err:gsub("\n", " ") .. ")") or ""
 	io.stdout:write(string.format("cheat sheet: %d mappings -> %s%s\n", n, path, note))
 	vim.fn.delete(tmp)
 	vim.cmd("qa!")
