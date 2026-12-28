@@ -34,8 +34,9 @@ else
     icon=audio-volume-high
     [ "$v" -lt 34 ] && icon=audio-volume-low
 fi
-# Replace the previous popup instead of stacking a new one per key press.
+# Replace the previous popup instead of stacking a new one per key press. Transient (-e): under do-not-disturb (dnd) a
+# hidden one isn't kept as a missed notification.
 idf=${XDG_RUNTIME_DIR:-/tmp}/vol.notify-id
 id=$(cat "$idf" 2>/dev/null || echo 0)
-notify-send -a vol -i "$icon" -t 1500 -h "int:value:$v" -r "$id" -p "$msg" "${name:-default output}" >"$idf" 2>/dev/null \
-    || notify-send -a vol -i "$icon" -t 1500 "$msg" "${name:-default output}"
+notify-send -e -a vol -i "$icon" -t 1500 -h "int:value:$v" -r "$id" -p "$msg" "${name:-default output}" >"$idf" 2>/dev/null \
+    || notify-send -e -a vol -i "$icon" -t 1500 "$msg" "${name:-default output}"

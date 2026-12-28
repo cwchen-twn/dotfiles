@@ -10,6 +10,7 @@
     <menu id="apps" label="Applications" icon="applications-other"
           execute="labwc-menu-generator --pipemenu --icons --no-duplicates --terminal-prefix 'kitty'" />
     <separator />
+    <item label="Notifications On/Off" icon="preferences-desktop-notification"><action name="Execute" command="~/.local/bin/dnd" /></item>
     <item label="LXQt Settings" icon="preferences-desktop"><action name="Execute" command="lxqt-config" /></item>
     <item label="Lock Screen" icon="system-lock-screen"><action name="Execute" command="loginctl lock-session" /></item>
     <item label="Log Out…" icon="system-log-out"><action name="Execute" command="lxqt-leave" /></item>

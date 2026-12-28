@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# dnd [toggle|on|off|status]: LXQt's do-not-disturb, which hides the notification popups of every app; what arrives
+# meanwhile waits in the notification tray icon, and a popup without a timeout shows once it is off again. Bound to Super+N in ~/.config/labwc/rc.xml; also in the desktop's
+# right-click menu and a panel button (~/.local/share/applications/dnd.desktop). Sounds an app plays itself (ZapFast's)
+# are not notifications: mute them in the app.
+# lxqt-notificationd watches its config file and applies a change 1 s later (liblxqt 2.4). While a popup is still open
+# it also shows new ones, do-not-disturb or not: silence starts once the open popups are gone.
+set -eu
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/lxqt/notifications.conf
+
+is_on() { grep -qx 'doNotDisturb=true' "$conf" 2>/dev/null; }
+set_dnd() {
+    if [ ! -s "$conf" ]; then
+        mkdir -p "${conf%/*}"
+        printf '[General]\ndoNotDisturb=%s\n' "$1" >"$conf"
+    elif grep -q '^doNotDisturb=' "$conf"; then
+        sed -i "s/^doNotDisturb=.*/doNotDisturb=$1/" "$conf"
+    elif grep -qxF '[General]' "$conf"; then
+        sed -i "s/^\[General\]\$/&\ndoNotDisturb=$1/" "$conf"
+    else
+        printf '\n[General]\ndoNotDisturb=%s\n' "$1" >>"$conf"
+    fi
+}
+# Transient (-e): the daemon doesn't keep it among the missed notifications.
+say() { notify-send -e -a dnd -i "$1" -t 900 "$2" "$3" 2>/dev/null || true; }
+
+want=${1:-toggle}
+run=${XDG_RUNTIME_DIR:-/tmp}
+if [ "$want" = toggle ]; then
+    # A key held down repeats (labwc: after 600 ms, then every 40 ms): a press within 800 ms of the last one, ignored
+    # ones included, does nothing.
+    now=$(date +%s%3N)
+    last=$(cat "$run/dnd.last" 2>/dev/null || true)
+    echo "$now" >"$run/dnd.last"
+    [ $((now - ${last:-0})) -ge 800 ] || exit 0
+fi
+if [ "$want" != status ]; then # one switch at a time
+    exec 9>"$run/dnd.lock"
+    flock 9
+fi
+if [ "$want" = toggle ]; then
+    if is_on; then want=off; else want=on; fi
+fi
+case $want in
+    on)
+        # Said first, or it would be hidden too; gone (900 ms) before the daemon applies the change.
+        is_on || say notification-disabled "Notifications off" "Super+N turns them on again"
+        set_dnd true
+        ;;
+    off)
+        set_dnd false
+        exec 9>&- # the switch is done: the next press needn't wait for the popup
+        sleep 1.2 # until the daemon has applied it, or this popup is hidden too
+        is_on || say notification-active "Notifications on" "Super+N turns them off"
+        ;;
+    status) if is_on; then echo on; else echo off; fi ;;
+    *)
+        echo "usage: dnd [toggle|on|off|status]" >&2
+        exit 2
+        ;;
+esac

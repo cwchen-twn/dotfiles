@@ -19,7 +19,7 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b ~/.local/bin init --apply \
 |---|---|
 | devops | kubernetes (kubectl, helm, kubectx), terraform, docker, tailscale, qemu (+ qemu-utils, cloud-image-utils) |
 | runtimes | node (+pnpm), go, java (+maven, gradle), rust, bun, python (uv) |
-| desktop | brave, vscode, kitty, libinput-gestures, libreoffice, balena-etcher, calibre, obsidian, dbeaver, fcitx5 |
+| desktop | brave, vscode, kitty, libinput-gestures, libreoffice, balena-etcher, calibre, obsidian, dbeaver, fcitx5, supersonic, zapfast |
 | extras | postgres, openvpn (2.x), openfortivpn, nordvpn, nvidia-cuda, claude-code, mint |
 
 With `tailscale` selected on Linux, the devops role makes your user the Tailscale operator, and a user service
@@ -108,8 +108,9 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   backend (`SAL_USE_VCLPLUGIN=qt6`: LXQt 2.x themes only Qt6, so the Qt5 backend stayed light) with Colibre Dark
   icons and a light page in the dark UI (Appearance "Light": documents' own black text and borders stay readable;
   `/usr/lib/libreoffice/share/registry/zz-dark.xcd`); kitty as terminal (Ctrl+Alt+T); panel quick launch and
-  menu favorites (file manager, Brave, kitty, VS Code, Obsidian, DBeaver, as selected); panel widgets
-  (`lxqt_panel_plugins`: Debian default minus mount and the X11-only tray/keyboard widgets, plus the CPU monitor).
+  menu favorites (file manager, Brave, kitty, VS Code, Obsidian, DBeaver, Supersonic, ZapFast, as selected;
+  Screenshot; Notifications On/Off); panel widgets (`lxqt_panel_plugins`: Debian default minus mount and the X11-only
+  tray/keyboard widgets, plus the CPU monitor).
 - PDFs open in [zathura](https://pwmt.org/projects/zathura/) on Linux desktops and in Preview on macOS, from the file
   manager (default for `application/pdf`, set by the `lxqt` role) and from nvim (`:e`, nvim-tree, Telescope). zathura
   (apt, `desktop` role; `~/.config/zathura/zathurarc`, chezmoi) fits the width, recolours pages to Catppuccin Mocha
@@ -185,6 +186,14 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   press keys through `~/.local/bin/sendkey` (wtype). Title bars in Catppuccin (`themerc-override`).
   `clip-img FILE` puts an image on the clipboard as an image: Ctrl+V in Claude Code attaches it (screenshots are
   copied the same way). kitty takes dropped files and folders too (pastes the path).
+- Notifications: Super+N turns the popups of every app off and on (`~/.local/bin/dnd`, LXQt's do-not-disturb), as do
+  "Notifications On/Off" in the desktop's right-click menu and the panel button. What arrives meanwhile waits in the
+  notification tray icon; one without a timeout (the failed-hibernation warning) shows once they are on again. An
+  app's own sounds still play, and the volume keys show no level meanwhile. The tray menu's "Do Not Disturb" is the same
+  setting, but its check mark doesn't follow Super+N (lxqt-notificationd 2.4).
+- ZapFast (desktop app `zapfast`, Linux): a native WhatsApp client, ~220 MiB of RAM where a browser needs far more.
+  Unofficial, so WhatsApp may restrict the account. The desktop role installs the newest release's .deb, and updates
+  it whenever the playbook runs. Link it once: phone > Linked devices. Its message sounds: Settings > Notifications.
 - fcitx5 (desktop app): US keyboard, Chewing and Spanish (Latin American layout, `keyboard-latam`)
   (`~/.config/fcitx5/profile`, chezmoi; stop fcitx5 before editing it by hand, it saves its profile on exit).
   Ctrl+Space toggles between US and the last one used, Shift_L switches temporarily; the tray menu picks Chewing or

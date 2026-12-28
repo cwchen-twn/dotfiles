@@ -305,6 +305,34 @@
           ansible.builtin.apt:
             deb: "{{ etcher_rel.json.assets | selectattr('name', 'search', 'amd64\\.deb$') | map(attribute='browser_download_url') | first }}"
 
+    # WhatsApp without a browser engine (#463). The .deb from GitHub, not the vendor's apt repo: that repo would be
+    # trusted with root for one app. The digest is GitHub's own; a file that already matches it isn't downloaded again.
+    # The newest stable release that has its .deb, not releases/latest: a release appears minutes before its files are
+    # uploaded. None of the last releases having one (renamed, dropped) fails here.
+    - name: ZapFast (WhatsApp)
+      when: "'zapfast' in desktop"
+      block:
+        - name: ZapFast releases
+          ansible.builtin.uri:
+            url: https://api.github.com/repos/crmne/zapfast/releases?per_page=10
+            headers: "{{ github_api_headers }}"
+            return_content: true
+          register: zapfast_rel
+          become: false
+        - name: Newest ZapFast .deb
+          ansible.builtin.set_fact:
+            zapfast_deb: "{{ zapfast_rel.json | rejectattr('prerelease') | map(attribute='assets') | flatten
+              | selectattr('name', 'match', '^zapfast_[0-9.]+_' ~ arch_deb ~ '\\.deb$') | selectattr('state', 'equalto', 'uploaded')
+              | selectattr('digest', 'match', '^sha256:') | first }}"
+        - name: Download ZapFast .deb
+          ansible.builtin.get_url:
+            url: "{{ zapfast_deb.browser_download_url }}"
+            dest: /var/cache/zapfast.deb
+            checksum: "{{ zapfast_deb.digest }}"
+            mode: "0644"
+        - name: Install ZapFast .deb
+          ansible.builtin.apt: { deb: /var/cache/zapfast.deb }
+
     - name: Obsidian AppImage
       when: "'obsidian' in desktop"
       become: false

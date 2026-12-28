@@ -105,6 +105,8 @@
 .config/zathura
 .local/bin/screenshot
 .local/share/applications/screenshot.desktop
+.local/bin/dnd
+.local/share/applications/dnd.desktop
 .local/bin/sendkey
 {{ end }}
 
