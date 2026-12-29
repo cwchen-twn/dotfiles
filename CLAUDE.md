@@ -13,16 +13,19 @@ Tool versions are pinned in `mise.toml`; the Makefile puts them first on PATH. a
 system's copy (`sudo apt install ansible ansible-lint`), so on Debian the Ansible that checks the playbook is the one
 that runs it. Run `make help` for the full list.
 
-- `make init`: install the pinned tools and the pre-commit hooks (once per clone).
+- `make init`: install the pinned tools and the pre-commit and pre-push hooks (once per clone).
 - `make tidy`: format scripts (shfmt), fish, Lua (stylua), Python (ruff) and Markdown.
-- `make lint`: shellcheck, shfmt, fish, stylua, ruff, ansible-lint, markdownlint, actionlint, the public-repo check,
-  the `no_log: true` of the Ansible tasks that hold the GitHub token, the size budgets and rules index of the agent
-  config (README "Agent config layers") and the pre-commit file checks. chezmoi templates are rendered first
-  (`build/rendered/`) and linted as output.
+- `make lint`, run on every commit: shellcheck, shfmt, fish, stylua, ruff, ansible-lint, markdownlint, actionlint, the
+  public-repo check, the `no_log: true` of the Ansible tasks that hold the GitHub token, the size budgets and rules
+  index of the agent config (README "Agent config layers") and the pre-commit file checks. chezmoi templates are
+  rendered first (`build/rendered/`) and linted as output.
 - `make test`: dry-run `chezmoi apply` of the whole source state into an empty directory, every option selected
   (`ci/chezmoi.toml`), the budget and rules-index checks' mutation tests, and a check that every stack snippet in the
   makefile skill's `templates/` has a rule for each contract target `Makefile.base` fans out.
-- `make audit`: the gate, `lint` + `test` + gitleaks over the history. Never bypassed.
+- `make audit`: the gate, `lint` + `test` + gitleaks over the history, run before every push and in CI. Never
+  bypassed. The pre-push hook runs it as `make audit/push`, which first refuses staged or untracked files and a pushed
+  commit that isn't HEAD. pre-commit sets unstaged changes aside while it runs, and only the first ref of a push is
+  checked: don't edit during a push, and push one branch per call.
 - `make ci/image`: build the CI image (`ci/Dockerfile`, tools only) as `dotfiles-ci:local`.
 - `make release version=X.Y.Z summary="…"`: preview the tag; `confirm=yes` pushes it, and CI publishes the image.
 - `make apply/dry`: what `chezmoi apply` would change on this machine.
@@ -104,7 +107,7 @@ merge: fast-forward-only
 commit-style: .claude/skills/commit-style
 tags: vX.Y.Z                     # make release; the tag's CI pushes the image, no release page
 image: git.chenantunez.com/cwchen-twn/dotfiles-ci  # CI pushes it on tags only (.gitea/workflows/ci-image.yaml)
-gate: make audit                 # pre-commit hook and Gitea Actions (.gitea/workflows/ci.yaml)
+gate: make audit                 # pre-push hook and Gitea Actions (.gitea/workflows/ci.yaml); make lint on commit
 deploy: chezmoi apply on each machine (scripts in home/.chezmoiscripts rerun when their inputs change)
 ```
 

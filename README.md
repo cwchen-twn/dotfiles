@@ -434,8 +434,8 @@ The repo is public. Secrets are never committed in plain text:
   `--apply`; `ssh-fleet --help` explains what `--from` lets in.
 - SSH private keys are per machine and never synced. Each new key is registered with GitHub, GitLab and Gitea.
 - Git HTTPS credentials come from `gh`, `glab` and `tea` credential helpers, not from `~/.git-credentials`.
-- `make init` installs the pre-commit hooks: gitleaks on staged changes, then `make audit` (which includes the
-  internal-IP and work-domain check, `scripts/check-public.sh`).
+- `make init` installs the git hooks. On commit: gitleaks on staged changes, then `make lint` (which includes the
+  internal-IP and work-domain check, `scripts/check-public.sh`). On push: the gate, `make audit`.
 
 ## Printing, scanning and Bluetooth (Linux desktops)
 
@@ -603,7 +603,7 @@ home/       chezmoi source state (.chezmoiroot)
 ansible/    playbook + roles run by home/.chezmoiscripts/run_onchange_after_10-ansible.sh.tmpl
 install/    unattended OS installers (Debian preseed ISO)
 claude-plugins/  local Claude Code marketplace (mason-lsp), added by the claude script
-Makefile    the task interface (`make help`); `make audit` is the gate run by pre-commit and CI
+Makefile    the task interface (`make help`); `make audit` is the gate run before a push and by CI
 mise.toml   pinned versions of the gate's linters (not deployed: the machines' tools are in home/dot_config/mise)
 mise.git.toml  the git pin, apart so mise makes no git shim (see Git)
 scripts/    helpers the Makefile calls (template rendering, shell file discovery, public-repo, skill-snippet, budget, and citation checks of the agent config and definitions)
@@ -650,6 +650,6 @@ files for an agent with a large context. The generator isn't built yet.
 
 ### Checks
 
-`make init` once per clone, then `make audit` runs before every commit (pre-commit hook) and on every PR (Gitea
-Actions). `make tidy` fixes formatting. Templates are rendered with `ci/chezmoi.toml` on Linux, so darwin-only
-template branches are not rendered in CI.
+`make init` once per clone, then `make lint` runs on every commit (pre-commit hook) and `make audit` before every push
+(pre-push hook) and on every PR (Gitea Actions). `make tidy` fixes formatting. Templates are rendered with
+`ci/chezmoi.toml` on Linux, so darwin-only template branches are not rendered in CI.

@@ -1,9 +1,13 @@
-# Hooks for `git commit` (installed by `make init`). The fast file checks below run on staged files;
-# make-audit runs the whole gate once per commit. `make lint/hygiene` runs the file checks on every file,
-# so CI applies them too (it skips make-audit, which would recurse, and the branch and staged-only hooks).
+# Git hooks (installed by `make init`): on commit the file checks below, on staged files, and `make lint`; on push the
+# whole gate (`make audit/push`). `make lint/hygiene` runs the file checks on every file, so CI applies them too (it
+# skips make-lint, which would recurse, and the branch and staged-only hooks).
 # Files the apps themselves rewrite (fcitx5, DBeaver, LazyVim): kept byte-for-byte as the app writes them,
 # or every machine would show drift after the app saves.
 exclude: ^home/(dot_config/fcitx5/|dot_local/share/DBeaverData/|dot_config/nvim/create_lazyvim\.json$)
+default_install_hook_types: [pre-commit, pre-push]
+# The file checks run on commit only, not again on push. Some of pre-commit-hooks name push among their own stages, which
+# wins over default_stages: those set `stages` themselves.
+default_stages: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -12,8 +16,10 @@ repos:
         args: [--branch, main]
       - id: check-merge-conflict
       - id: trailing-whitespace
+        stages: [pre-commit]
         exclude: \.(age|patch)$   # patches keep the single-space blank context lines
       - id: end-of-file-fixer
+        stages: [pre-commit]
         exclude: \.age$
       - id: check-yaml
         exclude: \.tmpl$
@@ -21,9 +27,12 @@ repos:
       - id: check-toml
         exclude: (^|/)modify_   # chezmoi modify_ scripts, not TOML
       - id: check-executables-have-shebangs
+        stages: [pre-commit]
       - id: check-shebang-scripts-are-executable
+        stages: [pre-commit]
         exclude: ^home/   # chezmoi sets modes from name prefixes (executable_), not from git
       - id: check-added-large-files
+        stages: [pre-commit]
       - id: detect-private-key
         exclude: \.age$
 
@@ -34,11 +43,20 @@ repos:
 
   - repo: local
     hooks:
+      - id: make-lint
+        name: make lint
+        entry: make lint
+        language: system
+        stages: [pre-commit]
+        # one run per commit: with file names, pre-commit would split a large commit into batches
+        pass_filenames: false
+        require_serial: true
+        always_run: true
       - id: make-audit
         name: make audit
-        entry: make audit
+        entry: make audit/push
         language: system
-        # one run per commit: with file names, pre-commit would split a large commit into batches
+        stages: [pre-push]
         pass_filenames: false
         require_serial: true
         always_run: true

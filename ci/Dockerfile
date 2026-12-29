@@ -53,7 +53,7 @@ RUN --mount=type=secret,id=gh_token,env=GITHUB_TOKEN \
 # there are skipped, so no Go toolchain is built for gitleaks (the gate runs the mise one). pre-commit wants a git
 # repository; an empty one runs no hook.
 RUN git init -q . \
- && SKIP=make-audit,no-commit-to-branch,gitleaks pre-commit run --all-files \
+ && SKIP=make-lint,make-audit,no-commit-to-branch,gitleaks pre-commit run --all-files \
  && rm -rf .git /root/.cache
 
 WORKDIR /

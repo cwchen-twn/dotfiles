@@ -2,7 +2,7 @@
 # Tool versions live in mise.toml; this file only runs tasks. GNU Make 3.81 compatible (macOS).
 #
 # Each stack below defines <stack>/tidy, /lint and /test (a no-op `@:` where a verb doesn't apply).
-# The contract targets fan out to every stack listed in STACKS. `make audit` is the gate: pre-commit and CI run it.
+# The contract targets fan out to every stack listed in STACKS. `make audit` is the gate: the pre-push hook and CI run it.
 
 -include .env
 
@@ -29,7 +29,7 @@ help:
 .PHONY: init
 init:
 	mise install
-	@if command -v pre-commit >/dev/null 2>&1; then pre-commit install; else echo "pre-commit not installed: skipping hooks"; fi
+	@if command -v pre-commit >/dev/null 2>&1; then pre-commit install --hook-type pre-commit --hook-type pre-push; else echo "pre-commit not installed: skipping hooks"; fi
 
 ##tidy: Format scripts, Lua, Python and Markdown (writes files)
 .PHONY: tidy
@@ -208,10 +208,24 @@ release:
 	@test -n "$(version)" || { echo 'usage: make release version=X.Y.Z summary="..." [confirm=yes]'; exit 1; }
 	./scripts/release.sh "$(version)" "$(summary)" "$(confirm)"
 
-##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
+##audit: The gate run before a push and in CI - lint + test + secret scan of the whole history
 .PHONY: audit
 audit: lint test
 	gitleaks git --no-banner --redact .
+
+##audit/push: The pre-push gate - refuse a dirty or untracked tree, then run audit
+.PHONY: audit/push
+audit/push:
+	@s=$$(git status --porcelain --untracked-files=all) || { echo 'audit/push: git status failed' >&2; exit 1; }; \
+	if [ -n "$$s" ]; then \
+		echo 'audit/push: refusing: uncommitted or untracked files, and audit checks the tree, not the pushed commits:' >&2; \
+		echo "$$s" >&2; exit 1; \
+	fi; \
+	if [ -n "$${PRE_COMMIT_TO_REF:-}" ] && [ "$$PRE_COMMIT_TO_REF" != "$$(git rev-parse HEAD)" ]; then \
+		echo 'audit/push: refusing: the pushed commit is not the checked-out HEAD; push from its own checkout' >&2; \
+		exit 1; \
+	fi
+	@$(MAKE) audit
 
 ##updatedep: Bump the tool pins in mise.toml and the pre-commit hook revisions now (Renovate does it monthly)
 .PHONY: updatedep
@@ -277,7 +291,7 @@ lint/no-log:
 ##lint/hygiene: pre-commit-hooks file checks on every file (whitespace, EOF, YAML/JSON/TOML, keys)
 .PHONY: lint/hygiene
 lint/hygiene:
-	SKIP=make-audit,no-commit-to-branch,gitleaks pre-commit run --all-files --show-diff-on-failure
+	SKIP=make-lint,make-audit,no-commit-to-branch,gitleaks pre-commit run --all-files --show-diff-on-failure
 
 # ---- shell: plain scripts are formatted and checked; rendered templates are checked only ----
 .PHONY: shell/tidy shell/lint shell/test
