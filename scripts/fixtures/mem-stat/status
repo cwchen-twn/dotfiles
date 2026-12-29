@@ -1,0 +1,61 @@
+Name:	conky
+Umask:	0002
+State:	S (sleeping)
+Tgid:	1468609
+Ngid:	0
+Pid:	1468609
+PPid:	1
+TracerPid:	0
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+FDSize:	64
+Groups:	24 25 27 29 30 44 46 100 101 103 104 107 988 989 993 996 999 1000
+NStgid:	1468609
+NSpid:	1468609
+NSpgid:	1468609
+NSsid:	1468609
+Kthread:	0
+VmPeak:	 1050016 kB
+VmSize:	 1050016 kB
+VmLck:	       0 kB
+VmPin:	       0 kB
+VmHWM:	   23244 kB
+VmRSS:	    3240 kB
+RssAnon:	    2572 kB
+RssFile:	     668 kB
+RssShmem:	       0 kB
+VmData:	 1037420 kB
+VmStk:	     136 kB
+VmExe:	     524 kB
+VmLib:	       8 kB
+VmPTE:	      80 kB
+VmSwap:	   14248 kB
+HugetlbPages:	       0 kB
+CoreDumping:	0
+THP_enabled:	1
+untag_mask:	0xffffffffffffffff
+Threads:	2
+SigQ:	4/31022
+SigPnd:	0000000000000000
+ShdPnd:	0000000000000000
+SigBlk:	0000000000000000
+SigIgn:	0000000000000000
+SigCgt:	0000000000005003
+CapInh:	0000000800000000
+CapPrm:	0000000000000000
+CapEff:	0000000000000000
+CapBnd:	000001ffffffffff
+CapAmb:	0000000000000000
+NoNewPrivs:	0
+Seccomp:	0
+Seccomp_filters:	0
+Speculation_Store_Bypass:	thread vulnerable
+SpeculationIndirectBranch:	conditional enabled
+Cpus_allowed:	f
+Cpus_allowed_list:	0-3
+Mems_allowed:	1
+Mems_allowed_list:	0
+voluntary_ctxt_switches:	571
+nonvoluntary_ctxt_switches:	3
+x86_Thread_features:
+x86_Thread_features_locked:

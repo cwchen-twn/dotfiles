@@ -1,0 +1,2 @@
+35 2 259:2 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw,errors=remount-ro
+54 35 0:42 / /tmp rw,nosuid,nodev shared:70 - tmpfs tmpfs rw,nr_inodes=1048576,inode64

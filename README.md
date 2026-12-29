@@ -28,7 +28,9 @@ With `tailscale` selected on Linux, the devops role makes your user the Tailscal
 Core tools are always installed: git, gh, glab, tea, fish, tmux, neovim, lazygit, ripgrep, fd, fzf, jq, sops, age,
 gitleaks, rtk, codebase-memory-mcp and the Bitwarden CLI. System info / monitoring: fastfetch, btop, duf, gdu (mise);
 inxi (`sysinfo`), lm-sensors, smartmontools, iotop-c, nethogs, nvtop, s-tui, acpi, speedtest-cli (apt); `mem-stat [N]`
-(memory summary, swap, top N apps), `battery` (status, health, charge cap; `battery full` charges to 100% once, `battery
+(where memory is: RAM, pressure, earlyoom's limits and real kills, zram, swap partition and swapfile with their roles,
+`/tmp`, and the top N apps' RAM and swap; `mem-stat --where [N]` uses sudo to split each app's swap per device),
+`battery` (status, health, charge cap; `battery full` charges to 100% once, `battery
 limit` caps it again, `battery info`/`tlp` for upower and TLP) and `sudo intel_gpu_top` on MacBooks. The
 JetBrainsMono Nerd Font is installed when any desktop app is selected, and on Linux it is the default `monospace`
 (`~/.config/fontconfig/conf.d/50-monospace.conf`), so every terminal and code font gets Nerd Font icons.
@@ -325,7 +327,7 @@ IDE extensions and the desktop app ignore `CLAUDE_CONFIG_DIR` and keep using the
 - Memory: zram swap (zstd, as big as RAM up to 8 GB, priority over the disk swap; a new size applies at the next
   reboot), `vm.swappiness=180`, `vm.watermark_scale_factor=125` (reclaim starts earlier, so apps stall less), and
   `earlyoom` (kills the heaviest browser tab before the machine freezes; never labwc/SDDM/the session). Check:
-  `zramctl`, `systemctl status earlyoom`.
+  `zramctl`, `systemctl status earlyoom`; `mem-stat` shows all of it, and what the swap partition and swapfile hold.
 - `/tmp` is in RAM on Debian (tmpfs): files untouched for 3 days are deleted, daily by the wall clock (`/var/tmp`:
   30 days). Check: `systemctl list-timers systemd-tmpfiles-clean.timer`.
 - Memory history: `sysstat` samples every 10 minutes and keeps 35 days. `sar -r` (memory), `-S` (swap space), `-W`

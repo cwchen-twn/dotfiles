@@ -1,0 +1,5 @@
+Dec 21 16:49:53 host earlyoom[927]: mem avail:   459 of  4680 MiB ( 9.82%), swap free:   11 of 12016 MiB ( 0.09%)
+Dec 21 16:49:53 host earlyoom[927]: low memory! at or below SIGTERM limits: mem 10.00%, swap 10.00%
+Dec 21 16:49:53 host earlyoom[927]: sending SIGTERM to process 163335 uid 1000 "brave": oom_score 900, oom_score_adj 300, VmRSS 153 MiB, cmdline "/opt/brave.com/brave/brave --type=renderer"
+Dec 21 16:49:53 host earlyoom[927]: kill_release: pid=163335: process_mrelease pidfd=4 failed: Invalid argument
+Dec 21 16:49:53 host earlyoom[927]: process 163335 exited after 0.101 seconds

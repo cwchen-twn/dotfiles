@@ -1,0 +1,5 @@
+Dec 28 22:08:27 host earlyoom[1146]: earlyoom v1.9.0
+Dec 28 22:08:27 host earlyoom[1146]: Will avoid killing process names that match regex '(^|/)(Xwayland|labwc|weston|sddm|sddm-helper|lxqt-session|systemd|sshd)$'
+Dec 28 22:08:27 host earlyoom[1146]: mem total: 7845 MiB, user mem total: 7401 MiB, swap total: 36592 MiB
+Dec 28 22:08:27 host earlyoom[1146]: sending SIGTERM when mem avail <= 10.00% and swap free <= 45.00%,
+Dec 28 22:08:27 host earlyoom[1146]:         SIGKILL when mem avail <=  5.00% and swap free <= 22.00%

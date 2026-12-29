@@ -1,0 +1,4 @@
+Filename				Type		Size		Used		Priority
+/swapfile                               file		25165820	0		1
+/dev/zram0                              partition	4016636		4008108		100
+/dev/nvme0n1p3                          partition	8288252		188400		5

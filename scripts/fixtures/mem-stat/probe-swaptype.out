@@ -1,0 +1,10 @@
+euid 0 kernel 7.3.5+deb14-amd64
+Filename				Type		Size		Used		Priority
+/swapfile                               file		25165820	0		1
+/dev/zram0                              partition	4016636		4016588		100
+/dev/nvme0n1p3                          partition	8288252		187136		5
+line sizes in pages: [6291455, 1004159, 2072063]
+type 1: 576546 pages = 2252 MB, highest offset 1004159
+type 2: 45128 pages = 176 MB, highest offset 48440
+type 31: 740 pages = 2 MB, highest offset 4
+VmSwap total 621674 pages, found in pagemap 622414, processes denied 0, 12.2s

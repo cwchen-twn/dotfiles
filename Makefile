@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image test/release test/git-install test/tag-push-guard test/ask-rules
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image test/release test/git-install test/tag-push-guard test/ask-rules test/mem-stat
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
@@ -153,6 +153,11 @@ test/tag-push-guard:
 .PHONY: test/ask-rules
 test/ask-rules:
 	python3 -I scripts/test_ask_rules.py
+
+##test/mem-stat: mem-stat on a fake /proc built from real captures: swap roles, per-app use, --where's mapping and only real kills
+.PHONY: test/mem-stat
+test/mem-stat:
+	python3 -I scripts/test_mem_stat.py
 
 ##test/ci-image: ci-image.sh reads one mise pin, keeps tokens out of arguments and pushes only a new vX.Y.Z tag
 .PHONY: test/ci-image
@@ -285,7 +290,7 @@ lua/test:
 	@:
 
 # ---- python: helper scripts shipped by ansible roles, and the extensionless devflow and its fake tea and glab (ruff.toml) ----
-PY_FILES := ansible scripts home/dot_local/bin/executable_devflow home/dot_local/bin/executable_agents-doctor home/dot_local/bin/executable_thunderbird-save scripts/fixtures/devflow/fake-tea scripts/fixtures/devflow/fake-glab
+PY_FILES := ansible scripts home/dot_local/bin/executable_devflow home/dot_local/bin/executable_agents-doctor home/dot_local/bin/executable_thunderbird-save home/dot_local/bin/executable_mem-stat-report scripts/fixtures/devflow/fake-tea scripts/fixtures/devflow/fake-glab
 .PHONY: python/tidy python/lint python/test
 python/tidy:
 	ruff check --fix $(PY_FILES)

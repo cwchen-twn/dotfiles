@@ -1,0 +1,515 @@
+#!/usr/bin/env python3
+"""mem-stat [N] | mem-stat --where [N]: where this machine's memory is. The fish function mem-stat calls it.
+
+Everything is read from /proc, /sys, /tmp and the journal, without root. --where asks sudo for one thing the kernel
+hides from users: which swap device each page is on (ROOT_CODE). Names come from the processes and files themselves,
+so they are untrusted: grouped as they are, printed through clean().
+"""
+
+import itertools
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path("/")  # the tests point this at a fake tree
+USAGE = "usage: mem-stat [N] | mem-stat --where [N]   (N apps, default 12)"
+PAGE = os.sysconf("SC_PAGE_SIZE")
+FIRST_MARKER_TYPE = 23  # the kernel keeps the high swap type numbers for entries that are not on a swap device
+# the kernel leaves shmem out of SwapPss and VmSwap, and pagemap doesn't mark its swapped pages
+SHARED_NOTE = "  Swapped shared memory and /tmp files are in no app's figure: apps don't add up to the swap in use."
+KILL = r"sending SIG[A-Z]+ to process"  # earlyoom's startup banner says "sending SIGTERM when ..." too
+
+# Runs as root under sudo: constant, read-only, no input. It prints, per pid with swapped pages, {swap type: [pages,
+# highest offset]} from pagemap, reading only the mappings smaps says hold swap. Naming and mapping stay unprivileged.
+ROOT_CODE = r"""
+import glob, json, os, re
+from array import array
+page = os.sysconf("SC_PAGE_SIZE")
+pids, denied = {}, 0
+for d in glob.glob("/proc/[0-9]*"):
+    try:
+        # newline: a process or file name may hold a CR, which must not start a line
+        if not re.search(r"^VmSwap:\s+[1-9]", open(d + "/status", errors="replace", newline="\n").read(), re.M):
+            continue
+        vmas, vma = [], None
+        for line in open(d + "/smaps", errors="replace", newline="\n"):
+            r = re.match(r"([0-9a-f]+)-([0-9a-f]+) ", line)
+            if r:
+                vma = (int(r[1], 16), int(r[2], 16))
+            elif line.startswith("Swap:") and line.split()[1] != "0":
+                vmas.append(vma)
+        types = {}
+        with open(d + "/pagemap", "rb", buffering=0) as f:
+            for start, end in vmas:
+                pos, stop = start // page * 8, end // page * 8
+                while pos < stop:
+                    f.seek(pos)
+                    buf = f.read(min(1 << 20, stop - pos))
+                    if not buf:
+                        break
+                    pos += len(buf)
+                    if buf.count(0) < len(buf):
+                        for e in array("Q", buf):
+                            if e >> 62 & 1:
+                                t = types.setdefault(e & 31, [0, 0])
+                                t[0] += 1
+                                t[1] = max(t[1], e >> 5 & (1 << 50) - 1)
+        pids[os.path.basename(d)] = types
+    except PermissionError:
+        denied += 1
+    except (FileNotFoundError, ProcessLookupError):
+        pass
+print(json.dumps({"pids": pids, "denied": denied}))
+"""
+
+
+def path(p):
+    return ROOT / p.lstrip("/")
+
+
+def read(p):
+    """The text of a /proc or /sys file, or None."""
+    try:
+        return path(p).read_bytes().decode("utf-8", "surrogateescape")
+    except OSError:
+        return None
+
+
+def clean(text):
+    return "".join(c if c.isprintable() else "?" for c in text)
+
+
+def size(kb):
+    return f"{kb / 1048576:.1f} GB" if kb >= 1048576 else f"{kb / 1024:.0f} MB"
+
+
+def kb_field(text, key):
+    m = re.search(rf"^{key}:\s+(\d+)", text or "", re.M)
+    return int(m[1]) if m else None
+
+
+def pids():
+    return [p.name for p in path("/proc").glob("[0-9]*")]
+
+
+def comm(pid):
+    text = read(f"/proc/{pid}/comm")
+    return None if text is None else text.removesuffix("\n")
+
+
+# ---- swap ----
+
+
+class Swap:
+    def __init__(self, line):
+        name, kind, kb, used, prio = line.rsplit(None, 4)
+        self.path = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), name)
+        self.size_kb, self.used_kb, self.prio = int(kb), int(used), int(prio)
+        base = os.path.basename(self.path)
+        self.kind = "zram" if base.startswith("zram") else "swapfile" if kind == "file" else "partition"
+        self.label = self.kind
+
+    @property
+    def phrase(self):
+        return self.label if self.kind == "zram" else f"the {self.label}"
+
+
+def swaps():
+    devs = [Swap(line) for line in (read("/proc/swaps") or "").splitlines()[1:]]
+    for dev in devs:
+        if sum(d.kind == dev.kind for d in devs) > 1:
+            dev.label = f"{dev.kind} {clean(os.path.basename(dev.path))}"
+    return devs
+
+
+def devnum(p, field):
+    try:
+        number = getattr(os.stat(p), field)
+    except OSError:
+        return None
+    return f"{os.major(number)}:{os.minor(number)}"
+
+
+def hibernates(dev):
+    """Whether the kernel resumes from this device: /sys/power/resume names a partition, or a file's filesystem."""
+    resume = (read("/sys/power/resume") or "").strip()
+    offset = (read("/sys/power/resume_offset") or "0").strip()
+    if not resume or resume == "0:0" or dev.kind == "zram":
+        return False
+    if dev.kind == "swapfile":
+        return offset != "0" and devnum(dev.path, "st_dev") == resume
+    return offset == "0" and devnum(dev.path, "st_rdev") == resume
+
+
+def role(dev, devs):
+    higher = [d.phrase for d in sorted(devs, key=lambda d: -d.prio) if d.prio > dev.prio]
+    peers = [d.phrase for d in devs if d.prio == dev.prio and d is not dev]
+    if higher:
+        names = higher[0] if len(higher) == 1 else ", ".join(higher[:-1]) + " and " + higher[-1]
+        order = f"swap only once {names} {'is' if len(higher) == 1 else 'are'} full"
+    elif peers:
+        order = f"used together with {', '.join(peers)}"
+    else:
+        order = "used first" if len(devs) > 1 else "the only swap"
+    if hibernates(dev):
+        return f"hibernation image first, {order if higher else 'also ' + order}"
+    return f"{'compressed swap in RAM' if dev.kind == 'zram' else 'swap on disk'}, {order}"
+
+
+def zram_cost(dev):
+    """(RAM bytes it takes, compression ratio or None) from mm_stat: orig_data_size compr_data_size mem_used_total."""
+    fields = (read(f"/sys/block/{os.path.basename(dev.path)}/mm_stat") or "").split()
+    if len(fields) < 3:
+        return None
+    orig, compr, total = map(int, fields[:3])
+    return total, orig / compr if orig > 1048576 and compr else None
+
+
+def print_swap(devs):
+    print("\nSwap")
+    if not devs:
+        print("  none")
+    for dev in sorted(devs, key=lambda d: -d.prio):
+        usage = f"{size(dev.used_kb)} of {size(dev.size_kb)}"
+        print(f"  {dev.label:<10} {usage:<18} priority {dev.prio:<4} {clean(dev.path)}")
+        print(f"             {role(dev, devs)}")
+        cost = zram_cost(dev) if dev.kind == "zram" else None
+        if cost:
+            ratio = f", compressing {cost[1]:.1f}x" if cost[1] else ""
+            print(f"             takes {size(cost[0] // 1024)} of RAM{ratio}")
+
+
+# ---- /tmp ----
+
+
+def tmp_is_tmpfs():
+    fstype = None
+    for line in (read("/proc/self/mountinfo") or "").splitlines():
+        head, _, tail = line.partition(" - ")
+        if head.split()[4] == "/tmp":
+            fstype = tail.split()[0]  # the last mount on /tmp is the visible one
+    return fstype == "tmpfs"
+
+
+def statvfs(p):
+    return os.statvfs(p)
+
+
+def folder_size(top, device):
+    """(bytes on this filesystem under top, whether some of it could not be read)."""
+    total, partial, seen, stack = 0, False, set(), [top]
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as entries:
+                for entry in entries:
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    except OSError:
+                        partial = True
+                        continue
+                    if st.st_dev != device:
+                        continue
+                    directory = entry.is_dir(follow_symlinks=False)
+                    if not directory and st.st_nlink > 1:
+                        if st.st_ino in seen:
+                            continue
+                        seen.add(st.st_ino)
+                    total += st.st_blocks * 512
+                    if directory:
+                        stack.append(entry.path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            partial = True
+    return total, partial
+
+
+def print_tmp(tmpfs):
+    if not tmpfs:
+        print("\n/tmp is on disk, not in memory")
+        return
+    top = path("/tmp")
+    try:
+        fs, device = statvfs(top), os.stat(top).st_dev
+        with os.scandir(top) as entries:
+            entries = list(entries)
+    except OSError as error:
+        print(f"\n/tmp can't be read: {error.strerror}")
+        return
+    dirs, refused = [], 0
+    for entry in entries:
+        try:
+            if entry.is_dir(follow_symlinks=False) and entry.stat(follow_symlinks=False).st_dev == device:
+                dirs.append(entry)
+        except OSError:  # another user's FUSE mount refuses even stat
+            refused += 1
+    used = (fs.f_blocks - fs.f_bfree) * fs.f_frsize // 1024
+    limit = f"of {size(fs.f_blocks * fs.f_frsize // 1024)}" if fs.f_blocks else "with no limit"
+    print(f"\n/tmp (tmpfs: RAM and swap)  {size(used)} {limit}")
+    found = [(*folder_size(d.path, device), d.name) for d in dirs]
+    shown = [f for f in sorted(found, key=lambda f: -f[0])[:5] if f[0] >= 1048576]
+    for bytes_, partial, name in shown:
+        print(f"  {size(bytes_ // 1024):>8}  {clean(name)}/{'  (partly unreadable)' if partial else ''}")
+    hidden = refused + sum(f[1] for f in found if f not in shown)
+    if hidden:
+        print(f"  {hidden} more folder(s) could not be read in full")
+
+
+# ---- pressure and earlyoom ----
+
+
+def print_pressure():
+    text = read("/proc/pressure/memory") or ""
+    avg = dict(re.findall(r"^(some|full) .*?avg60=([\d.]+)", text, re.M))
+    if len(avg) == 2:
+        print(f"Pressure   waiting for memory, last 60 s: some tasks {avg['some']}%, all of them {avg['full']}%")
+    else:
+        print("Pressure   not available on this kernel")
+
+
+def limits_from_args(argv):
+    """(mem term, mem kill, swap term, swap kill) percent from earlyoom's arguments, or None when unsure."""
+    values = {"m": "10,5", "s": "10,5"}
+    args = iter(argv)
+    for arg in args:
+        if arg.startswith("--"):
+            name, eq, _ = arg.partition("=")
+            if name in ("--prefer", "--avoid", "--ignore"):
+                if not eq and next(args, None) is None:
+                    return None
+            elif name not in ("--debug", "--dryrun", "--sort-by-rss", "--syslog", "--help"):
+                return None
+        elif arg.startswith("-") and len(arg) > 1:
+            for i, flag in enumerate(arg[1:], 1):
+                if flag in "msMSrNP":
+                    value = arg[i + 1 :] or next(args, None)
+                    if value is None:
+                        return None
+                    values[flag] = value
+                    break
+                if flag not in "gkidvpnh":
+                    return None
+        else:
+            return None
+    if "M" in values or "S" in values:  # sizes in KiB: only earlyoom knows the percentages it made of them
+        return None
+    out = []
+    for flag in "ms":
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)(?:,(\d+(?:\.\d+)?))?", values[flag])
+        if not m:
+            return None
+        out += [float(m[1]), float(m[2]) if m[2] else float(m[1]) / 2]
+    return tuple(out)
+
+
+def journal(*args):
+    """Lines of earlyoom's journal, or None when it can't be read."""
+    files = [f for d in ("/var/log/journal", "/run/log/journal") for f in path(d).glob("*/system*.journal")]
+    if not any(os.access(f, os.R_OK) for f in files):
+        return None  # journalctl would exit 0 with nothing, which reads as "no kills"
+    try:
+        cmd = ["journalctl", "-u", "earlyoom", "--no-pager", "-q", *args]
+        result = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    except OSError:
+        return None
+    return result.stdout.split("\n") if result.returncode == 0 else None
+
+
+def limits_from_banner(pid):
+    text = "\n".join(journal("-b", "-o", "cat", f"_PID={pid}") or [])
+    out = []
+    for signal in ("SIGTERM", "SIGKILL"):
+        found = re.findall(rf"{signal} when mem avail <=\s*([\d.]+)% and swap free <=\s*([\d.]+)%", text)
+        if not found:
+            return None
+        out.append(tuple(map(float, found[-1])))
+    (mem_term, swap_term), (mem_kill, swap_kill) = out
+    return mem_term, mem_kill, swap_term, swap_kill
+
+
+def print_earlyoom():
+    pid = next((p for p in pids() if comm(p) == "earlyoom"), None)
+    if pid is None:
+        print("earlyoom   not running")
+    else:
+        cmdline = read(f"/proc/{pid}/cmdline")
+        limits = limits_from_args(cmdline.split("\0")[1:-1]) if cmdline else None
+        limits = limits or limits_from_banner(pid)
+        if limits:
+            mt, mk, st, sk = (f"{x:g}%" for x in limits)
+            print(f"earlyoom   SIGTERM below {mt} RAM and {st} swap free, SIGKILL below {mk} and {sk}")
+        else:
+            print("earlyoom   running, but its limits can't be read")
+    lines = journal("--since", "today", "-o", "short")
+    if lines is None:
+        print("           kills today unknown: can't read the system journal (groups adm or systemd-journal)")
+        return
+    kills = [line for line in lines if re.search(KILL, line)]
+    if kills:
+        print(f"           killed {len(kills)} process(es) today; last: {clean(kills[-1])[:200]}")
+    else:
+        print("           no kills today")
+
+
+# ---- processes ----
+
+
+def processes():
+    """{pid: (name, ram kB, swap kB, fell back)}: proportional (PSS) where readable, else resident (VmRSS)."""
+    out = {}
+    for pid in pids():
+        status = read(f"/proc/{pid}/status")
+        rss, name = kb_field(status, "VmRSS"), comm(pid)
+        if rss is None or name is None:  # gone, or a kernel thread
+            continue
+        try:
+            rollup = path(f"/proc/{pid}/smaps_rollup").read_text()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        except OSError:
+            rollup = ""
+        pss, swap = kb_field(rollup, "Pss"), kb_field(rollup, "SwapPss")
+        if pss is None or swap is None:
+            out[pid] = (name, rss, kb_field(status, "VmSwap") or 0, True)
+        else:
+            out[pid] = (name, pss, swap, False)
+    return out
+
+
+def print_apps(top, procs, columns, swap_of):
+    """Top apps summed per name: RAM and one swap column per entry of columns, filled by swap_of(pid, record)."""
+    apps = {}
+    for pid, record in procs.items():
+        app = apps.setdefault(record[0], [0] * (len(columns) + 2))
+        app[0] += record[1]
+        for i, kb in enumerate(swap_of(pid, record), 1):
+            app[i] += kb
+        app[-1] += 1
+    heads = "".join(f"{c:>16}" for c in columns)
+    print(f"\n{f'Top {top} apps':<18}{'RAM':>10}{heads}{'processes':>11}")
+    for name, app in sorted(apps.items(), key=lambda a: (-sum(a[1][:-1]), a[0]))[:top]:
+        cells = "".join(f"{size(kb):>16}" for kb in app[1:-1])
+        print(f"  {clean(name):<16}{size(app[0]):>10}{cells}{app[-1]:>11}")
+
+
+def print_ram_note(procs):
+    fell = sum(r[3] for r in procs.values())
+    print("  RAM counts memory shared between processes once (PSS).")
+    if fell:
+        print(f"  Except {fell} of {len(procs)} processes this user can't read: resident memory, shared pages in each.")
+
+
+# ---- the two commands ----
+
+
+def overview(top):
+    meminfo = read("/proc/meminfo")
+    total, available = kb_field(meminfo, "MemTotal"), kb_field(meminfo, "MemAvailable")
+    used = total - available
+    print(f"RAM        {size(used)} of {size(total)} in use ({used * 100 // total}%), {size(available)} available")
+    print_pressure()
+    print_earlyoom()
+    devs = swaps()
+    print_swap(devs)
+    tmpfs = tmp_is_tmpfs()
+    print_tmp(tmpfs)
+
+    disk = any(d.used_kb for d in devs if d.kind != "zram")
+    zram = any(d.kind == "zram" for d in devs)
+    column = "swap, unsplit" if disk else "swap (zram)" if zram else "swap"
+    procs = processes()
+    print_apps(top, procs, [column], lambda pid, r: [r[2]])
+    print_ram_note(procs)
+    if disk:
+        print("  Swap is every device together: mem-stat --where splits it per device (asks for sudo).")
+    if devs:
+        print(SHARED_NOTE)
+
+
+def map_types(devs, seen):
+    """{swap type: index into devs} for the types seen ({type: (pages, highest offset)}), or None if not certain.
+
+    /proc/swaps lists devices in type order, but skips the numbers a swapoff freed: line i holds type i or higher, and
+    the gap between type and line only grows.
+    """
+    types = sorted(seen)
+    found = []
+    for lines in itertools.combinations(range(len(devs)), len(types)):
+        gaps = [t - i for t, i in zip(types, lines, strict=True)]
+        if gaps and (gaps[0] < 0 or gaps != sorted(gaps)):
+            continue
+        pairs = list(zip(types, lines, strict=True))
+        if all(devs[i].used_kb and seen[t][1] <= devs[i].size_kb * 1024 // PAGE for t, i in pairs):
+            found.append(dict(pairs))
+    return found[0] if len(found) == 1 else None
+
+
+def where(top):
+    if not swaps():
+        print("No swap: nothing to split.")
+        return 0
+    print("Reading every process's swapped pages as root (about 10 s)...", file=sys.stderr)
+    try:
+        result = subprocess.run(["sudo", "/usr/bin/python3", "-I", "-c", ROOT_CODE], stdout=subprocess.PIPE)
+    except OSError as error:
+        print(f"mem-stat: can't run sudo: {error.strerror}", file=sys.stderr)
+        return 1
+    if result.returncode != 0:
+        print("mem-stat: sudo failed or was refused; --where needs it", file=sys.stderr)
+        return 1
+    data = json.loads(result.stdout)
+    devs = swaps()
+    swapped = {p: {int(t): v for t, v in ts.items() if int(t) < FIRST_MARKER_TYPE} for p, ts in data["pids"].items()}
+    seen = {}
+    for types in swapped.values():
+        for t, (pages, offset) in types.items():
+            total, highest = seen.get(t, (0, 0))
+            seen[t] = (total + pages, max(highest, offset))
+    mapping = map_types(devs, seen)
+    procs = processes()
+    kb = PAGE // 1024
+    if mapping is None:
+        print("The swap devices can't be told apart from the page types, so swap is not split.")
+        print_apps(top, procs, ["swap, unsplit"], lambda p, r: [sum(v[0] for v in swapped.get(p, {}).values()) * kb])
+    else:
+        type_of = {i: t for t, i in mapping.items()}
+        order = sorted(range(len(devs)), key=lambda i: -devs[i].prio)
+
+        def split(pid, record):
+            types = swapped.get(pid, {})
+            return [types.get(type_of.get(i), (0, 0))[0] * kb for i in order]
+
+        print_apps(top, procs, [devs[i].label for i in order], split)
+    print_ram_note(procs)
+    print("  Swapped pages shared between processes are counted in each.")
+    print(SHARED_NOTE)
+    if data["denied"]:
+        print(f"  {data['denied']} process(es) could not be read even as root.")
+    return 0
+
+
+def main(argv):
+    split = argv[:1] == ["--where"]
+    rest = argv[1:] if split else argv
+    if len(rest) > 1 or (rest and not re.fullmatch(r"[0-9]+", rest[0])):
+        print(USAGE, file=sys.stderr)
+        return 2
+    top = int(rest[0]) if rest else 12
+    if split:
+        return where(top)
+    overview(top)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # `mem-stat | head`: no traceback at exit
