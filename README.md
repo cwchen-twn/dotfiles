@@ -19,7 +19,7 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b ~/.local/bin init --apply \
 |---|---|
 | devops | kubernetes (kubectl, helm, kubectx), terraform, docker, tailscale, qemu (+ qemu-utils, cloud-image-utils) |
 | runtimes | node (+pnpm), go, java (+maven, gradle), rust, bun, python (uv) |
-| desktop | brave, vscode, kitty, libinput-gestures, libreoffice, balena-etcher, calibre, obsidian, dbeaver, fcitx5, supersonic, zapfast, thunderbird |
+| desktop | brave, kitty, libinput-gestures, libreoffice, balena-etcher, calibre, obsidian, dbeaver, fcitx5, supersonic, zapfast, thunderbird |
 | extras | postgres, openvpn (2.x), openfortivpn, nordvpn, nvidia-cuda, claude-code, mint |
 
 With `tailscale` selected on Linux, the devops role makes your user the Tailscale operator, and a user service
@@ -111,7 +111,7 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   backend (`SAL_USE_VCLPLUGIN=qt6`: LXQt 2.x themes only Qt6, so the Qt5 backend stayed light) with Colibre Dark
   icons and a light page in the dark UI (Appearance "Light": documents' own black text and borders stay readable;
   `/usr/lib/libreoffice/share/registry/zz-dark.xcd`); kitty as terminal (Ctrl+Alt+T); panel quick launch and
-  menu favorites (file manager, Brave, Thunderbird, kitty, VS Code, Obsidian, DBeaver, Supersonic, ZapFast, as
+  menu favorites (file manager, Brave, Thunderbird, kitty, Obsidian, DBeaver, Supersonic, ZapFast, as
   selected); panel widgets (`lxqt_panel_plugins`: Debian default minus mount and the X11-only tray/keyboard widgets,
   plus the CPU monitor). Qlipper, LXQt's clipboard history, doesn't start
   (`~/.config/autostart/lxqt-qlipper-autostart.desktop`).

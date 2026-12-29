@@ -18,22 +18,6 @@
       delay: 10
       when: "'brave' in desktop"
 
-    - name: VS Code repo
-      ansible.builtin.deb822_repository:
-        name: vscode
-        types: deb
-        uris: https://packages.microsoft.com/repos/code
-        suites: stable
-        components: main
-        architectures: "{{ arch_deb }}"
-        signed_by: https://packages.microsoft.com/keys/microsoft.asc
-      # key servers time out now and then, and the module re-fetches the key on every run
-      register: repo_key
-      until: repo_key is succeeded
-      retries: 3
-      delay: 10
-      when: "'vscode' in desktop"
-
     # Thunderbird from trixie-security (#466): testing gets its security releases only by migration, which stalls (153.9
     # was blocked while testing kept 153.7), and testing's build needs the system rnp, whose security bugs flagged both
     # for removal. The security build bundles its own. Before the packages below, so that a new machine never tries
@@ -86,7 +70,6 @@
       vars:
         apt_map:
           brave: [brave-browser, vainfo]   # vainfo: which codecs the GPU decodes (media-check)
-          vscode: [code]
           kitty: [kitty]
           libinput-gestures: [libinput-tools]
           # libreoffice-qt6: LXQt 2.x themes only Qt6 apps, so LO's Qt5 backend stays light (lxqt role picks qt6)
@@ -442,7 +425,6 @@
   vars:
     cask_map:
       brave: brave-browser
-      vscode: visual-studio-code
       kitty: kitty
       libreoffice: libreoffice
       balena-etcher: balenaetcher

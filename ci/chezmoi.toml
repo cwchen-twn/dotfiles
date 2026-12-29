@@ -13,6 +13,6 @@ email = "ci@example.invalid"
 sshKey = "id_ed25519_ci"
 devops = ["kubernetes", "terraform", "docker", "tailscale", "qemu"]
 runtimes = ["node", "go", "java", "rust", "bun", "python"]
-desktop = ["brave", "vscode", "kitty", "libinput-gestures", "libreoffice", "balena-etcher", "calibre", "obsidian", "dbeaver", "fcitx5", "supersonic", "zapfast", "thunderbird"]
+desktop = ["brave", "kitty", "libinput-gestures", "libreoffice", "balena-etcher", "calibre", "obsidian", "dbeaver", "fcitx5", "supersonic", "zapfast", "thunderbird"]
 extras = ["postgres", "openvpn", "openfortivpn", "nordvpn", "nvidia-cuda", "claude-code", "mint"]
 claudeProfiles = ["ci-a", "ci-b"]

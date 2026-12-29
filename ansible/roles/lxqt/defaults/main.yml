@@ -9,7 +9,7 @@ lxqt_desktop_shortcut_files: "{{ ['user-home', 'trash-can', 'computer', 'network
 lxqt_wallpaper: "{{ boottheme_bg.wallpaper
   | default('/usr/share/sddm/themes/sddm-astronaut-theme/Backgrounds/' ~ (boottheme_preset | default('black_hole')) ~ '.png') }}"
 
-# System-wide dark mode: LXQt theme + palette, GTK 3/4, and the freedesktop color-scheme (Brave, VS Code, Electron).
+# System-wide dark mode: LXQt theme + palette, GTK 3/4, and the freedesktop color-scheme (Brave, Electron).
 lxqt_dark: true
 lxqt_dark_palette: Kvantum   # /usr/share/lxqt/palettes/<name>
 
@@ -20,7 +20,6 @@ lxqt_favorites:
   - { app: brave, files: ["{{ home }}/.local/share/applications/brave-browser.desktop", /usr/share/applications/brave-browser.desktop] }
   - { app: thunderbird, files: [/usr/share/applications/thunderbird.desktop] }
   - { app: kitty, files: [/usr/share/applications/kitty.desktop] }
-  - { app: vscode, files: [/usr/share/applications/com.microsoft.VSCode.desktop, /usr/share/applications/code.desktop] }
   - { app: obsidian, files: ["{{ home }}/.local/share/applications/obsidian.desktop"] }
   - { app: dbeaver, files: [/usr/share/applications/dbeaver-ce.desktop] }
   - { app: supersonic, files: ["{{ home }}/.local/share/applications/supersonic.desktop"] }
