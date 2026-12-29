@@ -33,6 +33,11 @@ text or a hashed input changes. A check for state that can drift outside chezmoi
 real file, a file another program edits) goes in a `run_after_` script instead, which runs on every apply, so keep it
 cheap and idempotent. Example: `run_after_39-claude-profiles`.
 
+chezmoi stops at the first script that fails, and records a `run_onchange_` script as done when it exits 0. A part of
+one that may fail without blocking the rest records the failure in a state file and lets the script exit 0; a late
+`run_after_` script retries only that part and exits non-zero while it still fails. Example:
+`run_after_95-optional-apps`, for the desktop apps of `optional_apps` (`ansible/vars/main.yml`).
+
 **Testing a chezmoi change** by hand runs it into a scratch destination with the CI config and a scratch state, never
 this machine's `$HOME`. `$W` is the worktree, `$S` a scratch dir, both absolute:
 

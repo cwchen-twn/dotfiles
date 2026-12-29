@@ -23,11 +23,6 @@
     depth: 1
     force: true
 
-- name: Preset wallpaper exists
-  ansible.builtin.stat: { path: "{{ boottheme_src }}/Backgrounds/{{ boottheme_preset }}.png" }
-  register: boottheme_wallpaper
-  failed_when: not boottheme_wallpaper.stat.exists
-
 # ---------------------------------------------------------------- images (one per screen)
 - name: Backgrounds dir
   ansible.builtin.file: { path: "{{ boottheme_bg_dir }}/src", state: directory, mode: "0755" }
@@ -50,20 +45,8 @@
   loop: "{{ boottheme_images.values() | unique }}"
   loop_control: { label: "{{ item.name }}" }
 
-# Image per screen; a screen without an entry in boottheme_images uses the preset's wallpaper. The lxqt role reads
-# boottheme_bg.wallpaper.
 - name: Image per screen
-  ansible.builtin.set_fact:
-    boottheme_bg: >-
-      {%- set out = {} -%}
-      {%- for screen in ['splash', 'login', 'wallpaper'] -%}
-        {%- if screen in boottheme_images -%}
-          {%- set _ = out.update({screen: boottheme_bg_dir ~ '/' ~ boottheme_images[screen].name ~ '-' ~ boottheme_res ~ '.jpg'}) -%}
-        {%- else -%}
-          {%- set _ = out.update({screen: boottheme_wallpaper.stat.path}) -%}
-        {%- endif -%}
-      {%- endfor -%}
-      {{ out }}
+  ansible.builtin.import_tasks: images.yml
 
 # ---------------------------------------------------------------- login (SDDM)
 - name: SDDM theme files  # noqa: command-instead-of-module  rsync --itemize-changes drives changed_when

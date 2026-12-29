@@ -1,0 +1,8 @@
+---
+# The optional desktop apps of optional_apps (ansible/vars/main.yml), each on its own (optional-app.yml): the selected
+# ones, or retry_apps, the failed ones that ansible/optional-apps.yml tries again. Included by the role's main tasks
+# and by that playbook.
+- name: Optional desktop apps
+  ansible.builtin.include_tasks: optional-app.yml
+  loop: "{{ retry_apps if retry_apps is defined else optional_apps | select('in', desktop) | list }}"
+  loop_control: { loop_var: optional_app }

@@ -1,0 +1,20 @@
+---
+# Image per screen, the boot theme's fact boottheme_bg: a screen without an entry in boottheme_images uses the preset's
+# wallpaper. The lxqt role reads boottheme_bg.wallpaper, so ansible/optional-apps.yml includes this before it (#485).
+- name: Preset wallpaper exists
+  ansible.builtin.stat: { path: "{{ boottheme_src }}/Backgrounds/{{ boottheme_preset }}.png" }
+  register: boottheme_wallpaper
+  failed_when: not boottheme_wallpaper.stat.exists
+
+- name: Image per screen
+  ansible.builtin.set_fact:
+    boottheme_bg: >-
+      {%- set out = {} -%}
+      {%- for screen in ['splash', 'login', 'wallpaper'] -%}
+        {%- if screen in boottheme_images -%}
+          {%- set _ = out.update({screen: boottheme_bg_dir ~ '/' ~ boottheme_images[screen].name ~ '-' ~ boottheme_res ~ '.jpg'}) -%}
+        {%- else -%}
+          {%- set _ = out.update({screen: boottheme_wallpaper.stat.path}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}

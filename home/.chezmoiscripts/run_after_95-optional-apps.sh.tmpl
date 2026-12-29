@@ -1,0 +1,66 @@
+{{- if eq .chezmoi.os "linux" -}}
+#!/usr/bin/env bash
+# The last script (#485): an optional desktop app that setup.yml couldn't install is recorded in failed-apps, so the
+# playbook and the scripts before this one went through. Name those apps and exit non-zero; on a later apply, try them
+# again first. Without a record this does nothing, and asks for no password.
+set -euo pipefail
+state=$HOME/.local/state/dotfiles
+dir=$state/failed-apps
+pid_file=$state/ansible-apply-pid
+# The apps with a record of their own (ansible/vars/main.yml) that are selected on this machine.
+{{- $vars := include (joinPath .chezmoi.workingTree "ansible/vars/main.yml") | fromYaml }}
+selected=" {{ range $vars.optional_apps }}{{ if has . $.desktop }}{{ . }} {{ end }}{{ end }}"
+
+# The recorded apps, one per line. A record of anything else (deselected, unknown) is dropped.
+recorded() {
+    local f app
+    for f in "$dir"/*; do
+        [ -f "$f" ] || continue
+        app=${f##*/}
+        if [[ $app =~ ^[a-z0-9-]+$ && $selected == *" $app "* ]]; then
+            echo "$app"
+        else
+            rm -f -- "$f"
+        fi
+    done
+}
+{{ template "apt-listbugs-pins" }}
+# A recorded app doesn't fail the playbook, so the pins that can explain its failure are printed here.
+report() {
+    print_apt_listbugs_pins
+    echo "Optional apps not installed, or not in the panel yet: ${1//$'\n'/ } (errors above). The next chezmoi apply tries them again." >&2
+}
+
+# run_onchange_after_10-ansible records the chezmoi process that ran the playbook: in that same apply the apps have
+# just failed, and another attempt would only repeat the timeout and the password prompt.
+same_apply=
+if [ -f "$pid_file" ]; then
+    [ "$(cat "$pid_file")" != "$PPID" ] || same_apply=1
+    rm -f -- "$pid_file"
+fi
+apps=$(recorded)
+[ -n "$apps" ] || exit 0
+if [ -n "$same_apply" ]; then
+    report "$apps"
+    exit 1
+fi
+command -v ansible-playbook >/dev/null 2>&1 || {
+    report "$apps"
+    exit 1
+}
+{{ template "github-token" }}
+cd {{ joinPath .chezmoi.workingTree "ansible" | quote }}
+echo "Trying the optional apps that failed again: ${apps//$'\n'/ }"
+list=
+for app in $apps; do list="$list${list:+,}\"$app\""; done
+status=0
+ansible-playbook optional-apps.yml --ask-become-pass \
+    -e {{ dict "devops" .devops "runtimes" .runtimes "desktop" .desktop "extras" .extras | toJson | quote }} \
+    -e "{\"retry_apps\": [$list]}" || status=$?
+apps=$(recorded)
+if [ -n "$apps" ]; then
+    report "$apps"
+    exit 1
+fi
+exit "$status"
+{{ end -}}

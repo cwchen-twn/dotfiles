@@ -1,0 +1,14 @@
+# apt-listbugs pins a package with an RC bug at -30000 and aborts the install; later runs then fail with
+# "no available installation candidate", which doesn't name it. Print the file as it is, so a format change can't hide a pin.
+print_apt_listbugs_pins() {
+    local pins=/etc/apt/preferences.d/apt-listbugs
+    [ -s "$pins" ] || return 0
+    {
+        echo
+        echo "apt-listbugs pinned these packages (RC bugs), and a pinned package has no install candidate:"
+        echo "--- $pins"
+        cat "$pins"
+        echo "---"
+        echo "To clear a pin: wait for the daily apt-listbugs job once the bug is fixed, or read the bug and delete the stanza."
+    } >&2
+}

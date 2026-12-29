@@ -59,6 +59,11 @@ anonymous requests/h; with the login they use `gh auth token`), apply the dotfil
 `mise install`, fisher, the ssh-agent unit, and the Claude plugins/MCP servers. Finally, create this machine's SSH key
 if it's missing.
 
+A desktop app downloaded from its own releases (libinput-gestures, DBeaver, ZapFast, Obsidian; Linux) doesn't block the
+rest when its download or install fails: the playbook and the other scripts finish, `chezmoi apply` then names the app
+and exits non-zero, and the next apply tries just that app again (`ansible/optional-apps.yml`), then, if it
+installed, adds it to the LXQt panel and menu.
+
 Afterwards: log out and back in (login shell, groups, desktop settings), then run `register-ssh-key` (fish). It logs in
 to `gh`, `glab` and `tea` where needed and uploads the key. If you skipped the GitHub login and a step hit the rate
 limit: `gh auth login`, then `chezmoi apply` (re-runs only what changed or failed).

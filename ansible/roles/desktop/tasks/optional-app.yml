@@ -1,0 +1,31 @@
+---
+# One optional desktop app that is downloaded directly (#485): a failed download or install is recorded in
+# failed_apps_dir and the play goes on, so the later roles and chezmoi scripts still run.
+# run_after_95-optional-apps.sh then names the recorded apps, and tries them again on the next apply.
+- name: "Optional app: {{ optional_app }}"
+  block:
+    - name: "Install {{ optional_app }}"
+      ansible.builtin.include_tasks: "apps/{{ optional_app }}.yml"
+    - name: An app was installed
+      ansible.builtin.set_fact:
+        optional_apps_installed: "{{ optional_apps_installed | default([]) + [optional_app] }}"
+    # A retry (ansible/optional-apps.yml) removes the record itself, once the lxqt role has listed the app too.
+    - name: Not a failed app
+      ansible.builtin.file: { path: "{{ failed_apps_dir }}/{{ optional_app }}", state: absent }
+      become: false
+      when: retry_apps is not defined
+  rescue:
+    - name: Optional app failed
+      ansible.builtin.debug:
+        msg: >-
+          {{ optional_app }} failed at "{{ ansible_failed_task.name }}":
+          {{ ansible_failed_result.msg | default('see the error above') }}
+    - name: Failed apps dir
+      ansible.builtin.file: { path: "{{ failed_apps_dir }}", state: directory, mode: "0755" }
+      become: false
+    - name: Record the failed app
+      ansible.builtin.copy:
+        dest: "{{ failed_apps_dir }}/{{ optional_app }}"
+        content: "{{ ansible_failed_task.name }}\n"
+        mode: "0644"
+      become: false

@@ -1,0 +1,9 @@
+---
+# Fails unless the package deb_package is installed and configured: after a failed postinst, `apt: deb:` finds the
+# version there and succeeds, and the app's failure record would go (#485).
+- name: "Installed and configured: {{ deb_package }}"
+  ansible.builtin.command: "dpkg-query --show --showformat=${db:Status-Status} {{ deb_package }}"
+  register: deb_status
+  changed_when: false
+  failed_when: deb_status.stdout != 'installed'
+  when: not ansible_check_mode

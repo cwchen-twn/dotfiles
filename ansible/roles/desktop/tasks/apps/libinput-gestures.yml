@@ -1,0 +1,39 @@
+---
+# Not packaged in Debian/Ubuntu. Gestures: ~/.config/libinput-gestures.conf; started from
+# ~/.config/autostart/libinput-gestures.desktop (both chezmoi). Bump gestures_version to upgrade. The stamp is written
+# only after `make install`: a clone that moved to a new tag and then failed to install is installed by the next run.
+- name: Libinput-gestures at the wanted tag
+  vars:
+    gestures_version: "2.81"
+    gestures_stamp: /usr/local/src/libinput-gestures.installed
+  block:
+    - name: Clone libinput-gestures
+      ansible.builtin.git:
+        repo: https://github.com/bulletmark/libinput-gestures.git
+        dest: /usr/local/src/libinput-gestures
+        version: "{{ gestures_version }}"
+        force: true
+    - name: Installed libinput-gestures version
+      ansible.builtin.slurp: { src: "{{ gestures_stamp }}" }
+      register: gestures_installed
+      failed_when: false # no stamp yet
+    - name: Install libinput-gestures
+      when: >-
+        gestures_installed.content | default('') | b64decode | trim != gestures_version
+        or not ('/usr/bin/libinput-gestures' is file)
+      block:
+        - name: Make install
+          ansible.builtin.command: make install
+          args: { chdir: /usr/local/src/libinput-gestures }
+          changed_when: true
+        # Upstream's setup script exits 0 even when a file couldn't be written.
+        - name: The installed file is the clone's
+          ansible.builtin.command: cmp /usr/local/src/libinput-gestures/libinput-gestures /usr/bin/libinput-gestures
+          changed_when: false
+        - name: Record the installed version
+          ansible.builtin.copy:
+            dest: "{{ gestures_stamp }}"
+            content: "{{ gestures_version }}\n"
+            mode: "0644"
+- name: User in input group
+  ansible.builtin.user: { name: "{{ user }}", groups: input, append: true }

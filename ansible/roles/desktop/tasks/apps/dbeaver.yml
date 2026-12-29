@@ -1,0 +1,35 @@
+---
+# The .deb is ~137 MB, and `apt: deb: <URL>` downloads it before it compares versions: ask GitHub for the latest
+# releases first, and download only when dbeaver-ce isn't installed or is older (dbeaver-choose.yml).
+- name: DBeaver CE (amd64 only)
+  when: arch_deb == 'amd64'
+  block:
+    - name: DBeaver releases
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/dbeaver/dbeaver/releases?per_page=10
+        headers: "{{ github_api_headers }}"
+        return_content: true
+      register: dbeaver_rel
+      become: false
+    - name: Installed DBeaver
+      ansible.builtin.command: dpkg-query --show --showformat='${db:Status-Status} ${Version}' dbeaver-ce
+      register: dbeaver_installed
+      changed_when: false
+      failed_when: false
+      check_mode: false # read-only probe
+    - name: Choose the DBeaver .deb
+      ansible.builtin.include_tasks: ../dbeaver-choose.yml
+    - name: Download and install DBeaver
+      when: dbeaver_wanted
+      block:
+        - name: Download DBeaver .deb
+          ansible.builtin.get_url:
+            url: "{{ dbeaver_deb.browser_download_url }}"
+            dest: /var/cache/dbeaver-ce.deb
+            checksum: "{{ dbeaver_deb.digest }}"
+            mode: "0644"
+        - name: Install DBeaver .deb
+          ansible.builtin.apt: { deb: /var/cache/dbeaver-ce.deb }
+    - name: DBeaver is installed
+      ansible.builtin.include_tasks: ../deb-installed.yml
+      vars: { deb_package: dbeaver-ce }

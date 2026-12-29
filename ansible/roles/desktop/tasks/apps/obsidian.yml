@@ -1,0 +1,40 @@
+---
+- name: Obsidian, in the user's home
+  become: false
+  block:
+    - name: Latest Obsidian release
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest
+        headers: "{{ github_api_headers }}"
+        return_content: true
+      register: obsidian_rel
+    # No mode: chezmoi also manages ~/.local/share/applications (umask 0775); forcing 0755 here made the two
+    # flip it back and forth and chezmoi ask "has changed since chezmoi last wrote it".
+    - name: Applications dirs  # noqa: risky-file-permissions  mode left to chezmoi, see comment above
+      ansible.builtin.file: { path: "{{ item }}", state: directory }
+      loop: ["{{ home }}/Applications", "{{ home }}/.local/share/applications"]
+    - name: Download AppImage
+      ansible.builtin.get_url:
+        url: "{{ obsidian_rel.json.assets | selectattr('name', 'match', '^Obsidian-[0-9.]+\\.AppImage$') | map(attribute='browser_download_url') | first }}"
+        dest: "{{ home }}/Applications/Obsidian.AppImage"
+        mode: "0755"
+    - name: Link into ~/.local/bin
+      ansible.builtin.file:
+        src: "{{ home }}/Applications/Obsidian.AppImage"
+        dest: "{{ home }}/.local/bin/obsidian"
+        state: link
+        force: true
+    - name: Menu entry (Papirus ships the obsidian icon)
+      ansible.builtin.copy:
+        dest: "{{ home }}/.local/share/applications/obsidian.desktop"
+        mode: "0644"
+        content: |
+          [Desktop Entry]
+          Type=Application
+          Name=Obsidian
+          Comment=Knowledge base
+          Exec={{ home }}/Applications/Obsidian.AppImage %U
+          Icon=obsidian
+          Terminal=false
+          Categories=Office;
+          MimeType=x-scheme-handler/obsidian;
