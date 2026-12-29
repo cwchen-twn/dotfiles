@@ -141,9 +141,10 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
     black), so there are no desktop icons: right-click on the desktop opens an app menu instead
     (`~/.config/labwc/menu.xml`, apps by category from labwc-menu-generator).
   - System monitor on the desktop: three Conky windows under all other windows. Right: CPU (per core, temperature, top
-    apps) and memory (swap, top apps). Left: disk and network I/O, GPU busy % and battery draw in watts. Middle: the
-    to-do window, what's due by Today, Next Week, Later and Someday, read from `~/.local/share/calendars/`. Hide with
-    `pkill conky`, restart with `conky-desktop`.
+    apps) and memory (swap, top apps; the swap file shows only while it is in use). Left: disk and network I/O, the
+    connected Wi-Fi network's name, GPU busy % and battery draw in watts. Middle: the to-do window, what's due by Today,
+    Next Week, Later and Someday, read from `~/.local/share/calendars/`. Hide with `pkill conky`, restart with
+    `conky-desktop`.
     The windows stay on the laptop panel: kanshi restarts Conky on every plug/unplug, and `conky-desktop` first moves
     the cursor to the panel (wlrctl), since labwc opens Conky on the monitor nearest the cursor.
     - **Where it comes from:** the release of
