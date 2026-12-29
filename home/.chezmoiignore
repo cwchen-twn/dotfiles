@@ -73,6 +73,9 @@
 .claude/skills/mint
 {{ end }}
 
+# Python's caches, written beside the helpers that tests import from the source (never deployed)
+**/__pycache__
+
 # Claude Code runtime state: never managed
 .claude/.credentials.json
 .claude/history.jsonl
