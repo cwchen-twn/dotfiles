@@ -49,11 +49,17 @@
       "groupName": "gitleaks"
     },
     {
-      "description": "mise itself is pinned twice: in the chezmoi install script (annotation, github-releases) and as jdx/mise-action's version: input in the CI workflow (read natively by the github-actions manager, github-release-attachments, packageName jdx/mise). One PR moves both, so the machines and CI run the same mise.",
+      "description": "Our own CI image, the container of the ci job (github-actions manager). Tagging it is already a decision, so its PR comes at once and alone, a major too, but never merges itself. Gitea's registry gives no release timestamp, so stable's minimumReleaseAge would hold a new tag for good. The PR's own CI runs in the new image.",
       "matchPackageNames": [
-        "jdx/mise"
+        "git.chenantunez.com/cwchen-twn/dotfiles-ci"
       ],
-      "groupName": "mise"
+      "minimumReleaseAge": null,
+      "schedule": [
+        "at any time"
+      ],
+      "groupName": null,
+      "dependencyDashboardApproval": false,
+      "automerge": false
     }
   ]
 }

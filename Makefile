@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image test/release
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
@@ -143,6 +143,11 @@ test/thunderbird-save:
 .PHONY: test/ci-image
 test/ci-image:
 	scripts/ci-image-test.sh
+
+##test/release: release.sh tags after a Renovate-only change and without one, previews without tagging, and refuses an existing tag
+.PHONY: test/release
+test/release:
+	scripts/release-test.sh
 
 # The CI image (ci/Dockerfile). CI_IMAGE names what is built, and what a release tag's run pushes from.
 CI_IMAGE ?= dotfiles-ci:local

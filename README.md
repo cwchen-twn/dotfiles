@@ -321,7 +321,8 @@ Stability first: one reviewed batch a month, not a stream of PRs.
 
 | What | How it moves |
 |---|---|
-| This repo's pins: `mise.toml` (the gate's tools), pre-commit revs, CI actions, mise in CI, `rtk` and the neovim minor in the global mise config | **Renovate**, preset `renovate-config:stable` (`renovate.json`): one grouped PR "monthly tool updates" on the 1st, releases at least 14 days old; majors only after a tick on the Dependency Dashboard issue; nothing merges itself |
+| This repo's pins: `mise.toml` (the gate's tools), pre-commit revs, CI actions, mise itself, `rtk` and the neovim minor in the global mise config | **Renovate**, preset `renovate-config:stable` (`renovate.json`): one grouped PR "monthly tool updates" on the 1st, releases at least 14 days old; majors only after a tick on the Dependency Dashboard issue; nothing merges itself |
+| The CI image (`dotfiles-ci`, `ci/Dockerfile`) | A `vX.Y.Z` tag builds it, then Renovate opens a PR for `ci.yaml` at its next run; when to tag: `CLAUDE.md`, "The CI image" |
 | `latest` entries in `~/.config/mise/config.toml` | `mise up` on each machine |
 | nvim plugins (`lazy-lock.json`) and Mason's packages | `make nvim/update` (Lazy sync, Mason upgrade, `lazy-lock.json` copied back here). Renovate can't read them; its monthly PR is the reminder |
 | apt packages | below |

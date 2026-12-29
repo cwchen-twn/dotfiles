@@ -1,14 +1,15 @@
-# The gate on every PR and on main: install Ansible (apt) and the pinned tools (mise.toml), then `make audit`.
-# CI runs nothing that isn't a make target.
+# The gate on every PR and on main: `make audit`, inside dotfiles-ci. CI runs nothing that isn't a make target.
 #
-# The job runs on debian:forky, the release the machines track, so the ansible and ansible-lint that check the playbook
-# are the packages that run it there. Debian's ansible bundles the collections: nothing comes from Galaxy (#473).
+# dotfiles-ci (ci/Dockerfile) is debian:forky, the release the machines track, with its ansible and ansible-lint, every
+# mise.toml tool and pre-commit's hook environments, so a run installs nothing. ci-image.yaml publishes it for a version
+# tag; when to tag a new one is in CLAUDE.md, "The CI image". `mise install` still runs first: a no-op when the image
+# matches mise.toml, and just the difference when a PR bumps a pin there, so CI tests those pins at once. mise itself
+# and Ansible are the image's.
 #
 # Runner facts (labels: catopia/hcloud#212):
-#   * `linux` is the runner pool, off the VPS. Its own image is node:22-bookworm; `container:` replaces it, and
-#     plain Debian has no node (JavaScript actions need it), git, make or curl: the first step installs them.
+#   * `linux` is the runner pool, off the VPS. Runners never force-pull: a version tag never moves, so a cached copy is
+#     the right one.
 #   * Checkout uses the public name: the in-cluster Service does not exist from the pool.
-#   * There is no cache server, so mise downloads the tools on every run.
 
 name: ci
 
@@ -22,26 +23,22 @@ jobs:
   audit:
     runs-on: linux
     container:
-      image: debian:forky
+      image: git.chenantunez.com/cwchen-twn/dotfiles-ci:v1.0.0 # Renovate opens a PR for a newer tag
     steps:
-      - name: Install Ansible and what the actions and the gate need
-        run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            nodejs git make curl ca-certificates ansible ansible-lint
-
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # gitleaks scans the whole history
 
-      - name: Install the pinned tools
-        uses: jdx/mise-action@v5.2.10
-        with:
-          version: 2026.12.6 # mise itself; the pin in home/.chezmoiscripts/run_before_01-install-mise.sh.tmpl
-          cache: false
-          # the default is the Gitea job token, which api.github.com rejects (401); mise downloads anonymously
-          github_token: ""
+      - name: Pinned tools
+        env:
+          # a no-scope github.com token (user-level secret), for what mise has to fetch when a PR bumps a pin:
+          # api.github.com rejects the Gitea job token (401) and limits anonymous calls
+          MISE_GITHUB_TOKEN: ${{ secrets.GH_PUBLIC_TOKEN }}
+        run: |
+          # checkout's safe.directory does not outlive its step, and git runs later (gitleaks, pre-commit)
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mise install
 
       - name: make audit
         run: make audit

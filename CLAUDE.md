@@ -74,6 +74,19 @@ When apt-listbugs blocks a package a role installs, or the package is on the aut
    unblocks RC bugs or holds a version back on every machine. A package that's really needed stays held until the bug
    is fixed, and that decision goes to the user.
 
+## The CI image
+
+CI runs in `dotfiles-ci:vX.Y.Z` (`ci/Dockerfile`), which a version tag builds and publishes. Tag a new version
+(`make release`, on a `main` commit whose CI passed):
+
+- after the monthly Renovate PR is merged, or any change to `ci/Dockerfile`, `mise.toml`, `.pre-commit-config.yaml` or
+  mise's pin. Until then CI still tests the new `mise.toml` pins and hooks, but downloads them on every run;
+- when apt's Ansible should move: between tags CI keeps the image's `ansible` and `ansible-lint`, while the machines may
+  get newer ones from apt.
+
+Then merge Renovate's PR that moves `ci.yaml` to the new tag; it never merges itself. If Debian testing has dropped the
+packages, the existing image keeps working, but a new one can't be built.
+
 ## Git profile
 
 Overrides for the shared `git-flow` skill (`home/dot_config/agents/skills/git-flow`):
