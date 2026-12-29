@@ -79,6 +79,11 @@ local function category(lhs, grp)
 	return ({ g = "goto / g-commands", ["["] = "prev", ["]"] = "next", z = "folds / view" })[first] or "general"
 end
 
+-- gitsigns' maps are buffer-local like the language server's, but belong with their which-key group
+local function is_hunk_key(m)
+	return norm(m.lhs):find("^ gh") ~= nil or (m.desc or ""):find("Hunk") ~= nil
+end
+
 local MODES = { n = "normal", x = "visual", i = "insert", t = "terminal" }
 
 -- lazy.nvim keys declared with `ft =` exist only as buffer-local maps in buffers of that filetype, so a live scan of
@@ -131,7 +136,8 @@ local function collect(bufnr)
 		if bufnr then -- buffer-local first: LSP and git hunk keys override globals of the same name
 			for _, m in ipairs(vim.api.nvim_buf_get_keymap(bufnr, mode)) do
 				if not from_spec[mode .. "\0" .. norm(m.lhs)] then
-					add(m, mode, #vim.lsp.get_clients({ bufnr = bufnr }) > 0 and "lsp" or nil)
+					local lsp = #vim.lsp.get_clients({ bufnr = bufnr }) > 0 and not is_hunk_key(m)
+					add(m, mode, lsp and "lsp" or nil)
 				end
 			end
 		end
@@ -790,8 +796,8 @@ function M.open()
 	vim.ui.open(neovim_page())
 end
 
--- For chezmoi/scripts: load everything LazyVim loads lazily, attach a language server to a scratch Lua file so its
--- keys are included, write the file, quit.
+-- For chezmoi/scripts: load everything LazyVim loads lazily, attach a language server and gitsigns to a scratch Lua
+-- file so their keys are included, write the file, quit.
 function M.headless()
 	-- `-c` runs before VimEnter, and which-key only registers its groups after startup: wait for it
 	if vim.v.vim_did_enter == 0 then
@@ -805,19 +811,33 @@ function M.headless()
 	end
 	vim.api.nvim_exec_autocmds("User", { pattern = "VeryLazy" })
 	vim.wait(1500) -- which-key and LazyVim's keymaps load on VeryLazy
-	local tmp = vim.fn.tempname() .. ".lua"
+	-- tracked in a throwaway repo: gitsigns sets its keys only on files git knows
+	local dir = vim.fn.tempname()
+	local tmp = dir .. "/keys.lua"
+	vim.fn.mkdir(dir, "p")
 	vim.fn.writefile({ "local x = 1", "return x" }, tmp)
+	for _, args in ipairs({ { "init", "-q" }, { "add", "keys.lua" } }) do
+		pcall(function()
+			vim.system(vim.list_extend({ "git", "-C", dir }, args)):wait()
+		end)
+	end
 	vim.cmd("edit " .. vim.fn.fnameescape(tmp))
 	local buf = vim.api.nvim_get_current_buf()
 	vim.wait(30000, function()
 		return #vim.lsp.get_clients({ bufnr = buf }) > 0
 	end, 500)
-	vim.wait(1000) -- let LspAttach handlers set their keys
+	local has_hunks = vim.wait(5000, function()
+		return vim.b[buf].gitsigns_status_dict ~= nil
+	end, 100)
+	vim.wait(1000) -- let LspAttach and gitsigns' on_attach set their keys
 	local path, n, err = M.write(buf)
+	if not has_hunks then
+		err = (err and err .. "; " or "") .. "git hunks: gitsigns didn't attach"
+	end
 	-- one line: the chezmoi script keeps only the last
 	local note = err and (" (keys not listed: " .. err:gsub("\n", " ") .. ")") or ""
 	io.stdout:write(string.format("cheat sheet: %d mappings -> %s%s\n", n, path, note))
-	vim.fn.delete(tmp)
+	vim.fn.delete(dir, "rf")
 	vim.cmd("qa!")
 end
 

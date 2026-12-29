@@ -25,6 +25,9 @@ end
 -- what is still running after 2 s (a no-op for a server that has exited)
 keymap.set("n", "<leader>rs", function()
 	local clients = vim.lsp.get_clients({ bufnr = 0 })
+	if #clients == 0 then
+		return vim.notify("No language server attached to this buffer", vim.log.levels.WARN)
+	end
 	vim.cmd("lsp restart")
 	vim.defer_fn(function()
 		for _, client in ipairs(clients) do
