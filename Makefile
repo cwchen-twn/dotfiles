@@ -37,11 +37,11 @@ tidy: $(addsuffix /tidy,$(STACKS))
 
 ##lint: Static checks (read-only)
 .PHONY: lint
-lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/rules-index lint/labwc-keys lint/hygiene
+lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/rules-index lint/labwc-keys lint/no-log lint/hygiene
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image test/release test/git-install test/tag-push-guard test/ask-rules test/mem-stat test/dbeaver-choice test/ini-settings test/optional-apps
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image test/release test/git-install test/tag-push-guard test/ask-rules test/mem-stat test/dbeaver-choice test/ini-settings test/optional-apps test/no-log
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
@@ -167,12 +167,17 @@ test/dbeaver-choice:
 ##test/ini-settings: The ini_settings module leaves the files community.general.ini_file left, on captures of the managed ones, edge cases and random files, and runs through Ansible (with ansible-playbook's own Python)
 .PHONY: test/ini-settings
 test/ini-settings:
-	ANSIBLE_PLAYBOOK=$(ANSIBLE_BIN)/ansible-playbook "$$(sed -n '1s/^#! *//p' $(ANSIBLE_BIN)/ansible-playbook)" -I scripts/test_ini_settings.py
+	ANSIBLE_PLAYBOOK=$(ANSIBLE_BIN)/ansible-playbook $(ANSIBLE_PYTHON) -I scripts/test_ini_settings.py
 
 ##test/optional-apps: A failed optional app is recorded and the play goes on; chezmoi apply names it, retries only it and clears the record (real chezmoi, stub ansible-playbook)
 .PHONY: test/optional-apps
 test/optional-apps:
 	ANSIBLE_PLAYBOOK=$(ANSIBLE_BIN)/ansible-playbook python3 -I scripts/test_optional_apps.py
+
+##test/no-log: The no_log check passes the real tree and fails each way a task could log the GitHub token (with ansible-playbook's own Python)
+.PHONY: test/no-log
+test/no-log:
+	$(ANSIBLE_PYTHON) -I scripts/test_ansible_no_log.py
 
 ##test/ci-image: ci-image.sh reads one mise pin, keeps tokens out of arguments and pushes only a new vX.Y.Z tag
 .PHONY: test/ci-image
@@ -264,6 +269,11 @@ lint/rules-index:
 lint/labwc-keys:
 	scripts/check-labwc-keys.py
 
+##lint/no-log: Every Ansible task that holds the GitHub token has no_log: true, so it stays out of the system journal
+.PHONY: lint/no-log
+lint/no-log:
+	$(ANSIBLE_PYTHON) -I scripts/check-ansible-no-log.py
+
 ##lint/hygiene: pre-commit-hooks file checks on every file (whitespace, EOF, YAML/JSON/TOML, keys)
 .PHONY: lint/hygiene
 lint/hygiene:
@@ -331,6 +341,8 @@ ANSIBLE_BIN         := /usr/bin
 ANSIBLE_INSTALL     := sudo apt install ansible ansible-lint
 ANSIBLE_COLLECTIONS :=
 endif
+# The Python that runs that ansible-playbook, from its shebang: it has the libraries Ansible uses, PyYAML among them.
+ANSIBLE_PYTHON = "$$(sed -n '1s/^\#! *//p' $(ANSIBLE_BIN)/ansible-playbook)"
 # The config is named because Ansible ignores an ansible.cfg found in a world-writable directory, as CI's checkout is.
 .PHONY: ansible/tidy ansible/lint ansible/test
 ansible/tidy:

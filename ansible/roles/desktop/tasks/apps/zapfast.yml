@@ -10,6 +10,7 @@
     return_content: true
   register: zapfast_rel
   become: false
+  no_log: true
 - name: Newest ZapFast .deb
   ansible.builtin.set_fact:
     zapfast_deb: "{{ zapfast_rel.json | rejectattr('prerelease') | map(attribute='assets') | flatten

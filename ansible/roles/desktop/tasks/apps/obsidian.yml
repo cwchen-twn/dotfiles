@@ -8,6 +8,7 @@
         headers: "{{ github_api_headers }}"
         return_content: true
       register: obsidian_rel
+      no_log: true
     # No mode: chezmoi also manages ~/.local/share/applications (umask 0775); forcing 0755 here made the two
     # flip it back and forth and chezmoi ask "has changed since chezmoi last wrote it".
     - name: Applications dirs  # noqa: risky-file-permissions  mode left to chezmoi, see comment above

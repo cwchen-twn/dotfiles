@@ -11,6 +11,7 @@
         return_content: true
       register: dbeaver_rel
       become: false
+      no_log: true
     - name: Installed DBeaver
       ansible.builtin.command: dpkg-query --show --showformat='${db:Status-Status} ${Version}' dbeaver-ce
       register: dbeaver_installed

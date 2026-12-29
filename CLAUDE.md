@@ -16,8 +16,9 @@ that runs it. Run `make help` for the full list.
 - `make init`: install the pinned tools and the pre-commit hooks (once per clone).
 - `make tidy`: format scripts (shfmt), fish, Lua (stylua), Python (ruff) and Markdown.
 - `make lint`: shellcheck, shfmt, fish, stylua, ruff, ansible-lint, markdownlint, actionlint, the public-repo check,
-  the size budgets and rules index of the agent config (README "Agent config layers") and the pre-commit file checks.
-  chezmoi templates are rendered first (`build/rendered/`) and linted as output.
+  the `no_log: true` of the Ansible tasks that hold the GitHub token, the size budgets and rules index of the agent
+  config (README "Agent config layers") and the pre-commit file checks. chezmoi templates are rendered first
+  (`build/rendered/`) and linted as output.
 - `make test`: dry-run `chezmoi apply` of the whole source state into an empty directory, every option selected
   (`ci/chezmoi.toml`), the budget and rules-index checks' mutation tests, and a check that every stack snippet in the
   makefile skill's `templates/` has a rule for each contract target `Makefile.base` fans out.

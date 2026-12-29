@@ -12,6 +12,7 @@ import json
 import os
 import pathlib
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -45,8 +46,8 @@ PLAY = """
   connection: local
   gather_facts: false
   vars:
-    optional_apps: [works, breaks, unselected]
-    desktop: [works, breaks]
+    optional_apps: [works, breaks, secret, unselected]
+    desktop: [works, breaks, secret]
   tasks:
     - ansible.builtin.include_tasks: tasks/optional-apps.yml
     - ansible.builtin.copy: { dest: "{{ went_on }}", content: "yes", mode: "0644" }
@@ -64,19 +65,39 @@ class Wrapper(unittest.TestCase):
             (tmp / "tasks/apps/breaks.yml").write_text(
                 "- name: Download it\n  ansible.builtin.command: /nonexistent\n  changed_when: false\n"
             )
-            (tmp / "play.yml").write_text(PLAY)
+            # Nothing listens there once the socket is closed.
+            with socket.socket() as closed:
+                closed.bind(("127.0.0.1", 0))
+                port = closed.getsockname()[1]
+            # The real header, from a token with a newline inside: Python's error for such a header quotes it.
+            definitions = (ROOT / "ansible/vars/main.yml").read_text().splitlines()
+            (headers,) = [line for line in definitions if line.startswith("github_api_headers:")]
+            (tmp / "tasks/apps/secret.yml").write_text(
+                "- name: Ask for releases\n  ansible.builtin.uri:\n"
+                f"    url: http://127.0.0.1:{port}/\n    use_proxy: false\n"
+                '    headers: "{{ github_api_headers }}"\n'
+                "  no_log: true\n"
+            )
+            self.assertEqual(PLAY.count("  tasks:\n"), 1)
+            (tmp / "play.yml").write_text(PLAY.replace("  tasks:\n", f"    {headers}\n  tasks:\n"))
             failed = tmp / "state/failed-apps"
             failed.mkdir(parents=True)
             (failed / "works").write_text("an earlier run\n")
             env = dict(os.environ, ANSIBLE_HOME=str(tmp / "a"), ANSIBLE_LOCAL_TEMP=str(tmp / "a/tmp"))
-            env.update(ANSIBLE_REMOTE_TEMP=str(tmp / "a/remote"))
+            env.update(ANSIBLE_REMOTE_TEMP=str(tmp / "a/remote"), GITHUB_TOKEN="fakefirst\nfakesecond")
             command = [PLAYBOOK, "-i", "localhost,", "-e", f"failed_apps_dir={failed}", "-e", f"went_on={tmp}/went-on"]
             command += ["-e", "ansible_python_interpreter={{ ansible_playbook_python }}", str(tmp / "play.yml")]
             play = run(command, env, cwd=tmp)
             self.assertEqual(play.returncode, 0, play.stdout + play.stderr)
-            self.assertEqual(sorted(p.name for p in failed.iterdir()), ["breaks"])
+            self.assertEqual(sorted(p.name for p in failed.iterdir()), ["breaks", "secret"])
             self.assertEqual((failed / "breaks").read_text(), "Download it\n")
             self.assertIn('breaks failed at \\"Download it\\"', play.stdout)
+            self.assertIn('secret failed at \\"Ask for releases\\": Status code was -1', play.stdout)
+            self.assertIn("Connection refused", play.stdout)
+            # Ansible's own line is censored, so no_log was in effect when the message above got the error.
+            self.assertIn("'no_log: true' was specified", play.stdout)
+            for part in env["GITHUB_TOKEN"].split():
+                self.assertNotIn(part, play.stdout + play.stderr)
             self.assertTrue((tmp / "went-on").exists())
 
     def test_each_optional_app_has_its_tasks(self):
