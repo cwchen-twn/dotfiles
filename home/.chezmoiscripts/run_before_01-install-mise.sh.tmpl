@@ -2,7 +2,8 @@
 # mise manages all non-apt CLI tools; installed to ~/.local/bin by the official installer (mise.run), at the version
 # pinned below. The pin is the one place the dotfiles own for mise itself: Renovate bumps it together with the CI
 # pin (.gitea/workflows/ci.yaml, mise-action's version:), so a local check of mise behaviour means what it means
-# in CI. It runs on every apply (run_before_, not run_onchange_): the binary can drift outside chezmoi (a manual
+# in CI. The CI image's build reads this pin too (scripts/ci-image.sh), and takes no other form of the line.
+# It runs on every apply (run_before_, not run_onchange_): the binary can drift outside chezmoi (a manual
 # `mise self-update`), and at the pin it only reads `mise --version` and exits, downloading nothing.
 #
 # A fresh machine gets the installer at that version; an install the installer made is moved with

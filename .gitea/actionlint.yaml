@@ -1,0 +1,5 @@
+# Runner labels actionlint would otherwise reject as unknown (linux is built in). The Makefile passes this file with
+# -config-file, because actionlint only looks under .github/ by itself.
+self-hosted-runner:
+  labels:
+    - histesting

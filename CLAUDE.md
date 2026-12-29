@@ -22,6 +22,8 @@ that runs it. Run `make help` for the full list.
   (`ci/chezmoi.toml`), the budget and rules-index checks' mutation tests, and a check that every stack snippet in the
   makefile skill's `templates/` has a rule for each contract target `Makefile.base` fans out.
 - `make audit`: the gate, `lint` + `test` + gitleaks over the history. Never bypassed.
+- `make ci/image`: build the CI image (`ci/Dockerfile`, tools only) as `dotfiles-ci:local`.
+- `make release version=X.Y.Z summary="…"`: preview the tag; `confirm=yes` pushes it, and CI publishes the image.
 - `make apply/dry`: what `chezmoi apply` would change on this machine.
 
 ## chezmoi scripts
@@ -81,7 +83,8 @@ issue-first: yes                 # every change: issue -> <issue>-<slug> branch 
 branch: <issue>-<slug>
 merge: fast-forward-only
 commit-style: .claude/skills/commit-style
-tags: none
+tags: vX.Y.Z                     # make release; the tag's CI pushes the image, no release page
+image: git.chenantunez.com/cwchen-twn/dotfiles-ci  # CI pushes it on tags only (.gitea/workflows/ci-image.yaml)
 gate: make audit                 # pre-commit hook and Gitea Actions (.gitea/workflows/ci.yaml)
 deploy: chezmoi apply on each machine (scripts in home/.chezmoiscripts rerun when their inputs change)
 ```

@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
@@ -138,6 +138,30 @@ test/keys:
 .PHONY: test/thunderbird-save
 test/thunderbird-save:
 	scripts/thunderbird-save-test.sh
+
+##test/ci-image: ci-image.sh reads one mise pin, keeps tokens out of arguments and pushes only a new vX.Y.Z tag
+.PHONY: test/ci-image
+test/ci-image:
+	scripts/ci-image-test.sh
+
+# The CI image (ci/Dockerfile). CI_IMAGE names what is built, and what a release tag's run pushes from.
+CI_IMAGE ?= dotfiles-ci:local
+
+##ci/image: Build the CI image and print its tool versions (CI_IMAGE names it)
+.PHONY: ci/image ci/image/push
+ci/image:
+	scripts/ci-image.sh build "$(CI_IMAGE)"
+
+##ci/image/push: In a vX.Y.Z tag's CI run, push CI_IMAGE to the registry under that version, never over an existing one
+ci/image/push:
+	scripts/ci-image.sh push "$(CI_IMAGE)"
+
+# ---- release: the tag only; CI builds and pushes the image (.gitea/workflows/ci-image.yaml) ----
+##release: Preview the vX.Y.Z tag, and with confirm=yes tag main and push (version=X.Y.Z summary="...")
+.PHONY: release
+release:
+	@test -n "$(version)" || { echo 'usage: make release version=X.Y.Z summary="..." [confirm=yes]'; exit 1; }
+	./scripts/release.sh "$(version)" "$(summary)" "$(confirm)"
 
 ##audit: The gate run by pre-commit and CI - lint + test + secret scan of the whole history
 .PHONY: audit
@@ -302,4 +326,4 @@ chezmoi/test:
 workflows/tidy workflows/test:
 	@:
 workflows/lint:
-	actionlint .gitea/workflows/*.yaml
+	actionlint -config-file .gitea/actionlint.yaml .gitea/workflows/*.yaml

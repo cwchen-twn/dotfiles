@@ -1,0 +1,73 @@
+# Build dotfiles-ci, the image for CI (ci/Dockerfile: tools only, no repo code), and push it to Gitea's registry for a
+# release tag. CI runs nothing that isn't a make target.
+#
+#   push of a vX.Y.Z tag (`make release`)      -> build, then push :vX.Y.Z (a version the registry has is refused)
+#   pull request touching the image's inputs   -> build only, nothing pushed
+#
+# Runner facts:
+#   * runs-on: histesting, as the other repos' image builds. The job installs the Docker CLI and buildx plugin from
+#     Docker's apt repo.
+#   * Runs share the runner's one Docker daemon, tags included. So each run builds under its own :run-<id>, only the
+#     push adds the published name, and images stay on the runner on purpose: removing a tag can take it from
+#     another run.
+#   * REGISTRY_USER, REGISTRY_TOKEN and GH_PUBLIC_TOKEN are user-level secrets; the first step says which this
+#     repo sees. GH_PUBLIC_TOKEN (no scope) goes in only as a build secret.
+
+name: ci-image
+
+on:
+  pull_request:
+    paths:
+      - mise.toml
+      - .pre-commit-config.yaml
+      - ci/Dockerfile
+      - ci/Dockerfile.dockerignore
+      - scripts/ci-image.sh
+      - home/.chezmoiscripts/run_before_01-install-mise.sh.tmpl
+      - .gitea/workflows/ci-image.yaml
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: histesting
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Which secrets this repo sees
+        env:
+          HAS_REGISTRY_USER: ${{ secrets.REGISTRY_USER != '' }}
+          HAS_REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN != '' }}
+          HAS_GH_PUBLIC_TOKEN: ${{ secrets.GH_PUBLIC_TOKEN != '' }}
+        run: |
+          echo "REGISTRY_USER set: $HAS_REGISTRY_USER"
+          echo "REGISTRY_TOKEN set: $HAS_REGISTRY_TOKEN"
+          echo "GH_PUBLIC_TOKEN set: $HAS_GH_PUBLIC_TOKEN"
+
+      - name: Install the Docker CLI, make and jq
+        run: |
+          set -eu
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl gnupg jq make
+          install -m 0755 -d /etc/apt/keyrings
+          curl -fsSL --retry 5 --retry-all-errors https://download.docker.com/linux/debian/gpg \
+            | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+          chmod a+r /etc/apt/keyrings/docker.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+            > /etc/apt/sources.list.d/docker.list
+          apt-get update
+          apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin
+          docker version
+
+      - name: Build
+        env:
+          GH_PUBLIC_TOKEN: ${{ secrets.GH_PUBLIC_TOKEN }}
+        run: make ci/image CI_IMAGE="git.chenantunez.com/cwchen-twn/dotfiles-ci:run-$GITHUB_RUN_ID"
+
+      - name: Push
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: make ci/image/push CI_IMAGE="git.chenantunez.com/cwchen-twn/dotfiles-ci:run-$GITHUB_RUN_ID"
