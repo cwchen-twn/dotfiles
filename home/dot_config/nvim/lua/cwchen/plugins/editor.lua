@@ -64,6 +64,9 @@ return {
 		"neovim/nvim-lspconfig",
 		opts = {
 			servers = {
+				-- insert <C-k> is blink's (above): LazyVim's signature help would take it back whenever a server attaches
+				-- after the first insert. gK still shows the signature.
+				["*"] = { keys = { { "<c-k>", false, mode = "i" } } },
 				html = {},
 				cssls = {},
 				bashls = {},
