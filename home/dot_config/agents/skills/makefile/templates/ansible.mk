@@ -1,4 +1,6 @@
 # ---- ansible: needs ansible + ansible-lint; the playbook is PLAYBOOK ----
+# Prefer the full ansible package (apt, Homebrew, PyPI), which bundles the community collections, over a requirements.yml:
+# that one downloads from galaxy.ansible.com on every CI run. Keep it only for a collection the bundle lacks.
 PLAYBOOK := site.yml
 .PHONY: ansible/init ansible/tidy ansible/lint ansible/test ansible/audit ansible/build ansible/updatedep
 ansible/init:

@@ -9,7 +9,9 @@ files (`encrypted_*.age`).
 
 ## Commands
 
-Tool versions are pinned in `mise.toml`; the Makefile puts them first on PATH. Run `make help` for the full list.
+Tool versions are pinned in `mise.toml`; the Makefile puts them first on PATH. ansible-lint is the exception: the
+system's copy (`sudo apt install ansible ansible-lint`), so on Debian the Ansible that checks the playbook is the one
+that runs it. Run `make help` for the full list.
 
 - `make init`: install the pinned tools and the pre-commit hooks (once per clone).
 - `make tidy`: format scripts (shfmt), fish, Lua (stylua), Python (ruff) and Markdown.

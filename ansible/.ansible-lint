@@ -1,5 +1,5 @@
-# ansible-lint config (make ansible/lint). Runs from ansible/ with --project-dir . so requirements.yml is found
-# and collections land in ansible/.ansible (git-ignored).
+# ansible-lint config (make ansible/lint). Runs from ansible/ with --project-dir . so its cache lands in
+# ansible/.ansible (git-ignored). The collections come with the full ansible package: there is no requirements.yml.
 profile: production
 skip_list:
   # register names like `drv`, `repo_key` stay short: roles here are never shared or composed with others

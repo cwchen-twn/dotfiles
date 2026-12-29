@@ -40,7 +40,7 @@ has '"mail.identity.default.compose_html", false'
 has '"mail.smtpserver.default.try_ssl", 3'
 has '"mail.accountmanager.accounts", "account1,account2"'
 has '"mail.identity.id1.htmlSigText", "Ana \"A\"\nMüller"'
-has '"mail.identity.id1.organization", "a\u0009b'$'\u2028''c"' # Mozilla's parser has no \t
+has '"mail.identity.id1.organization", "a\u0009b'$'\xe2\x80\xa8''c"' # U+2028 as bytes: \u needs a UTF-8 locale; Mozilla's parser has no \t
 has '"mail.smtpservers", "smtp1"'
 hasnt gone@old.invalid  # an account removed in the app
 hasnt cancelled.invalid # an SMTP server a cancelled setup left

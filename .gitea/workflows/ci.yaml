@@ -1,8 +1,12 @@
-# The gate on every PR and on main: install the pinned tools (mise.toml), then `make audit`.
+# The gate on every PR and on main: install Ansible (apt) and the pinned tools (mise.toml), then `make audit`.
 # CI runs nothing that isn't a make target.
 #
+# The job runs on debian:forky, the release the machines track, so the ansible and ansible-lint that check the playbook
+# are the packages that run it there. Debian's ansible bundles the collections: nothing comes from Galaxy (#473).
+#
 # Runner facts (labels: catopia/hcloud#212):
-#   * `linux` is the runner pool, off the VPS. It maps to node:22-bookworm: git, make and python3.
+#   * `linux` is the runner pool, off the VPS. Its own image is node:22-bookworm; `container:` replaces it, and
+#     plain Debian has no node (JavaScript actions need it), git, make or curl: the first step installs them.
 #   * Checkout uses the public name: the in-cluster Service does not exist from the pool.
 #   * There is no cache server, so mise downloads the tools on every run.
 
@@ -17,7 +21,15 @@ on:
 jobs:
   audit:
     runs-on: linux
+    container:
+      image: debian:forky
     steps:
+      - name: Install Ansible and what the actions and the gate need
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            nodejs git make curl ca-certificates ansible ansible-lint
+
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:

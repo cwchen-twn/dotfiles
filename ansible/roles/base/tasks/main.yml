@@ -61,6 +61,7 @@
           - imagemagick     # nvim snacks.image converts images and mermaid output for the terminal; mint uses it too
           - zstd
           - shellcheck
+          - ansible-lint    # the dotfiles' make ansible/lint, with the Ansible that runs this playbook
           - python3-venv    # Mason's pip packages (pyrefly, ansible-lint, sqlfluff) build a venv
           - fontconfig
           # system info / monitoring (needs root or kernel interfaces; CLI ones like btop come from mise)
@@ -216,7 +217,7 @@
   community.general.homebrew:
     name:
       [git, gh, fish, tmux, vim, ripgrep, fd, jq, tree, smartmontools, nmap, mtr, swaks, iperf3, whois, testssl, sslscan, ipcalc, wget,
-       p7zip, zstd, shellcheck, mise, imagemagick]   # imagemagick: nvim snacks.image, as on Debian
+       p7zip, zstd, shellcheck, ansible-lint, mise, imagemagick]   # imagemagick: nvim snacks.image, as on Debian
 
 - name: Register fish as a login shell
   ansible.builtin.lineinfile:
