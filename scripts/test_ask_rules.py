@@ -139,6 +139,11 @@ class Rules(unittest.TestCase):
                 with self.subTest(f"{kind} {rule}"):
                     self.assertFalse(rule.startswith("Bash(*"))
 
+    def test_no_hook_rewrites_a_command(self):
+        commands = [h["command"] for es in self.settings["hooks"].values() for e in es for h in e["hooks"]]
+        self.assertTrue(commands)
+        self.assertEqual([c for c in commands if "rtk" in c], [])
+
     def test_matcher(self):
         self.assertTrue(rule_re("Bash(git tag *)").fullmatch("git tag"))
         self.assertFalse(rule_re("Bash(git tag *)").fullmatch("git tagx"))

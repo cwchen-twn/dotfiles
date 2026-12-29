@@ -1,5 +1,5 @@
 # rtk config. Only the keys that differ from the defaults (`rtk config` prints them all).
 [hooks]
-# cat becomes `rtk read`, which drops lines from structured files; df and wc save next to nothing, and every
-# rewrite makes Claude Code's auto mode ask for the call again. head/tail can't be excluded (rtk 0.42.4).
-exclude_commands = ["cat", "df", "wc"]
+# No Claude Code hook rewrites commands into rtk ones (auto mode lost its review of each, #476); agents write the prefix
+# themselves. Without this rtk warns that its hook is missing.
+suppress_hook_warning = true

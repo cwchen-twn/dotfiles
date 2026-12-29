@@ -149,7 +149,7 @@ test/git-install:
 test/tag-push-guard:
 	scripts/tag-push-guard-test.sh
 
-##test/ask-rules: The rendered ask rules match raw merges, --no-verify, forced worktree removal and deploys, and no read, local tag or release preview
+##test/ask-rules: The rendered ask rules match raw merges, --no-verify, forced worktree removal and deploys, and no read, local tag or release preview, and no hook rewrites a command
 .PHONY: test/ask-rules
 test/ask-rules:
 	python3 -I scripts/test_ask_rules.py
