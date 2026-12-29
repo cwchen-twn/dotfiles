@@ -471,7 +471,7 @@
       ansible.builtin.systemd_service: { daemon_reload: true }
 # yamllint enable rule:line-length
 
-# earlyoom acts below 10% free swap by default: with about 36 GB of swap a runaway app could fill the room the image
+# earlyoom acts below 10% free swap by default: with about 40 GB of swap a runaway app could fill the room the image
 # needs first. A percentage, not -S <KiB>: earlyoom refuses to start when the value is above the total swap.
 - name: Earlyoom leaves swap for the hibernation image
   block:

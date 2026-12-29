@@ -127,16 +127,29 @@
         mode: "0644"
         content: |
           [zram0]
-          zram-size = min(ram / 2, 4096)
+          zram-size = min(ram, 8192)
           compression-algorithm = zstd
           swap-priority = 100
       register: zram_conf
 
-    - name: Start zram swap  # noqa: no-handler  restart only when the config changed, inline on purpose
-      ansible.builtin.systemd_service: { name: systemd-zram-setup@zram0, state: restarted, daemon_reload: true }
-      when: zram_conf.changed
+    # Never restart an active one: that is a swapoff, which pulls up to its whole content back into RAM.
+    - name: Active zram swap
+      ansible.builtin.command: swapon --show=NAME --noheadings --raw
+      register: swap_names
+      changed_when: false
+      check_mode: false # read-only probe
 
-    # zram makes swapping cheap: swap cold pages early, one page at a time (no readahead)
+    - name: Start zram swap
+      ansible.builtin.systemd_service: { name: systemd-zram-setup@zram0, state: started, daemon_reload: true }
+      when: "'/dev/zram' not in swap_names.stdout"
+
+    - name: Zram config changed under an active zram swap  # noqa: no-handler  inline on purpose
+      ansible.builtin.debug: { msg: "Reboot needed: the new zram settings apply at the next boot" }
+      when: zram_conf.changed and '/dev/zram' in swap_names.stdout
+
+    # zram makes swapping cheap: swap cold pages early, one page at a time (no readahead). watermark_scale_factor:
+    # kswapd starts and stops at a higher free-memory mark (1.25% of RAM between marks, default 0.1%), so apps stall
+    # less often to reclaim memory themselves (allocstall_* in /proc/vmstat).
     - name: VM tuning for zram
       ansible.builtin.copy:
         dest: /etc/sysctl.d/90-zram.conf
@@ -144,6 +157,7 @@
         content: |
           vm.swappiness = 180
           vm.page-cluster = 0
+          vm.watermark_scale_factor = 125
       register: zram_sysctl
 
     - name: Apply sysctl  # noqa: no-handler  inline on purpose
@@ -166,6 +180,63 @@
         name: earlyoom
         enabled: true
         state: "{{ 'restarted' if earlyoom_conf.changed else 'started' }}"
+
+# /tmp is a tmpfs on Debian 13 and later, so a forgotten file there takes RAM and swap, and survives hibernation.
+- name: Clean /tmp daily
+  when: is_debian
+  block:
+    # The same name as /usr/lib/tmpfiles.d/tmp.conf, which it replaces whole: hence the /var/tmp line. Debian 13
+    # and later only: Debian 12 and Ubuntu 24.04 have a /tmp emptied at boot (type D) and never clean /var/tmp.
+    - name: Files in /tmp go after 3 days, in /var/tmp after 30
+      ansible.builtin.copy:
+        dest: /etc/tmpfiles.d/tmp.conf
+        mode: "0644"
+        content: |
+          # Managed by the dotfiles (ansible base role); replaces /usr/lib/tmpfiles.d/tmp.conf
+          q /tmp 1777 root root 3d
+          q /var/tmp 1777 root root 30d
+      when: ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] not in ['11', '12']
+
+    - name: Drop-in directory of the cleaning timer
+      ansible.builtin.file:
+        { path: /etc/systemd/system/systemd-tmpfiles-clean.timer.d, state: directory, mode: "0755" }
+
+    # The packaged triggers (OnBootSec, OnUnitActiveSec) don't count time asleep: on a laptop "1d" can take a week.
+    - name: Clean by the wall clock too
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/systemd-tmpfiles-clean.timer.d/50-dotfiles-daily.conf
+        mode: "0644"
+        content: |
+          # Managed by the dotfiles (ansible base role)
+          [Timer]
+          OnCalendar=daily
+          Persistent=true
+      register: tmpfiles_timer
+
+    - name: Restart the cleaning timer  # noqa: no-handler  inline on purpose
+      ansible.builtin.systemd_service: { name: systemd-tmpfiles-clean.timer, state: restarted, daemon_reload: true }
+      when: tmpfiles_timer.changed
+
+# Memory, swap, paging, CPU and disk every 10 minutes: sar -r, -S, -W, -B (a past day: -f /var/log/sysstat/saYYYYMMDD).
+- name: System activity history (sysstat)
+  when: is_debian
+  block:
+    - name: Sysstat
+      ansible.builtin.apt: { name: sysstat }
+
+    # COMPRESSAFTER too (default 10): sar can't read a compressed day.
+    - name: Keep 35 days, uncompressed
+      ansible.builtin.lineinfile: { path: /etc/sysstat/sysstat, regexp: "^{{ item }}=", line: "{{ item }}=35" }
+      loop: [HISTORY, COMPRESSAFTER]
+
+    # The timers don't read it, but the package does: with "false" every upgrade of sysstat disables them again.
+    - name: Sysstat stays enabled across package upgrades
+      ansible.builtin.lineinfile: { path: /etc/default/sysstat, regexp: "^ENABLED=", line: 'ENABLED="true"' }
+
+    # Enabling the service also enables sysstat-rotate.timer (Also=), which exists only since 12.7.5 (Debian 13).
+    - name: Sysstat service and timers
+      ansible.builtin.systemd_service: { name: "{{ item }}", enabled: true, state: started }
+      loop: [sysstat.service, sysstat-collect.timer, sysstat-summary.timer]
 
 # Security updates (kernel included) install themselves daily; the reboot is left to the user. The hcloud server does
 # the opposite (reboots itself at 04:00) because nothing ever reboots a server; a laptop or desktop reboots often, and

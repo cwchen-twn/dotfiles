@@ -300,9 +300,14 @@ IDE extensions and the desktop app ignore `CLAUDE_CONFIG_DIR` and keep using the
 
 ## Performance (8 GB machines)
 
-- Memory: zram swap (zstd, half of RAM up to 4 GB, priority over the disk swap), `vm.swappiness=180`, and `earlyoom`
-  (kills the heaviest browser tab before the machine freezes; never labwc/SDDM/the session). Check: `zramctl`,
-  `systemctl status earlyoom`.
+- Memory: zram swap (zstd, as big as RAM up to 8 GB, priority over the disk swap; a new size applies at the next
+  reboot), `vm.swappiness=180`, `vm.watermark_scale_factor=125` (reclaim starts earlier, so apps stall less), and
+  `earlyoom` (kills the heaviest browser tab before the machine freezes; never labwc/SDDM/the session). Check:
+  `zramctl`, `systemctl status earlyoom`.
+- `/tmp` is in RAM on Debian (tmpfs): files untouched for 3 days are deleted, daily by the wall clock (`/var/tmp`:
+  30 days). Check: `systemctl list-timers systemd-tmpfiles-clean.timer`.
+- Memory history: `sysstat` samples every 10 minutes and keeps 35 days. `sar -r` (memory), `-S` (swap space), `-W`
+  (swapping), `-B` (paging); a past day with `-f /var/log/sysstat/saYYYYMMDD`.
 - On demand instead of at boot: Docker (`docker.socket`: the first `docker` command starts it; containers don't
   auto-start at boot), VPNs (see [VPNs](#vpns); NordVPN's socket unit can't start it lazily), PostgreSQL (`pgstart` /
   `pgstop`). ModemManager, cups-browsed and NetworkManager-wait-online are off; printing still works through
