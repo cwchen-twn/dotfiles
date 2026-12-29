@@ -1,0 +1,20 @@
+---
+# Which DBeaver .deb, and whether to install it (make test/dbeaver-choice). The highest version among the releases with
+# an uploaded .deb and its digest, not the first listed: a maintenance release of an older line (26.2.5.2) can be listed
+# first, or the newest one withdrawn, and apt refuses the downgrade on every run. Versions have three or four parts.
+# Reads dbeaver_rel (the GitHub API's releases) and dbeaver_installed (dpkg-query's "<status> <version>").
+- name: DBeaver .deb assets
+  ansible.builtin.set_fact:
+    dbeaver_assets: "{{ dbeaver_rel.json | rejectattr('prerelease') | map(attribute='assets') | flatten
+      | selectattr('name', 'match', '^dbeaver-ce-[0-9.]+-linux-x86_64\\.deb$')
+      | selectattr('state', 'equalto', 'uploaded') | selectattr('digest', 'match', '^sha256:') }}"
+- name: Highest DBeaver version
+  ansible.builtin.set_fact:
+    dbeaver_version: "{{ dbeaver_assets | map(attribute='name') | map('regex_search', '[0-9][0-9.]*(?=-linux)')
+      | community.general.version_sort | last }}"
+# A removed package with config files left answers "config-files", not "installed".
+- name: DBeaver .deb of that version, and whether it is wanted
+  ansible.builtin.set_fact:
+    dbeaver_deb: "{{ dbeaver_assets | selectattr('name', 'equalto', 'dbeaver-ce-' ~ dbeaver_version ~ '-linux-x86_64.deb') | first }}"
+    dbeaver_wanted: "{{ dbeaver_installed.stdout.split(' ')[0] != 'installed'
+      or dbeaver_version is version(dbeaver_installed.stdout.split(' ')[1], '>') }}"
