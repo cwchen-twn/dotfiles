@@ -14,10 +14,12 @@ paths:
   allow `glab mr merge * --yes` matched. Write `cmd*--flag*` for a long flag, so a flag before the positional argument
   is caught. For short flags, prescribe long flags only and ask on every short flag the command has, `cmd* -x*`
   (leading space) each: a glued group (`-sy`) then starts with an asked flag. `cmd* -*x*` doesn't work: it also matches
-  long flags (`--yes`). Probe the rules before they land: a throwaway script in `build/` matches the prescribed and
-  the bypass forms (flag first, glued groups in both orders, `--flag=value`) against the allow and ask lists
-  (`fnmatch`). No prescribed form hits an ask rule, and every bypass form does. Example:
-  `home/dot_claude/settings.json.tmpl`'s `glab mr update` ask rules.
+  long flags (`--yes`). Probe the rules before they land: match the prescribed and the
+  bypass forms (flag first, glued groups in both orders, `--flag=value`) against the lists. No prescribed form hits an
+  ask rule, and every bypass form does. Example: `scripts/test_ask_rules.py` in the dotfiles (`make test/ask-rules`).
+- **Guard the effect where it happens, not the command text.** A git pre-push hook sees the refs about to be sent,
+  however the push is spelled; ask rules like `*git*push*` prompted on text that only mentioned a push and missed
+  `git push origin v1` (#476). An ask rule never starts with `*`.
 - **A guard over the agent's commands, a hook or fnmatch rules, allowlists the one form the agent is told to use and
   asks on everything else (an exemption inside it too); prefer checking the state after the call:** a denylist over
   shell text can't close every spelling. The push guard leaked through four review rounds (#371, PR #379), #247's

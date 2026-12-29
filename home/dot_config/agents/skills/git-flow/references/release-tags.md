@@ -28,9 +28,12 @@ Repos with `tags: vX.Y.Z` carry the makefile skill's `release` target (`template
 
 ```bash
 make release version=1.4.0 summary="Faster DC lookups and no more worker timeouts"            # preview only
-make release version=1.4.0 summary="Faster DC lookups and no more worker timeouts" confirm=yes  # tag + push
+# tag + push; an agent sets AGENT_TAG_PUSH, and only when the user asked for this release
+AGENT_TAG_PUSH=v1.4.0 make release version=1.4.0 summary="Faster DC lookups and no more worker timeouts" confirm=yes
 ```
 
+- A global pre-push hook refuses an agent's tag push that `AGENT_TAG_PUSH` doesn't name. The script has made the local
+  tag by then: `git tag -d v1.4.0` before running it again.
 - It refuses unless HEAD is a clean `main` in sync with `origin/main`, the tag is new (locally and on origin), and
   the Git profile sets `tags: vX.Y.Z`. It serves only `default-branch: main`: a repo with another default branch
   or a maintenance branch tags through its release skill (`tags: <path>`).
@@ -70,7 +73,7 @@ PREV=$(git tag -l '<pattern>' --sort=-v:refname | head -1)
 git log --no-merges --format='%s' "$PREV"..<commit> -- <paths of this app>
 git tag -a v1.4.0 <commit> -F notes.txt
 git show --no-patch v1.4.0     # check before pushing
-git push origin v1.4.0         # only when the user asked: this may deploy
+AGENT_TAG_PUSH=v1.4.0 git push origin v1.4.0   # only when the user asked: this may deploy
 ```
 
 ## What CI does with the tag (profile `release:`)

@@ -7,7 +7,7 @@ Used when an app repo publishes an image (profile `image:`) that an infra repo d
 | Step | Where | Who |
 |---|---|---|
 | 1. Merge the PRs that make up the release | app repo | agent, **when asked** |
-| 2. `make release version=X.Y.Z summary="…" confirm=yes` | app repo | agent, **when asked** (the preview runs unasked) |
+| 2. `AGENT_TAG_PUSH=vX.Y.Z make release version=X.Y.Z summary="…" confirm=yes` | app repo | agent, **when asked** (the preview runs unasked) |
 | 3. Build and push `:vX.Y.Z` and `:sha-<12>` | app repo CI (`image.yaml`) | CI |
 | 4. Create the release page | app repo CI (`release.yaml`, profile `release:`) | CI |
 | 5. Open the bump PR for the pinned tag in the chart's `values.yaml` | infra repo | Renovate |

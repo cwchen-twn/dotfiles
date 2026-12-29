@@ -18,7 +18,7 @@ then the repo's **Git profile** (below); then these defaults.
    Levels, ranges: [references/review-range.md](references/review-range.md).
 3. The branch is the issue's branch, never the default or maintenance one, and the push names it:
    `git push -u origin <branch>`. The server refuses pushes to those branches (renovate-config, "Branch
-   protection"), and a push that can carry a tag asks (settings rules). The first push is plain; after a
+   protection"), and a hook refuses a tag push nobody asked for. The first push is plain; after a
    fix-up, force-pushing the issue branch (prefer `--force-with-lease`) is allowed. Nothing stray or secret is
    committed.
 4. `devflow ready <issue> --body-file pr.md` pushes and opens the draft PR from any cwd (Gitea, GitLab). On GitHub the
@@ -38,7 +38,8 @@ say "not watching" when none runs. The class rules and the steps per outcome of 
 [references/agent-merge.md](references/agent-merge.md).
 
 **Ask first:** force-pushing anything but the issue's own branch, any push to `main` (or to the profile's default or
-maintenance branch), merging any other PR, tags, `make release … confirm=yes` and deploys. A pushed tag may **deploy**.
+maintenance branch), merging any other PR, tags, releases and deploys. A pushed tag may **deploy**: its push needs
+`AGENT_TAG_PUSH=<tags>`, only once asked.
 
 ## 0. Detect the forge and the profile
 
@@ -156,8 +157,8 @@ See [references/release-tags.md](references/release-tags.md) for tagging and rel
 [references/delivery.md](references/delivery.md) for images and the hand-off to an infra repo. The non-negotiables:
 
 - Tag with `make release version=X.Y.Z summary="…"` where the repo has it (makefile skill). It previews the message;
-  `confirm=yes` tags and pushes. It only makes the tag: **CI publishes**, the image (profile `image:`) and the
-  release page (profile `release:`).
+  `confirm=yes` tags and pushes (agent: `AGENT_TAG_PUSH=vX.Y.Z`). It only makes the tag: **CI publishes**, the image
+  (profile `image:`) and the release page (profile `release:`).
 - Tags are always annotated (`git tag -a`), and the message lists the changes since the previous tag of the same series.
 - Production or release tags go only on commits that are on the default branch (or, for a hotfix release, the
   maintenance branch), and whose CI run passed.

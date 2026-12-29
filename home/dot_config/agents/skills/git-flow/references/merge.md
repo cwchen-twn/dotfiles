@@ -12,6 +12,7 @@ Moved from §3 of SKILL.md.
   the branch run only when the user asks. After a GitHub merge: `ExitWorktree` with `action: keep`,
   `git pull --ff-only`, `git cherry origin/<target> <branch>` (all `-`: a server rebase gives new hashes, so
   `merge-base --is-ancestor` lies), then `git worktree remove` and `git branch -D <branch>`.
+  The removal deletes gitignored files (a `.env`) without a word: read `git status --short --ignored` there first.
 
 - When the merged PR ends a stage (its OpenSpec change archived), the **handoff** skill files the next proposal's issue
   and launches its session.

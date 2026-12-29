@@ -26,7 +26,7 @@ which names each rule's file patterns, and then the matching rule.
 
 ## Working model
 
-Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGENTS.md says otherwise.
+Follow it unless the repo's CLAUDE.md/AGENTS.md says otherwise.
 
 - **Tasks run through make.** Run `make help` first. `make lint` runs on every commit (seconds); `make audit`, the
   gate, runs before every push and in CI, and it is never bypassed (no `--no-verify`). A new script or recurring
@@ -58,8 +58,9 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
     is running (git-flow `references/agent-merge.md`, "Watch CI"); if none is, say you aren't watching.
   - Merges fast-forward. When `main` has moved, Gitea rebases on the server (`"Do":"rebase"`): never a local rebase
     and force-push.
-- **Releases are a tag, and CI publishes them:** `make release version=X.Y.Z` tags `main`, and the tag's CI builds the
-  image and the release page. Details in git-flow §4 and `references/personal-forge.md`.
+- **Releases are a tag, and CI publishes them:** `make release version=X.Y.Z` tags `main`; the tag's CI builds the image
+  and release page. Its push needs `AGENT_TAG_PUSH=<tag>`, only when the user asked.
+  git-flow §4, `references/personal-forge.md`.
 - **Workflow steps with their own skill:**
   - a new idea starts as a conversation in `~/Documents/Gitea`, not in a repo, and `kickoff` creates the repo;
   - new apps or UI features start with `product-docs` (PRD, flows, mockups, then an OpenSpec change);
@@ -90,7 +91,7 @@ Every project is driven the same way. Follow it unless the repo's CLAUDE.md/AGEN
   - `codebase-memory-scout` (or `Explore`) for broad code questions.
 
   Run independent agents in parallel. Don't delegate what a couple of direct tool calls can answer.
-- **Principles for anything that checks or measures.** One line each; the full rule and its examples are in the
+- **Principles for anything that checks or measures.** The full rule and its examples are in the
   `checks` skill's `references/` (`~/.config/agents/skills/checks/`):
   - fixtures and parsers start from a real capture, not from docs or the format as understood;
   - a checker of hand-written text or a command's output, and a setup script, fail loud; references anchor on content;

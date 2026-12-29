@@ -217,11 +217,33 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
 |---|---|
 | apt / Homebrew (Ansible) | shell + base CLI, docker, tailscale, qemu, GUI apps, postgres, VPNs, CUDA |
 | mise (`~/.config/mise/config.toml`) | node, pnpm, go, java, maven, gradle, kubectl, helm, kubectx, terraform, hcloud (Hetzner), wrangler (Cloudflare), lazygit, neovim, glab, tea, sops, age, rtk, ... |
+| chezmoi script (`run_onchange_after_22-git`) | Debian/Ubuntu: git, mise's conda build, as `/usr/bin/git` ([Git](#git)) |
 | chezmoi script (`run_onchange_after_21-helm-plugins`) | the helm-diff plugin, pinned and signature-verified (Helm 4), bumped by Renovate |
 | own installers | rustup (`~/.cargo`), bun (`~/.bun`), uv and claude (`~/.local/bin`) |
 | Mason (nvim, `~/.local/share/nvim/mason/bin`) | every language server, plus tflint, actionlint, ansible-lint, shellcheck, ruff, prettier. Shared with Claude Code, never installed twice, except ansible-lint: this repo's gate runs the apt / Homebrew one (on Debian, with the Ansible that runs the playbook) |
 
 Rule: nothing is copied into `/usr/local/bin` or `/opt` by hand. Anything not covered above goes in `~/.local/bin`.
+
+## Git
+
+Git 2.54+ runs the hooks of the global config beside each repo's own, which the tag guard needs: an agent's push of a
+tag is refused unless `AGENT_TAG_PUSH` names it (`~/.config/git/tag-push-guard.sh`; your own pushes are not touched).
+macOS keeps Homebrew's git, which must be 2.54 or newer. `agents-doctor machine` reports an old git, another
+`/usr/bin/git` or a missing hook section.
+
+On Debian/Ubuntu `run_onchange_after_22-git` makes `/usr/bin/git` a link to mise's conda build, at the `conda:git` pin
+of `mise.git.toml`, about 253 MB, root-owned under `/usr/local/lib/mise-git/<version>`. Apt's `git` stays installed and
+unused (ansible-lint and gh depend on it), diverted to `/usr/bin/git.debian`.
+
+- The conda build reads its own system config and CA bundle: `/etc/gitconfig` and a CA added to Debian's store are not
+  seen.
+- A version bump leaves the previous directory: `sudo rm -rf /usr/local/lib/mise-git/<old version>`.
+- The pin is not in `mise.toml`: `mise install` would add a `git` shim ahead of `/usr/bin`, which fails wherever a
+  `mise.toml` is untrusted or broken. Where git is older than 2.54, `make test/tag-push-guard` puts a copy in
+  `~/.cache/dotfiles-git`.
+- The script reruns only when its text or the pin changes. To run it again by hand:
+  `chezmoi execute-template <"$(chezmoi source-path)/.chezmoiscripts/run_onchange_after_22-git.sh.tmpl" | bash`
+- Undo: `sudo rm /usr/bin/git && sudo dpkg-divert --local --rename --remove /usr/bin/git`.
 
 ## Claude Code (extra `claude-code`)
 
@@ -249,11 +271,11 @@ IDE extensions and the desktop app ignore `CLAUDE_CONFIG_DIR` and keep using the
 | New project (repo from the Gitea `project-template`, clone, `make init`, Claude on `/kickoff`; or `--no-claude` from the session that talked through the idea, which continues kickoff itself) | `new-project` script + `kickoff` skill | `dot_local/bin/`, `dot_config/agents/skills/` |
 | Stage handoff (the next stage's issue as its brief, then `claude-next <repo> <issue>` finds the checkout by its origin URL under `CLAUDE_NEXT_ROOT`, Gitea or GitLab, and opens the session in a tmux window) | `handoff` skill + `claude-next` script | `dot_config/agents/skills/`, `dot_local/bin/` |
 | Drift report (`agents-doctor [repo...]`: per repo, what drifted from `home/dot_config/agents/standard.md`, each finding with its rule ID, what, why, fix and `[new]` since the last run. It reads origin's default branch (`ls-remote`, fetch, `git show`), not the working tree; a repo's level (`full`, `light`, `none`) comes from the encrypted `levels.tsv`, then the Git profile's `standard:`, and `waive:` lines excuse a rule with a reason. Profile keys, auto-merge classes, shared skills and contract targets are read from `profile.md`, the skills folder and `Makefile.base`. `--offline` reads the last fetch, `-v` shows ok and waived lines, `--digest` prints only repos on the personal Gitea and counts the rest by level; read-only, it never runs make; roots in `AGENTS_DOCTOR_ROOT`; tests: `make test/agents-doctor`) | `agents-doctor` script, `standard.md` | `dot_local/bin/`, `dot_config/agents/` |
-| PATH order (`agents-doctor machine`: each script chezmoi manages in `~/.local/bin` is the first of its name on PATH; it judges the PATH of the session that runs it, so it is not a `run_after_` script) | `agents-doctor` script | `dot_local/bin/` |
+| This machine (`agents-doctor machine`: each script chezmoi manages in `~/.local/bin` is the first of its name on PATH, git is 2.54+, `/usr/bin/git` is mise's and the tag guard is configured; it judges the PATH of the session that runs it, so it is not a `run_after_` script) | `agents-doctor` script | `dot_local/bin/` |
 | PRD, flows, sitemap, HTML mockups | `product-docs` skill | `dot_config/agents/skills/` |
 | LaTeX (`tectonic file.tex`: XeTeX, fetches only the packages a document uses; texlab for `.tex` in nvim and Claude) | Tectonic, texlab | mise (GitHub release), Mason |
 | Mermaid syntax check (`mermaid-check file.md...`: `mermaid.parse()` on every block in headless Brave; the `mermaid` package is pinned, no Puppeteer, no Chromium download) | `mermaid-check` script | `dot_local/bin/`, mise (npm) |
-| Git (issue → branch in its own worktree → draft PR → fast-forward merge, on tea, glab or gh) | `git-flow` skill + the repo's `## Git profile`; hooks deny edits in a main checkout and plans without a `Merge:` line; `harness-log.sh` logs the harness's own use to `~/.local/state/claude-harness/` (local only) | `dot_config/agents/skills/`, `dot_claude/hooks/` |
+| Git (issue → branch in its own worktree → draft PR → fast-forward merge, on tea, glab or gh) | `git-flow` skill + the repo's `## Git profile`; hooks deny edits in a main checkout and plans without a `Merge:` line; a git pre-push hook refuses an agent's tag push nobody asked for ([Git](#git)); `harness-log.sh` logs the harness's own use to `~/.local/state/claude-harness/` (local only) | `dot_config/agents/skills/`, `dot_claude/hooks/` |
 | Task interface (`make help`, `make audit` = the gate) | `makefile` skill | `dot_config/agents/skills/` |
 | Review | built-in `/code-review`, plus pr-review-toolkit | plugin |
 | Security | built-in `/security-review`, plus security-guidance (patterns + Sonnet commit review; per-turn review off) | plugin, `env` in settings |
@@ -321,7 +343,7 @@ Stability first: one reviewed batch a month, not a stream of PRs.
 
 | What | How it moves |
 |---|---|
-| This repo's pins: `mise.toml` (the gate's tools), pre-commit revs, CI actions, mise itself, `rtk` and the neovim minor in the global mise config | **Renovate**, preset `renovate-config:stable` (`renovate.json`): one grouped PR "monthly tool updates" on the 1st, releases at least 14 days old; majors only after a tick on the Dependency Dashboard issue; nothing merges itself |
+| This repo's pins: `mise.toml` (the gate's tools), `mise.git.toml` (git), pre-commit revs, CI actions, mise itself, `rtk` and the neovim minor in the global mise config | **Renovate**, preset `renovate-config:stable` (`renovate.json`): one grouped PR "monthly tool updates" on the 1st, releases at least 14 days old; majors only after a tick on the Dependency Dashboard issue; nothing merges itself |
 | The CI image (`dotfiles-ci`, `ci/Dockerfile`) | A `vX.Y.Z` tag builds it, then Renovate opens a PR for `ci.yaml` at its next run; when to tag: `CLAUDE.md`, "The CI image" |
 | `latest` entries in `~/.config/mise/config.toml` | `mise up` on each machine |
 | nvim plugins (`lazy-lock.json`) and Mason's packages | `make nvim/update` (Lazy sync, Mason upgrade, `lazy-lock.json` copied back here). Renovate can't read them; its monthly PR is the reminder |
@@ -562,6 +584,7 @@ install/    unattended OS installers (Debian preseed ISO)
 claude-plugins/  local Claude Code marketplace (mason-lsp), added by the claude script
 Makefile    the task interface (`make help`); `make audit` is the gate run by pre-commit and CI
 mise.toml   pinned versions of the gate's linters (not deployed: the machines' tools are in home/dot_config/mise)
+mise.git.toml  the git pin, apart so mise makes no git shim (see Git)
 scripts/    helpers the Makefile calls (template rendering, shell file discovery, public-repo, skill-snippet, budget, and citation checks of the agent config and definitions)
 ci/         chezmoi fixture config for CI (every option selected, placeholder identity) and the CI image's Dockerfile
 .gitea/     Gitea Actions: make audit on every PR and on main; the CI image, pushed on a vX.Y.Z tag

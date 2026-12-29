@@ -23,12 +23,11 @@ For a repo with a long-lived hotfix branch next to its default branch, where tag
      merge-back branch (new name, e.g. `<issue>-merge-back-2`: reusing the name would need a force-push, which asks).
 - **Tags and deploys.** A deploy by pipeline trigger (a variable naming the tag, say) is always the user's (tier 4).
   The agent pushes only `tags-unasked` tag kinds (a snapshot tag that deploys staging, say), and only once the user
-  asked for that check. Every other tag waits for the user (§4).
+  asked for that check (`AGENT_TAG_PUSH=<tag>`). Every other tag waits for the user (§4).
 - **Permission rules in the repo.** The global rules have no push allow rules: renovate-config protects the default
   branch and the profile's `maintenance-branch:` on Gitea (push and force-push refused; its CLAUDE.md, "Branch
-  protection"), and GitLab default branches refuse force-push. A push that can carry a tag asks through the global
-  `*git*push*` ask rules (`refs/tags`, `--tags`, `--follow-tags`, `--mirror`, `--delete`) and `git tag`, so a repo needs
-  no push rules of its own; one on a forge that does not protect its long-lived branches has no guard for them. The
-  `tags-unasked` kinds go through a make target the repo allows: its script pushes the tag inside `make`, where the
-  rules don't look. A raw `git push origin <tag>` by name doesn't ask either (personal-forge.md, "Branch protection"):
-  the agent pushes a tag only when the user asked.
+  protection"), and GitLab default branches refuse force-push. An agent's tag push, however spelled and also inside a
+  make target the repo allows, is refused by the global pre-push hook unless `AGENT_TAG_PUSH` names the tag
+  (personal-forge.md, "Branch protection"), so a repo needs no push rules of its own; one on a forge that does not
+  protect its long-lived branches has no guard for them. Set it on the command (`AGENT_TAG_PUSH=<tag> make …`), only
+  once the user asked.

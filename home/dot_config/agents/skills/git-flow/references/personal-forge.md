@@ -14,12 +14,15 @@ no board: their issues carry no board entry.
 
 Gitea repos: the default branch and the `maintenance-branch:` of the repo's Git profile refuse push and force-push and
 require the `ci / audit (pull_request)` check; a daily job sets it (renovate-config's CLAUDE.md, "Branch protection",
-`make protect`). Tags are not protected, by decision: the agents and the user push with the same account, so the
-client's settings ask rules cover tag pushes by flag (and little else). GitLab repos' default branches refuse
-force-push, but Maintainers can push directly: the user accepted that. Not covered, by decision (#371): a tag pushed by
-its name (`git push origin v1`), a tag deleted or moved with `-d`, `:v1` or `+`, tags carried by `push.followTags` or
-`remote.origin.push` config, and a push to `main` on a forge or in a window without protection (GitHub, GitLab
-Maintainers, a new Gitea repo before the daily job): auto mode's text names these as not routine.
+`make protect`). GitLab repos' default branches refuse force-push, but Maintainers can push directly: the user
+accepted that.
+
+Tags are not protected on the server, by decision: the agents and the user push with the same account. On each machine a
+pre-push hook of the global git config (`~/.config/git/tag-push-guard.sh`, #476) refuses an agent's push that
+publishes, moves or deletes any tag, however it is spelled, unless `AGENT_TAG_PUSH` names it. It stops accidents, not a
+bypass: `git push --no-verify` skips it (a settings rule asks on that), and a tag made through a forge's API never
+passes it. A push to `main` on a forge or in a window without protection (GitHub, GitLab Maintainers, a new Gitea repo
+before the daily job) isn't covered either (#371): auto mode's text names all of these as not routine.
 
 ## Releases and private images
 

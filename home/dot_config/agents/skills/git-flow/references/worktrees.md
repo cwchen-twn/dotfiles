@@ -58,11 +58,9 @@ call to confirm the cwd carried (it doesn't for a worktree outside the working d
 things to know:
 
 - The server protects the default branch and the profile's maintenance branch on Gitea (renovate-config's CLAUDE.md,
-  "Branch protection"), so a push needs no hook: `-C` and `cd … &&` are both fine. Only a push that can carry a tag
-  asks, through the `*git*push*` rules in `settings.json.tmpl` (`refs/tags`, `--tags`, `--follow-tags`, `--mirror`,
-  `--delete`, their abbreviations, and `--no-verify`) and `git tag`. There are no `-d`, `:` or `+` rules: they prompted
-  on text that merely mentioned a push (#371), though tag deletes and force-moves use them too (personal-forge.md,
-  "Branch protection", lists what isn't covered). Without a push allow rule, the push goes through auto mode's normal
-  permission flow.
+  "Branch protection"), so a branch push needs no rule: `-C` and `cd … &&` are both fine. A push that publishes, moves
+  or deletes a tag is refused by the global pre-push hook unless `AGENT_TAG_PUSH` names the tag, set only when the user
+  asked (personal-forge.md, "Branch protection"), and `--no-verify`, which would skip the hook and the gate, asks
+  through a settings rule. Without a push allow rule, the push goes through auto mode's normal permission flow.
 - The branch ref is shared by all worktrees, but the pre-push hook runs the gate in the cwd's working tree: a push
   from the main checkout tests the default branch's files, not the branch's.
