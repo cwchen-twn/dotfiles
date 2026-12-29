@@ -15,6 +15,7 @@
   vars:
     cuda_distro: "{{ ansible_facts['distribution'] | lower }}{{ ansible_facts['distribution_version'] | replace('.', '') }}"
   when: ansible_facts['architecture'] == 'x86_64'
+  register: cuda_keyring  # the package brings the CUDA source
 
 - name: CUDA toolkit
-  ansible.builtin.apt: { name: cuda-toolkit, update_cache: true }
+  ansible.builtin.apt: { name: cuda-toolkit, update_cache: "{{ cuda_keyring is changed }}" }

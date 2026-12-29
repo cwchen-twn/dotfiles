@@ -8,14 +8,14 @@
     components: main
     signed_by: https://apt.postgresql.org/pub/repos/apt/ACCC4CF8.asc   # same key as www.postgresql.org/media/keys, faster
   # key servers time out now and then, and the module re-fetches the key on every run
-  register: repo_key
-  until: repo_key is succeeded
+  register: pgdg_repo
+  until: pgdg_repo is succeeded
   retries: 3
   delay: 10
   when: is_debian
 
 - name: Postgres packages
-  ansible.builtin.apt: { name: [postgresql, postgresql-client, pg-activity], update_cache: true }
+  ansible.builtin.apt: { name: [postgresql, postgresql-client, pg-activity], update_cache: "{{ pgdg_repo is changed }}" }
   when: is_debian
 
 # Not at boot (~100 MB, 9 processes): `pgstart` / `pgstop` (fish) when needed.

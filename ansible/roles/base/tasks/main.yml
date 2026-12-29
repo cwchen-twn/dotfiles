@@ -15,10 +15,15 @@
         architectures: "{{ arch_deb }}"
         signed_by: https://cli.github.com/packages/githubcli-archive-keyring.gpg
       # key servers time out now and then, and the module re-fetches the key on every run
-      register: repo_key
-      until: repo_key is succeeded
+      register: github_cli_repo
+      until: github_cli_repo is succeeded
       retries: 3
       delay: 10
+
+    # The one refresh of the lists in a run (#485): a later task refreshes again only when its own source changed. A source
+    # that an earlier run added before it failed is read here too, at the start of the next one.
+    - name: Apt lists
+      ansible.builtin.apt: { update_cache: true }
 
     # Ubuntu's own tool, which also fetches the PPA's signing key (ansible's apt_repository goes in ansible-core 2.25).
     # Minimal and cloud images lack it.
@@ -30,6 +35,7 @@
       ansible.builtin.command:
         cmd: add-apt-repository --yes ppa:fish-shell/release-4
         creates: /etc/apt/sources.list.d/fish-shell-ubuntu-release-4-*
+      register: fish_ppa
       when: ansible_facts['distribution'] == 'Ubuntu'
 
     - name: Tshark installs without asking about non-root capture (no)
@@ -41,7 +47,7 @@
 
     - name: Core packages
       ansible.builtin.apt:
-        update_cache: true
+        update_cache: "{{ fish_ppa is changed }}"
         name:
           - git
           - gh

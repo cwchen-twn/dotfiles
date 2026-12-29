@@ -12,8 +12,8 @@
         architectures: "{{ arch_deb }}"
         signed_by: https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
       # key servers time out now and then, and the module re-fetches the key on every run
-      register: repo_key
-      until: repo_key is succeeded
+      register: brave_repo
+      until: brave_repo is succeeded
       retries: 3
       delay: 10
       when: "'brave' in desktop"
@@ -62,10 +62,11 @@
               Suites: trixie-security
               Components: main
               Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+          register: trixie_security_source
 
     - name: Apt desktop packages
       ansible.builtin.apt:
-        update_cache: true
+        update_cache: "{{ brave_repo is changed or trixie_security_source is changed }}"
         name: "{{ query('ansible.builtin.dict', apt_map) | selectattr('key', 'in', desktop) | map(attribute='value') | flatten }}"
       vars:
         apt_map:
@@ -162,6 +163,7 @@
               Components: main
               Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
           when: cups_pin
+          register: cups_source
         - name: Cups pinned to trixie's 2.4.10, nothing else from trixie
           ansible.builtin.copy:
             dest: /etc/apt/preferences.d/cups-trixie
@@ -172,9 +174,12 @@
               Pin: version 2.4.10-*
               Pin-Priority: 1001
           when: cups_pin
+        - name: No cups source
+          ansible.builtin.file: { path: /etc/apt/sources.list.d/trixie-cups.sources, state: absent }
+          when: not cups_pin
+          register: cups_source_removed
         - name: No cups pin
-          ansible.builtin.file: { path: "{{ item }}", state: absent }
-          loop: [/etc/apt/sources.list.d/trixie-cups.sources, /etc/apt/preferences.d/cups-trixie]
+          ansible.builtin.file: { path: /etc/apt/preferences.d/cups-trixie, state: absent }
           when: not cups_pin
         # latest on purpose: apt's candidate is the pin's version, down while pinned and back up once unpinned.
         # libcupsimage2t64 and cups-bsd (not installed) are pinned too: installing them later keeps libcups at 2.4.10.
@@ -183,7 +188,7 @@
             name: "{{ cups_pkgs }}"
             state: latest
             allow_downgrade: true
-            update_cache: true
+            update_cache: "{{ cups_source is changed or cups_source_removed is changed }}"
     # yt-dlp comes from mise (YouTube breaks old versions within weeks; Debian stable's is months old). mpv only
     # Recommends Debian's, so remove it and pin it out so a later mpv install does not bring it back.
     - name: No Debian yt-dlp (mise provides it)

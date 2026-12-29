@@ -45,12 +45,13 @@
         - /etc/apt/sources.list.d/openvpn3.list
         - /etc/apt/keyrings/openvpn3.asc
         - /var/lib/openvpn3
+      register: openvpn3_gone
     # Legacy umbrella unit for /etc/openvpn/*.conf; unused (template units only), nothing to start at boot.
     - name: Openvpn.service off at boot
       ansible.builtin.systemd_service: { name: openvpn.service, enabled: false }
 
 - name: Openfortivpn
-  ansible.builtin.apt: { name: openfortivpn }
+  ansible.builtin.apt: { name: openfortivpn, update_cache: "{{ openvpn3_gone is changed }}" }
   when: is_debian and 'openfortivpn' in extras
 
 - name: NordVPN
@@ -65,12 +66,14 @@
         components: main
         signed_by: https://repo.nordvpn.com/gpg/nordvpn_public.asc
       # key servers time out now and then, and the module re-fetches the key on every run
-      register: repo_key
-      until: repo_key is succeeded
+      register: nordvpn_repo
+      until: nordvpn_repo is succeeded
       retries: 3
       delay: 10
     - name: Nordvpn
-      ansible.builtin.apt: { name: nordvpn, update_cache: true }
+      ansible.builtin.apt:
+        name: nordvpn
+        update_cache: "{{ nordvpn_repo is changed or openvpn3_gone is changed }}"
     - name: User in nordvpn group
       ansible.builtin.user: { name: "{{ user }}", groups: nordvpn, append: true }
     # Off until needed (~100 MB): its socket unit has BindsTo=nordvpnd.service, so even the socket starts the daemon
