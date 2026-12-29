@@ -14,6 +14,12 @@
 [diff]
 	colorMoved = default
 
+# git 2.54+ (/usr/bin/git on Debian is mise's, Homebrew's on macOS) runs this beside each repo's own pre-push hook: an
+# agent's push of a tag is refused unless AGENT_TAG_PUSH names it. Your own pushes are not touched.
+[hook "tag-push-guard"]
+	event = pre-push
+	command = ~/.config/git/tag-push-guard.sh
+
 # Per-host HTTPS credentials from each forge's CLI (no plaintext ~/.git-credentials)
 [credential "https://github.com"]
 	helper =

@@ -140,6 +140,33 @@ light and none; severity is drift, warn, fail or error; source is `derived: <fil
 - why: a script that a PATH dir ahead of ~/.local/bin shadows runs as another program than the one chezmoi deployed.
 - fix: move that dir after ~/.local/bin in PATH (fish: `fish_add_path -P -a`), or remove the shadowing file.
 
+### git.version
+
+- scope: machine
+- severity: error
+- source: hand: the README's Git section
+- added: 2026-12-29
+- why: the tag guard is a hook of the global git config, and git before 2.54 ignores it without a word.
+- fix: run chezmoi apply (Debian: it links /usr/bin/git to mise's) or brew upgrade git, and put no older git first on PATH.
+
+### git.system
+
+- scope: machine
+- severity: error
+- source: hand: home/.chezmoiscripts/run_onchange_after_22-git.sh.tmpl
+- added: 2026-12-29
+- why: a git other than mise's at /usr/bin/git runs for every tool that calls it by path, with no tag guard if it is old.
+- fix: chezmoi apply does not rerun its script until the pin changes: README, Git, has the command.
+
+### git.tag-guard
+
+- scope: machine
+- severity: error
+- source: hand: home/dot_config/git/config.tmpl
+- added: 2026-12-29
+- why: without the hook section an agent's tag push goes through, and a pushed tag can release or deploy.
+- fix: chezmoi apply (the [hook "tag-push-guard"] section and ~/.config/git/tag-push-guard.sh).
+
 ### budget.agents-md
 
 - scope: dotfiles

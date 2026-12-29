@@ -16,6 +16,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -123,6 +124,7 @@ CASES = {
     "waiver.stale": (edit("CLAUDE.md", "issue-first:", "waive: claude-md.size big\nissue-first:"), None, "WARN", 0),
 }
 OTHER_TESTS = {"rules.user-paths": "test_user_rules", "path.shadow": "test_machine"}  # cases that don't edit one repo
+OTHER_TESTS.update(dict.fromkeys(("git.version", "git.system", "git.tag-guard"), "test_machine_git"))
 BUDGET_TESTS = ROOT / "scripts/check-budgets-test.sh"
 
 
@@ -200,9 +202,68 @@ class Rules(Sandbox):
         fake.write_text(f"#!/bin/sh\necho {home}/.local/bin/foo\necho {home}/.local/bin/gone\n")
         fake.chmod(0o755)
         path = f"{self.tmp}/shadow:{self.tmp}/bin:{home}/.local/bin:{os.environ['PATH']}"
-        code, out = self.run_doctor("machine", env={"PATH": path})
+        code, out = self.run_doctor("machine", env={**self.good_git(), "PATH": path})
         self.assertEqual(self.heads(out), [("DRIFT", "machine", "path.shadow")] * 2, out)  # foo shadowed, gone missing
         self.assertEqual(code, 1)
+
+    def good_git(self, version="2.56.1"):
+        """A machine whose git passes: a git naming `version`, /usr/bin/git linking into mise's dir, and the hook in the
+        global config. Returns the doctor's env."""
+        home, mise = self.tmp / "home", self.tmp / "mise-git/2.56.1/bin"
+        for d in (home / ".config/git", mise, self.tmp / "bin", self.tmp / "usr"):
+            d.mkdir(parents=True, exist_ok=True)
+        real = shutil.which("git")
+        fake = f'#!/bin/sh\n[ "$1" != --version ] || {{ echo "git version {version}"; exit 0; }}\nexec {real} "$@"\n'
+        (self.tmp / "bin/git").write_text(fake)
+        (mise / "git").write_text(fake)
+        guard = home / ".config/git/tag-push-guard.sh"
+        guard.write_text("#!/bin/sh\n")
+        for p in (self.tmp / "bin/git", mise / "git", guard):
+            p.chmod(0o755)
+        (self.tmp / "usr/git").unlink(missing_ok=True)
+        (self.tmp / "usr/git").symlink_to(mise / "git")
+        hook = '[hook "tag-push-guard"]\n\tevent = pre-push\n\tcommand = ~/.config/git/tag-push-guard.sh\n'
+        (home / ".config/git/config").write_text(hook)
+        env = {"PATH": f"{self.tmp}/bin:{os.environ['PATH']}"}
+        env.update(AGENTS_DOCTOR_USR_GIT=str(self.tmp / "usr/git"), AGENTS_DOCTOR_MISE_GIT=str(self.tmp / "mise-git"))
+        return env
+
+    def machine_git(self, env):
+        """(exit, the git.* rules reported) of `agents-doctor machine`."""
+        code, out = self.run_doctor("machine", env=env)
+        return code, sorted({rule for _, _, rule in self.heads(out) if rule.startswith("git.")}), out
+
+    def test_machine_git(self):
+        config = self.tmp / "home/.config/git/config"
+        guard = self.tmp / "home/.config/git/tag-push-guard.sh"
+        self.assertEqual(self.machine_git(self.good_git())[1], [])
+        code, rules, out = self.machine_git(self.good_git("2.53.0"))
+        self.assertEqual((code, rules), (2, ["git.version"]), out)
+        for name, mutate in (
+            ("no section", lambda: config.write_text("")),
+            ("another event", lambda: config.write_text(config.read_text().replace("pre-push", "pre-commit"))),
+            ("disabled", lambda: config.write_text(config.read_text() + "\tenabled = false\n")),
+            ("script not executable", lambda: guard.chmod(0o644)),
+        ):
+            with self.subTest(name):
+                env = self.good_git()
+                mutate()
+                code, rules, out = self.machine_git(env)
+                self.assertEqual((code, rules), (2, ["git.tag-guard"]), out)
+
+    @unittest.skipUnless(sys.platform == "linux", "macOS keeps Homebrew's git")
+    def test_machine_git_system(self):
+        usr = self.tmp / "usr/git"
+        for name, mutate in (
+            ("apt's file", lambda: (usr.unlink(), usr.write_text("x"))),
+            ("a link elsewhere", lambda: (usr.unlink(), usr.symlink_to(self.tmp / "bin/git"))),
+            ("a dangling link", lambda: (self.tmp / "mise-git/2.56.1/bin/git").unlink()),
+        ):
+            with self.subTest(name):
+                env = self.good_git()
+                mutate()
+                code, rules, out = self.machine_git(env)
+                self.assertEqual((code, rules), (2, ["git.system"]), out)
 
     def test_makefile_targets_are_read_per_line_and_double_colons_count(self):
         hidden = BASE["Makefile"].replace("\naudit:", "\nauditx:") + "\nifdef CI\n# audit: x\nendif\n"

@@ -2,14 +2,14 @@
 """agents-doctor: per repo, what drifted from the standard (standard.md), why it matters and how to fix it (#414, #416).
 
   agents-doctor [-v] [--offline] [repo...]   repo and cross rules (cross rules only without arguments)
-  agents-doctor machine                      the machine rules (PATH order)
+  agents-doctor machine                      the machine rules (PATH order, the git that runs the tag guard)
   agents-doctor --digest                     only repos on the personal Gitea; the rest counted by level
 A repo is read from origin's default branch (ls-remote, fetch, git show), never its working tree. Roots without
 arguments: AGENTS_DOCTOR_ROOT (colon-separated, default ~/Documents/Gitea:~/Documents/Gitlab), 6 levels deep, worktrees
 skipped. Levels: levels.tsv, then the profile's `standard:`, then full. Exit: 2 an ERROR, 1 drift, 0 otherwise.
 Besides standard.md's rules a line can name the pseudo-rules `origin` (a repo's origin can't be read) and `root` (a
 root or directory can't be read). Overrides for tests, all AGENTS_DOCTOR_<name>: STANDARD, LEVELS, STATE, TODAY,
-SKILLS, PROFILE_MD, MAKEFILE_BASE, RULES, HOME_HOST.
+SKILLS, PROFILE_MD, MAKEFILE_BASE, RULES, HOME_HOST, USR_GIT, MISE_GIT.
 Python 3.9+, stdlib only.
 """
 
@@ -36,6 +36,7 @@ LEVELS = ("full", "light", "none")
 RENOVATE_FILES = ("renovate.json", ".github/renovate.json", ".gitea/renovate.json", ".gitlab/renovate.json")
 RENOVATE_FILES += (".renovaterc", ".renovaterc.json", "renovate.json5")
 PRESETS = ("local>cwchen-twn/renovate-config:fast", "local>cwchen-twn/renovate-config:stable")
+HOOK_GIT = (2, 54)  # the first git that runs hooks defined in the config
 
 
 # a git hook exports GIT_DIR and friends, which would send these calls to another repo
@@ -377,6 +378,55 @@ def c_path_shadow():
     ]
 
 
+def c_git_version():
+    try:
+        p = subprocess.run(["git", "--version"], capture_output=True, text=True)
+    except OSError as e:
+        raise Err(f"git: {e.strerror}") from None
+    m = re.match(r"git version (\d+)\.(\d+)", p.stdout)
+    if p.returncode or not m:
+        raise Err("git --version names no version")
+    if (int(m[1]), int(m[2])) >= HOOK_GIT:
+        return []
+    return [("-", f"git {m[1]}.{m[2]} ({shutil.which('git')}) runs no hook of the config, so no tag guard")]
+
+
+def c_git_system():
+    if sys.platform != "linux":  # macOS keeps Homebrew's git: git.version covers it
+        return []
+    usr = path_env("AGENTS_DOCTOR_USR_GIT", "/usr/bin/git")
+    mise = os.path.realpath(path_env("AGENTS_DOCTOR_MISE_GIT", "/usr/local/lib/mise-git"))
+    real = os.path.realpath(usr)
+    if usr.is_symlink() and real.startswith(mise + os.sep) and os.path.isfile(real):
+        return []
+    return [("-", f"{usr} is not a link to a git under {mise} (it resolves to {real})")]
+
+
+def c_git_tag_guard():
+    def get(key, *args):
+        cmd = ["git", "config", "--global", "--includes", *args, "--get", f"hook.tag-push-guard.{key}"]
+        p = subprocess.run(cmd, capture_output=True, text=True, env=ENVGIT)
+        if p.returncode > 1:
+            raise Err(f"git config failed: {(p.stderr.strip().splitlines() or ['?'])[0][:120]}")
+        return p.stdout.strip()
+
+    event, command, enabled = get("event"), get("command"), get("enabled", "--type=bool")
+    if event != "pre-push" or not command:
+        return [("-", 'the global git config has no [hook "tag-push-guard"] with event = pre-push and a command')]
+    if enabled == "false":
+        return [("-", "hook.tag-push-guard.enabled is false in the global git config")]
+    script = Path(os.path.expanduser(command))
+    if not (script.is_file() and os.access(script, os.X_OK)):
+        return [("-", f"the tag guard's command {command} is not an executable file")]
+    return []
+
+
+MACHINE_CHECKS = {
+    "path.shadow": c_path_shadow,
+    "git.version": c_git_version,
+    "git.system": c_git_system,
+    "git.tag-guard": c_git_tag_guard,
+}
 REPO_CHECKS = {
     "profile.present": c_profile_present,
     "profile.parse": c_profile_parse,
@@ -390,7 +440,7 @@ REPO_CHECKS = {
     "rules.paths": c_rules_paths,
 }
 # the rest of standard.md runs elsewhere: the engine below, check-budgets.sh (budget.*), or a mode (cross, machine)
-ENGINE = {"level.unknown", "waiver.reason", "waiver.unknown-id", "waiver.stale", "rules.user-paths", "path.shadow"}
+ENGINE = {"level.unknown", "waiver.reason", "waiver.unknown-id", "waiver.stale", "rules.user-paths"}
 LEVEL_FILE = "levels.tsv line {}: cannot read it (key, level, waivers; tab-separated)"
 
 
@@ -450,7 +500,7 @@ def main(argv):
 
     try:
         std = read_standard(path_env("AGENTS_DOCTOR_STANDARD", AG / "standard.md"))
-        known = set(REPO_CHECKS) | {"claude-md.size"} | ENGINE
+        known = set(REPO_CHECKS) | set(MACHINE_CHECKS) | {"claude-md.size"} | ENGINE
         missing = [i for i, r in std.items() if r["scope"] != "dotfiles" and i not in known]
         if missing:
             raise Err(f"standard.md rules with no check in the doctor: {missing}")
@@ -463,11 +513,12 @@ def main(argv):
 
     nrepos, failed, bylevel, hosts, repos_read = 0, 0, Counter(), {}, []
     if machine:
-        try:
-            for s, w in c_path_shadow():
-                find("machine", "", "path.shadow", w, s)
-        except Err as e:
-            report("ERROR", "machine", "", "path.shadow", str(e))
+        for rid, check in MACHINE_CHECKS.items():
+            try:
+                for s, w in check():
+                    find("machine", "", rid, w, s)
+            except Err as e:
+                report("ERROR", "machine", "", rid, str(e))
     else:
         levels = load_levels(path_env("AGENTS_DOCTOR_LEVELS", HOME / ".config/agents-doctor/levels.tsv"), report)
         for d in [Path(a) for a in args] if args else discover(report):
