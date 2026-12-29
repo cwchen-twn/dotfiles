@@ -1,7 +1,8 @@
 # devflow fixtures
 
-Fixtures for `scripts/check-devflow.sh`, which runs `home/dot_local/bin/executable_devflow` against `fake-tea` (a fake
-`tea api` that answers from these files, logs each request and fails with exit 99 on one it has no route for).
+Fixtures for the `scripts/check-devflow*.sh` suites (not the GitLab ones, below), which run
+`home/dot_local/bin/executable_devflow` against `fake-tea` (a fake `tea api` that answers from these files, logs each
+request and fails with exit 99 on one it has no route for).
 
 ## Real captures
 

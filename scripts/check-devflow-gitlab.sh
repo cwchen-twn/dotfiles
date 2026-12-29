@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # devflow (home/dot_local/bin/executable_devflow) on a GitLab origin, against a fake `glab` and a real git fixture: the
-# GitLab twin of check-devflow.sh, with its own build directory, so the two can run at the same time. merge and clean
+# GitLab twin of the tea suites, with its own build directory, so the two can run at the same time. merge and clean
 # have suites of their own beside it. The fake
 # (scripts/fixtures/devflow/fake-glab) answers from fixture files copied from real captures (README there), logs every
 # request, and fails loud on one it has no route for or that is not in the form devflow must use.

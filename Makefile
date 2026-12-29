@@ -48,10 +48,16 @@ test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-do
 test/snippets:
 	scripts/check-stack-snippets.sh
 
-##test/devflow: devflow runs against a fake tea (fixtures from real captures) and a git fixture, and fails loud on an HTTP error tea exits 0 on
-.PHONY: test/devflow
+##test/devflow: devflow runs against a fake tea (fixtures from real captures) and a git fixture, and fails loud on an HTTP error tea exits 0 on: five suites at the same time
+.PHONY: test/devflow test/devflow/base test/devflow/merge test/devflow/body test/devflow/clean test/devflow/prune
 test/devflow:
+	$(MAKE) --no-print-directory -j5 $(addprefix $@/,base merge body clean prune)
+
+test/devflow/base:
 	scripts/check-devflow.sh
+
+test/devflow/merge test/devflow/body test/devflow/clean test/devflow/prune: test/devflow/%:
+	scripts/check-devflow-$*.sh
 
 ##test/devflow-gitlab: devflow on a GitLab origin runs against a fake glab (fixtures from real captures): three suites at the same time
 .PHONY: test/devflow-gitlab test/devflow-gitlab/base test/devflow-gitlab/merge test/devflow-gitlab/clean

@@ -75,7 +75,7 @@ Gitea. On GitLab `merge` takes only fast-forward projects, and no MR of a fork o
 and text that GitLab would run as a quick action (a line starting `/word`) is refused before it is sent. Every call is
 `tea api -i` or `glab api -i` and fails loud on an unexpected HTTP status (tea exits 0 on a 404 or a 409). Exit 1 is a
 failure, 2 a usage error or what the forge doesn't support, 10 a merge that ended in `rebased`. Test:
-scripts/check-devflow.sh and scripts/check-devflow-gitlab*.sh (a fake tea or glab and a git fixture); fixtures:
+scripts/check-devflow*.sh (a fake tea or glab and a git fixture); fixtures:
 scripts/fixtures/devflow/.
 
 ci-wait reads DEVFLOW_CI_INTERVAL (seconds between polls, default 20) and DEVFLOW_CI_POLLS (default 90), and merge on
