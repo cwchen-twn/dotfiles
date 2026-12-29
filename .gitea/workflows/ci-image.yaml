@@ -9,7 +9,8 @@
 #     Docker's apt repo.
 #   * Runs share the runner's one Docker daemon, tags included. So each run builds under its own :run-<id>, only the
 #     push adds the published name, and images stay on the runner on purpose: removing a tag can take it from
-#     another run.
+#     another run. Only a failed push drops the version's name again, or jobs here would run in an unpublished image.
+#   * The build cache stays on the runner too, so ci-image.sh builds a tag without it.
 #   * REGISTRY_USER, REGISTRY_TOKEN and GH_PUBLIC_TOKEN are user-level secrets; the first step says which this
 #     repo sees. GH_PUBLIC_TOKEN (no scope) goes in only as a build secret.
 

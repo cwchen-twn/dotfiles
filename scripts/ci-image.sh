@@ -25,6 +25,11 @@ build() {
         || die "$PIN_FILE: expected exactly one line MISE_VERSION=\"X.Y.Z\", got '$pin'"
     # --pull: the runners never pull by themselves, so a cached debian:forky would be used
     args=(--pull --platform linux/amd64 -f ci/Dockerfile --build-arg "MISE_VERSION=${BASH_REMATCH[1]}" -t "$image")
+    # --no-cache for a release: the runner keeps its build cache, and a cached apt layer would put old packages in a new
+    # version. PR builds share the cached layers, as each run's image stays on the runner.
+    if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+        args+=(--no-cache)
+    fi
     if [[ -n "${GH_PUBLIC_TOKEN:-}" ]]; then
         args+=(--secret "id=gh_token,env=GH_PUBLIC_TOKEN")
     fi
@@ -34,8 +39,20 @@ build() {
         'mise --version; mise ls --current; node --version; ansible --version; ansible-lint --version'
 }
 
+# Jobs on this daemon would run in a local version that was never published, so a push that fails or is interrupted
+# stops uploading and drops that name (a SIGKILL can't be caught). The build's own name keeps the image.
+target=''
+drop_target() {
+    local push_pid
+    trap '' HUP INT TERM # a second signal must not end the cleanup
+    push_pid=$(jobs -p)
+    [[ -z "$push_pid" ]] || kill "$push_pid" 2>/dev/null || true
+    docker image rm "$target" || echo "ci-image: $target may still be on this daemon, unpublished" >&2
+    wait || true # last, as a client that is slow to stop must not hold up the removal
+}
+
 push() {
-    local image=$1 ref=${GITHUB_REF:-} version token status target
+    local image=$1 ref=${GITHUB_REF:-} version token status
     version=${ref#refs/tags/}
     [[ "$ref" == "refs/tags/$version" && "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
         || die "push needs GITHUB_REF=refs/tags/vX.Y.Z, got '$ref'"
@@ -65,8 +82,12 @@ push() {
     esac
 
     printf '%s' "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
+    trap drop_target EXIT # bash runs it on INT and TERM too
     docker tag "$image" "$target"
-    docker push "$target"
+    # in the background, so that the trap can stop it: a push that outlived this script could still publish
+    docker push "$target" &
+    wait $! || die "the push of $target failed; look in the registry before a rerun, it may have arrived"
+    trap - EXIT
     echo "pushed $target"
 }
 
