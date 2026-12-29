@@ -204,6 +204,9 @@
     - name: Alacritty removed (kitty replaces it)
       when: "'kitty' in desktop"
       ansible.builtin.apt: { name: alacritty, state: absent }
+    # USB sticks are written with cdisk; balenaEtcher's .deb (~150 MB) was downloaded on every run (#485).
+    - name: BalenaEtcher removed
+      ansible.builtin.apt: { name: balena-etcher, state: absent }
 
     # Both servers listen on the same PulseAudio socket; when the upgrade to Debian 14 brought PipeWire, PulseAudio
     # stayed installed and enabled, and whichever socket started first served (pulseaudio once took it back).
@@ -335,20 +338,6 @@
       ansible.builtin.apt: { deb: "https://dbeaver.io/files/dbeaver-ce_latest_amd64.deb" }
       when: "'dbeaver' in desktop and arch_deb == 'amd64'"
 
-    - name: BalenaEtcher
-      when: "'balena-etcher' in desktop and arch_deb == 'amd64'"
-      block:
-        - name: Latest balenaEtcher release
-          ansible.builtin.uri:
-            url: https://api.github.com/repos/balena-io/etcher/releases/latest
-            headers: "{{ github_api_headers }}"
-            return_content: true
-          register: etcher_rel
-          become: false
-        - name: Install balenaEtcher .deb
-          ansible.builtin.apt:
-            deb: "{{ etcher_rel.json.assets | selectattr('name', 'search', 'amd64\\.deb$') | map(attribute='browser_download_url') | first }}"
-
     # WhatsApp without a browser engine (#463). The .deb from GitHub, not the vendor's apt repo: that repo would be
     # trusted with root for one app. The digest is GitHub's own; a file that already matches it isn't downloaded again.
     # The newest stable release that has its .deb, not releases/latest: a release appears minutes before its files are
@@ -427,7 +416,6 @@
       brave: brave-browser
       kitty: kitty
       libreoffice: libreoffice
-      balena-etcher: balenaetcher
       calibre: calibre
       obsidian: obsidian
       thunderbird: thunderbird
@@ -437,3 +425,7 @@
 - name: Alacritty removed (macOS; kitty replaces it)
   when: is_mac and 'kitty' in desktop
   community.general.homebrew_cask: { name: alacritty, state: absent }
+
+- name: BalenaEtcher removed (macOS)
+  when: is_mac
+  community.general.homebrew_cask: { name: balenaetcher, state: absent }

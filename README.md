@@ -19,7 +19,7 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b ~/.local/bin init --apply \
 |---|---|
 | devops | kubernetes (kubectl, helm, kubectx), terraform, docker, tailscale, qemu (+ qemu-utils, cloud-image-utils) |
 | runtimes | node (+pnpm), go, java (+maven, gradle), rust, bun, python (uv) |
-| desktop | brave, kitty, libinput-gestures, libreoffice, balena-etcher, calibre, obsidian, dbeaver, fcitx5, supersonic, zapfast, thunderbird |
+| desktop | brave, kitty, libinput-gestures, libreoffice, calibre, obsidian, dbeaver, fcitx5, supersonic, zapfast, thunderbird |
 | extras | postgres, openvpn (2.x), openfortivpn, nordvpn, nvidia-cuda, claude-code, mint |
 
 With `tailscale` selected on Linux, the devops role makes your user the Tailscale operator, and a user service

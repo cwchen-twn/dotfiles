@@ -1,7 +1,7 @@
 {{- /* Per-machine choices. Asked once on `chezmoi init`; re-ask with `chezmoi init --prompt`. */ -}}
 {{- $devopsAll   := list "kubernetes" "terraform" "docker" "tailscale" "qemu" -}}
 {{- $runtimesAll := list "node" "go" "java" "rust" "bun" "python" -}}
-{{- $desktopAll  := list "brave" "kitty" "libinput-gestures" "libreoffice" "balena-etcher" "calibre" "obsidian" "dbeaver" "fcitx5" "supersonic" "zapfast" "thunderbird" -}}
+{{- $desktopAll  := list "brave" "kitty" "libinput-gestures" "libreoffice" "calibre" "obsidian" "dbeaver" "fcitx5" "supersonic" "zapfast" "thunderbird" -}}
 {{- $extrasAll   := list "postgres" "openvpn" "openfortivpn" "nordvpn" "nvidia-cuda" "claude-code" "mint" -}}
 
 {{- $name   := promptStringOnce . "name" "Git user name" "cwchen-twn" -}}
@@ -15,6 +15,8 @@
 {{- if has "alacritty" $desktop -}}
 {{-   $desktop = mustAppend (without $desktop "alacritty") "kitty" | uniq -}}
 {{- end -}}
+{{- /* balenaEtcher was dropped (#485): a saved choice goes on the next `chezmoi init`. */ -}}
+{{- $desktop = without $desktop "balena-etcher" -}}
 {{- $extras   := promptMultichoiceOnce . "extras" "Extras" $extrasAll (list "claude-code") -}}
 {{- /* Extra Claude accounts (#148), comma-separated names, one ~/.claude-<name> each. Saved as a list, so a later
        `chezmoi init` reuses it (change it by editing claudeProfiles in chezmoi.toml). Names stay out of this public repo. */ -}}
