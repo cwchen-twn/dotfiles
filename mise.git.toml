@@ -1,0 +1,8 @@
+# The one git pin. mise loads this file only with MISE_ENV=git, on purpose: a git in mise.toml gets a user-wide shim,
+# which comes before /usr/bin and stops working in any directory whose mise.toml is untrusted or broken.
+#
+# git 2.54+ runs hooks from the global config (the tag guard); Debian has 2.53. The chezmoi script
+# run_onchange_after_22-git installs this version as /usr/bin/git, make test/tag-push-guard uses it where git is older,
+# and Renovate's mise manager bumps it (renovate.json names conda-forge, its registry).
+[tools]
+"conda:git" = "2.56.1"

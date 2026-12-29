@@ -39,6 +39,18 @@
   ],
   "packageRules": [
     {
+      "description": "The git pin (mise.git.toml). Renovate's mise manager looks a conda: tool up without a channel, and api.anaconda.org/package/git is a 404; mise installs it from conda-forge.",
+      "matchManagers": [
+        "mise"
+      ],
+      "matchDepNames": [
+        "conda:git"
+      ],
+      "registryUrls": [
+        "https://api.anaconda.org/package/conda-forge/"
+      ]
+    },
+    {
       "description": "gitleaks runs twice in the gate, from mise.toml (make audit) and as a pre-commit hook; keep them on one version.",
       "matchDepNames": [
         "gitleaks",

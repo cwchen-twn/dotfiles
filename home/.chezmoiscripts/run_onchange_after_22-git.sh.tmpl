@@ -1,0 +1,100 @@
+{{ if eq .chezmoi.os "linux" -}}
+#!/usr/bin/env bash
+# One git in use: mise's, at the pin of the repo's mise.git.toml, as /usr/bin/git. Git 2.54+ runs the hooks of the global
+# config (~/.config/git/config, the tag guard) beside each repo's own; Debian's is older. Apt's git package stays
+# installed, unused, because ansible-lint and gh depend on it: dpkg-divert moves its binary to /usr/bin/git.debian,
+# so upgrades can't overwrite the link. Undo: README, "Git".
+#
+# The install is root-owned, so nothing running as the user can replace the git everyone runs. mise never runs as
+# root, and `mise install --system` refuses conda packages when it needs sudo: sudo makes an empty directory owned by
+# the user, mise fills it, and sudo hands it to root. Any failure leaves a working git.
+set -euo pipefail
+
+version={{ index (include (joinPath .chezmoi.workingTree "mise.git.toml") | fromToml).tools "conda:git" | quote }}
+base=/usr/local/lib/mise-git
+top=/
+usr_git=/usr/bin/git
+root_uid=0
+
+debian=$usr_git.debian
+dir=$base/$version
+new=$dir/conda-git/$version/bin/git
+
+die() {
+    echo "git: $*" >&2
+    exit 1
+}
+
+# the version goes into a path that sudo removes
+[[ $version =~ ^[0-9]+(\.[0-9]+)+$ ]] || die "the pin '$version' is not a version number"
+
+mise=$(command -v mise || echo "$HOME/.local/bin/mise")
+[ -x "$mise" ] || die "mise not found"
+
+# Runs on every exit. If /usr/bin/git no longer runs, Debian's goes back.
+restore() {
+    local status=$?
+    trap - EXIT
+    set +e
+    [ -L "$usr_git.new" ] && sudo rm -f "$usr_git.new"
+    if ! "$usr_git" --version >/dev/null 2>&1 && [ -e "$debian" ]; then
+        echo "git: $usr_git does not run, putting Debian's back" >&2
+        sudo rm -f "$usr_git"
+        sudo dpkg-divert --local --rename --divert "$debian" --remove "$usr_git" || sudo cp -p "$debian" "$usr_git"
+    fi
+    exit "$status"
+}
+trap restore EXIT
+trap 'exit 130' INT
+trap 'exit 143' HUP TERM
+
+# Everything under the version's directory, and every directory above it, is root's and writable by root only.
+root_owned() {
+    local d found
+    found=$(find "$dir" \( ! -uid "$root_uid" -o ! -type l -perm /022 \) -print -quit) || return 1
+    [ -z "$found" ] || return 1
+    d=$dir
+    while [ "$d" != "$top" ]; do
+        d=$(dirname "$d")
+        found=$(find "$d" -maxdepth 0 \( ! -uid "$root_uid" -o -perm /022 \)) || return 1
+        [ -z "$found" ] || return 1
+    done
+}
+
+runs_pin() {
+    [ "$("$new" --version 2>/dev/null)" = "git version $version" ]
+}
+
+# A directory a failed or interrupted run left (still the user's, or incomplete) is never linked: it goes, whole.
+if ! { [ -d "$dir" ] && root_owned && runs_pin; }; then
+    if [ -e "$dir" ] || [ -L "$dir" ]; then
+        sudo rm -rf -- "$dir"
+    fi
+    sudo install -d -m 755 "$base"
+    sudo install -d -m 755 -o "$(id -u)" -g "$(id -g)" "$dir"
+    # --force: a user copy of the same version (~/.local/share/mise) otherwise counts as installed
+    "$mise" install --force --shared "$dir" "conda:git@$version"
+    sudo chown -Rh root:root "$dir"
+    sudo chmod -R go-w "$dir"
+    root_owned || die "$dir, or a directory above it, is not root's or is writable by others: not linking it"
+    runs_pin || die "$new does not run as git $version: not linking it"
+fi
+
+truename=$(dpkg-divert --truename "$usr_git")
+if [ "$truename" = "$usr_git" ]; then
+    [ -f "$usr_git" ] && [ ! -L "$usr_git" ] || die "$usr_git is not apt's file: not diverting it"
+elif [ "$truename" != "$debian" ]; then
+    die "$usr_git is already diverted to $truename"
+fi
+
+if [ "$truename" != "$debian" ] || [ "$(readlink "$usr_git")" != "$new" ]; then
+    # made first and moved into place, so /usr/bin/git is missing for as short a time as possible
+    sudo ln -sfn "$new" "$usr_git.new"
+    if [ "$truename" != "$debian" ]; then
+        sudo dpkg-divert --local --rename --divert "$debian" --add "$usr_git"
+    fi
+    sudo mv -T "$usr_git.new" "$usr_git"
+fi
+
+[ "$("$usr_git" --version)" = "git version $version" ] || die "$usr_git is not git $version"
+{{ end -}}

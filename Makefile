@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image test/release
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image test/release test/git-install
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
@@ -138,6 +138,11 @@ test/keys:
 .PHONY: test/thunderbird-save
 test/thunderbird-save:
 	scripts/thunderbird-save-test.sh
+
+##test/git-install: The git install script on a fake machine, with stubbed sudo, mise and dpkg-divert: every failing step leaves a working git (skipped outside Linux)
+.PHONY: test/git-install
+test/git-install:
+	scripts/git-install-test.sh
 
 ##test/ci-image: ci-image.sh reads one mise pin, keeps tokens out of arguments and pushes only a new vX.Y.Z tag
 .PHONY: test/ci-image
