@@ -1,0 +1,28 @@
+[Added Associations]
+x-scheme-handler/claude-cli=claude-code-url-handler.desktop;
+text/html=brave-browser.desktop;
+x-scheme-handler/http=brave-browser.desktop;
+x-scheme-handler/https=brave-browser.desktop;
+x-scheme-handler/about=brave-browser.desktop;
+x-scheme-handler/unknown=brave-browser.desktop;
+
+[Default Applications]
+text/html=brave-browser.desktop
+application/xhtml+xml=brave-browser.desktop
+x-scheme-handler/http=brave-browser.desktop
+x-scheme-handler/https=brave-browser.desktop
+x-scheme-handler/about=brave-browser.desktop
+x-scheme-handler/unknown=brave-browser.desktop
+application/clarisworks=libreoffice-writer.desktop
+application/docbook+xml=libreoffice-writer.desktop
+application/macwriteii=libreoffice-writer.desktop
+application/msword=libreoffice-writer.desktop
+application/prs.plucker=libreoffice-writer.desktop
+application/rtf=libreoffice-writer.desktop
+application/vnd.apple.pages=libreoffice-writer.desktop
+application/vnd.lotus-wordpro=libreoffice-writer.desktop
+application/vnd.ms-word=libreoffice-writer.desktop
+application/vnd.ms-word.document.macroEnabled.12=libreoffice-writer.desktop
+application/vnd.ms-word.template.macroEnabled.12=libreoffice-writer.desktop
+application/vnd.ms-works=libreoffice-writer.desktop
+application/vnd.oasis.opendocument.text=libreoffice-writer.desktop

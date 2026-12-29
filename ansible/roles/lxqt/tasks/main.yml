@@ -1,8 +1,8 @@
 # User-level LXQt settings: dark mode, default browser/terminal/office apps, favorites, panel widgets; LibreOffice on
 # its Qt6 backend with dark icons. The session is Wayland only (labwc role, #66): scale is the compositor's (kanshi),
 # keys are labwc's (~/.config/labwc/rc.xml), so nothing here sets a DPI or global shortcuts.
-# LXQt rewrites its own .conf files, so only the keys below are managed (community.general.ini_file);
-# everything else stays editable in the LXQt settings UI. Takes effect on the next login.
+# LXQt rewrites its own .conf files, so only the keys below are managed (ansible/library/ini_settings.py, one call per
+# file); everything else stays editable in the LXQt settings UI. Takes effect on the next login.
 - name: Detect LXQt and LibreOffice's Qt6 backend
   ansible.builtin.stat: { path: "{{ item }}" }
   loop: [/usr/bin/startlxqt, /usr/lib/libreoffice/program/libvclplug_qt6lo.so]
@@ -178,47 +178,53 @@
         - { file: .Xresources, re: '^(Xft\.dpi|Xcursor\.size):' }
         - { file: .xsessionrc, re: '^export GDK_(DPI_)?SCALE=' }
 
-    - name: GTK HiDPI no longer in LXQt's session environment (both sessions read it)
-      community.general.ini_file:
-        path: "{{ cfg }}/lxqt/session.conf"
-        section: Environment
-        option: "{{ item }}"
-        state: absent
-        mode: "0644"
-      loop: [GDK_SCALE, GDK_DPI_SCALE]
-
-    - name: LXQt and GTK settings (HiDPI, dark mode, default apps, panel)
-      community.general.ini_file:
-        path: "{{ cfg }}/{{ item[0] }}"
-        section: "{{ item[1] }}"
-        option: "{{ item[2] }}"
-        value: "{{ item[3] }}"
+    # GTK HiDPI no longer in LXQt's session environment (both sessions read it): gdk_ini removes it.
+    - name: LXQt and GTK settings (HiDPI, dark mode, default apps)
+      ini_settings:
+        path: "{{ cfg }}/{{ item }}"
+        settings: >-
+          {%- set out = [] -%}
+          {%- for r in gdk_ini + lxqt_ini if r[0] == item -%}
+            {%- if r | length > 3 -%}
+              {%- set _ = out.append({'section': r[1], 'option': r[2], 'value': r[3]}) -%}
+            {%- else -%}
+              {%- set _ = out.append({'section': r[1], 'option': r[2], 'state': 'absent'}) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
         no_extra_spaces: true
         mode: "0644"
-      loop: "{{ lxqt_ini }}"
-      loop_control: { label: "{{ item[0] }} [{{ item[1] }}] {{ item[2] }}" }
+      loop: "{{ (gdk_ini + lxqt_ini) | map('first') | unique }}"
+      vars:
+        gdk_ini:
+          - [lxqt/session.conf, Environment, GDK_SCALE]
+          - [lxqt/session.conf, Environment, GDK_DPI_SCALE]
 
     # A running lxqt-panel saves its in-memory settings over panel.conf, which once left the menu at the old favorites
     # count while the quick launch had the new one. So every panel.conf key (favorites, widgets, sizes) goes here:
     # dry run first; only on a change stop the panel, write, start it.
     - name: Panel settings changed? (dry run)
-      community.general.ini_file:
+      ini_settings: &panel
         path: "{{ cfg }}/lxqt/panel.conf"
-        section: "{{ item[0] }}"
-        option: "{{ item[1] }}"
-        value: "{{ item[2] }}"
+        settings: >-
+          {%- set out = [] -%}
+          {%- for r in [['quicklaunch', 'apps\\size', lxqt_favs | length],
+                        ['mainmenu', 'favorites\\size', lxqt_favs | length]] -%}
+            {%- set _ = out.append({'section': r[0], 'option': r[1], 'value': r[2]}) -%}
+          {%- endfor -%}
+          {%- for f in lxqt_favs -%}
+            {%- set _ = out.append({'section': 'quicklaunch', 'option': 'apps\\' ~ loop.index ~ '\\desktop', 'value': f}) -%}
+            {%- set _ = out.append({'section': 'mainmenu', 'option': 'favorites\\' ~ loop.index ~ '\\desktopFile',
+                                    'value': f}) -%}
+          {%- endfor -%}
+          {%- for r in lxqt_panel_conf -%}
+            {%- set _ = out.append({'section': r[0], 'option': r[1], 'value': r[2]}) -%}
+          {%- endfor -%}
+          {{ out }}
         no_extra_spaces: true
         mode: "0644"
-      loop: >-
-        {%- set out = [['quicklaunch', 'apps\\size', lxqt_favs | length], ['mainmenu', 'favorites\\size', lxqt_favs | length]] -%}
-        {%- for f in lxqt_favs -%}
-          {%- set _ = out.append(['quicklaunch', 'apps\\' ~ loop.index ~ '\\desktop', f]) -%}
-          {%- set _ = out.append(['mainmenu', 'favorites\\' ~ loop.index ~ '\\desktopFile', f]) -%}
-        {%- endfor -%}
-        {{ out + lxqt_panel_conf }}
       check_mode: true
       register: lxqt_fav_check
-      loop_control: { label: "[{{ item[0] }}] {{ item[1] }}" }
 
     - name: Stop the panel (inside the session only)  # noqa: no-handler  dry-run then act, inline on purpose
       ansible.builtin.shell: |
@@ -229,21 +235,7 @@
       changed_when: "'RUNNING' in lxqt_panel_stop.stdout"
 
     - name: Panel settings (favorites, widgets, sizes)
-      community.general.ini_file:
-        path: "{{ cfg }}/lxqt/panel.conf"
-        section: "{{ item[0] }}"
-        option: "{{ item[1] }}"
-        value: "{{ item[2] }}"
-        no_extra_spaces: true
-        mode: "0644"
-      loop: >-
-        {%- set out = [['quicklaunch', 'apps\\size', lxqt_favs | length], ['mainmenu', 'favorites\\size', lxqt_favs | length]] -%}
-        {%- for f in lxqt_favs -%}
-          {%- set _ = out.append(['quicklaunch', 'apps\\' ~ loop.index ~ '\\desktop', f]) -%}
-          {%- set _ = out.append(['mainmenu', 'favorites\\' ~ loop.index ~ '\\desktopFile', f]) -%}
-        {%- endfor -%}
-        {{ out + lxqt_panel_conf }}
-      loop_control: { label: "[{{ item[0] }}] {{ item[1] }}" }
+      ini_settings: *panel
 
     - name: Start the panel again
       ansible.builtin.shell: setsid -f lxqt-panel >/dev/null 2>&1

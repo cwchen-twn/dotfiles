@@ -41,7 +41,7 @@ lint: $(addsuffix /lint,$(STACKS)) lint/public lint/budgets lint/citations lint/
 
 ##test: Build the chezmoi source state for a fresh machine (dry run), and check the makefile skill's snippets
 .PHONY: test
-test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image test/release test/git-install test/tag-push-guard test/ask-rules test/mem-stat test/dbeaver-choice
+test: $(addsuffix /test,$(STACKS)) test/snippets test/claude-next test/agents-doctor test/main-worktree-state test/harness-log test/budgets test/citations test/rules-index test/shell-files test/devflow test/devflow-gitlab test/mermaid-render test/sleep-hook test/hibernate test/ssh-fleet test/labwc-keys test/keys test/thunderbird-save test/ci-image test/release test/git-install test/tag-push-guard test/ask-rules test/mem-stat test/dbeaver-choice test/ini-settings
 
 ##test/snippets: Every stack snippet in the makefile skill has a rule for each target Makefile.base fans out, and its contract targets are defined
 .PHONY: test/snippets
@@ -163,6 +163,11 @@ test/mem-stat:
 .PHONY: test/dbeaver-choice
 test/dbeaver-choice:
 	ANSIBLE_PLAYBOOK=$(ANSIBLE_BIN)/ansible-playbook python3 -I scripts/test_dbeaver_choice.py
+
+##test/ini-settings: The ini_settings module leaves the files community.general.ini_file left, on captures of the managed ones, edge cases and random files, and runs through Ansible (with ansible-playbook's own Python)
+.PHONY: test/ini-settings
+test/ini-settings:
+	ANSIBLE_PLAYBOOK=$(ANSIBLE_BIN)/ansible-playbook "$$(sed -n '1s/^#! *//p' $(ANSIBLE_BIN)/ansible-playbook)" -I scripts/test_ini_settings.py
 
 ##test/ci-image: ci-image.sh reads one mise pin, keeps tokens out of arguments and pushes only a new vX.Y.Z tag
 .PHONY: test/ci-image
@@ -321,6 +326,7 @@ ANSIBLE_BIN         := /usr/bin
 ANSIBLE_INSTALL     := sudo apt install ansible ansible-lint
 ANSIBLE_COLLECTIONS :=
 endif
+# The config is named because Ansible ignores an ansible.cfg found in a world-writable directory, as CI's checkout is.
 .PHONY: ansible/tidy ansible/lint ansible/test
 ansible/tidy:
 	@:
@@ -329,7 +335,7 @@ ansible/lint:
 		[ -x "$(ANSIBLE_BIN)/$$t" ] || { echo "$(ANSIBLE_BIN)/$$t is missing: $(ANSIBLE_INSTALL)" >&2; exit 1; }; \
 	done
 	rm -rf ansible/.ansible/collections
-	cd ansible && PATH="$(ANSIBLE_BIN):$$PATH" $(if $(ANSIBLE_COLLECTIONS),ANSIBLE_COLLECTIONS_PATH="$(ANSIBLE_COLLECTIONS)") $(ANSIBLE_BIN)/ansible-lint --offline --project-dir . </dev/null
+	cd ansible && ANSIBLE_CONFIG="$(CURDIR)/ansible/ansible.cfg" PATH="$(ANSIBLE_BIN):$$PATH" $(if $(ANSIBLE_COLLECTIONS),ANSIBLE_COLLECTIONS_PATH="$(ANSIBLE_COLLECTIONS)") $(ANSIBLE_BIN)/ansible-lint --offline --project-dir . </dev/null
 ansible/test:
 	@:
 

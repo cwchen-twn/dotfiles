@@ -527,14 +527,15 @@
 # Battery low (5%): hibernate instead of the default. Actions: 1 hibernate, 3 shut down, 4 suspend.
 - name: LXQt power manager hands the lid to logind
   become: false
-  community.general.ini_file:
+  ini_settings:
     path: "{{ home }}/.config/lxqt/lxqt-powermanagement.conf"
-    section: General
-    option: "{{ item.key }}"
-    value: "{{ item.value }}"
+    settings:
+      - { section: General, option: enableLidWatcher, value: "false" }
+      - { section: General, option: enableBatteryWatcher, value: "true" }
+      - { section: General, option: powerLowAction, value: "1" }
+      - { section: General, option: powerLowLevel, value: "5" }
     no_extra_spaces: true
     mode: "0644"
-  loop: "{{ {'enableLidWatcher': 'false', 'enableBatteryWatcher': 'true', 'powerLowAction': 1, 'powerLowLevel': 5} | dict2items }}"
   when: desktop | length > 0
 
 # Retina screen (`hidpi`, see setup.yml): readable GRUB and console. The login screen's 2x is weston's (labwc role),
