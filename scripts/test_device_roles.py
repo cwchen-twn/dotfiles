@@ -9,6 +9,7 @@ import base64
 import json
 import os
 import pathlib
+import re
 import subprocess
 import tempfile
 import unittest
@@ -159,6 +160,85 @@ def broken(tasks, key, old, new):
     text = json.dumps(tasks[key])
     assert old in text, f"{key}: no {old!r} to break"
     return dict(tasks, **{key: tuple(json.loads(text.replace(old, new)))})
+
+
+def recording(node):
+    """The tasks, each one replaced by a debug that names it: the blocks keep their `when`, the tasks lose theirs."""
+    found = []
+    for task in node:
+        if "block" in task:
+            found.append({"block": recording(task["block"]), "when": task.get("when", True)})
+        else:
+            found.append({"ansible.builtin.debug": {"msg": "ran: " + task["name"]}})
+    return found
+
+
+def desktop_role(tasks, selected, gui, desktop):
+    """(the apt packages of the desktop role, the names of its tasks that a machine reaches), as Ansible has them."""
+    packages = find(tasks, "Apt desktop packages")
+    given = {
+        "gui": gui,
+        "desktop": desktop,
+        "headless_apps": yaml.safe_load((ROOT / "ansible/vars/main.yml").read_text())["headless_apps"],
+        "selected_apps": selected,
+        "ansible_facts": {"distribution_release": "forky"},
+    }
+    apt = {
+        "ansible.builtin.debug": {"msg": "apt: {{ names | to_json }}"},
+        "vars": {**packages["vars"], "names": packages["ansible.builtin.apt"]["name"]},
+    }
+    steps = [apt, *recording(tasks)]
+    run = run_playbook([{"hosts": "localhost", "gather_facts": False, "vars": given, "tasks": steps}])
+    assert run.returncode == 0, run.stdout + run.stderr
+    messages = [json.loads(m) for m in re.findall(r'"msg": (".*")$', run.stdout, re.M)]
+    (names,) = [json.loads(m.removeprefix("apt: ")) for m in messages if m.startswith("apt: ")]
+    return names, {m.removeprefix("ran: ") for m in messages if m.startswith("ran: ")}
+
+
+class Headless(unittest.TestCase):
+    """The desktop role on a machine without a GUI installs its headless apps' packages and nothing of a session."""
+
+    def setUp(self):
+        self.tasks = yaml.safe_load((ROOT / "ansible/roles/desktop/tasks/main.yml").read_text())
+        self.selected = yaml.safe_load((ROOT / "ansible/vars/main.yml").read_text())["selected_apps"]
+
+    def problems(self, tasks, selected):
+        found = []
+        names, ran = desktop_role(tasks, selected, False, ["brave", "kitty"])
+        if names != ["brave-browser"]:
+            found.append(f"without a GUI: packages {names}")
+        if ran != {"Brave repo", "Apt desktop packages", "Apps downloaded one by one"}:
+            found.append(f"without a GUI: tasks {sorted(ran)}")
+        names, ran = desktop_role(tasks, selected, True, ["brave"])
+        if names != ["brave-browser", "vainfo"]:
+            found.append(f"with a GUI: packages {names}")
+        if not {"PDF viewer", "Brave policies", "Trixie-security source"} <= ran:
+            found.append(f"with a GUI: tasks {sorted(ran)}")
+        return found
+
+    def test_the_headless_path(self):
+        self.assertEqual(self.problems(self.tasks, self.selected), [])
+
+    def test_each_check_can_fail(self):
+        for where, old, new, noticed in [
+            (
+                "tasks",
+                '"name": "Desktop session", "when": "gui | bool"',
+                '"name": "Desktop session"',
+                "without a GUI: tasks",
+            ),
+            ("tasks", "if gui | bool else []", "if true else []", "without a GUI: packages"),
+            ("tasks", "if gui | bool else []", "if false else []", "with a GUI: packages"),
+            ("selected", "if gui | bool else", "if true else", "without a GUI: packages"),
+        ]:
+            with self.subTest(new=new):
+                text = json.dumps(self.tasks if where == "tasks" else self.selected)
+                self.assertIn(old, text)
+                broken_value = json.loads(text.replace(old, new))
+                tasks = broken_value if where == "tasks" else self.tasks
+                selected = broken_value if where == "selected" else self.selected
+                found = self.problems(tasks, selected)
+                self.assertTrue(any(line.startswith(noticed) for line in found), found)
 
 
 class Roles(unittest.TestCase):
