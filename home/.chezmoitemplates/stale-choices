@@ -1,0 +1,34 @@
+{{- /* Fails when the choices saved in chezmoi.toml are not the ones `chezmoi init` would save now: the machine's
+       devices.yaml entry changed, came or went, or chezmoi.toml predates device, role, gui and hidpi (#499). Lists
+       are compared without their order. Every command that reads the source runs this, so it reads saved keys that
+       may be missing. `apply --init` passes: it rewrites chezmoi.toml first. */ -}}
+{{- $dev := includeTemplate "device" . | fromJson -}}
+{{- $why := "" -}}
+{{- $diff := list -}}
+{{- if hasKey $dev "device" -}}
+{{-   range $k := list "device" "role" "gui" "hidpi" -}}
+{{-     if or (not (hasKey $ $k)) (ne (toJson (index $ $k)) (toJson (index $dev $k))) -}}
+{{-       $diff = append $diff $k -}}
+{{-     end -}}
+{{-   end -}}
+{{-   range $k := list "devops" "runtimes" "desktop" "extras" -}}
+{{-     if or (not (hasKey $ $k)) (ne (toJson (sortAlpha (default list (index $ $k)))) (toJson (sortAlpha (default list (index $dev $k))))) -}}
+{{-       $diff = append $diff $k -}}
+{{-     end -}}
+{{-   end -}}
+{{-   if $diff -}}
+{{-     $why = printf "differs from devices.yaml entry %q in %s" $dev.device (join ", " $diff) -}}
+{{-   end -}}
+{{- else if and (hasKey . "device") .device -}}
+{{-   $why = printf "holds the choices of devices.yaml entry %q, which no longer matches this machine" .device -}}
+{{- else -}}
+{{-   range $k := list "device" "role" "gui" "hidpi" -}}
+{{-     if not (hasKey $ $k) }}{{ $diff = append $diff $k }}{{ end -}}
+{{-   end -}}
+{{-   if $diff -}}
+{{-     $why = printf "lacks %s" (join ", " $diff) -}}
+{{-   end -}}
+{{- end -}}
+{{- if $why -}}
+{{-   fail (printf "chezmoi.toml is out of date: it %s. Run: chezmoi apply --init (or chezmoi update --init), which rewrites chezmoi.toml and applies it" $why) -}}
+{{- end -}}

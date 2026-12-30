@@ -1,3 +1,6 @@
+{{- /* chezmoi reads this file before .chezmoiignore: checked here too, so a choice missing from chezmoi.toml
+       stops with that message rather than "map has no entry for key" (#499). */ -}}
+{{- includeTemplate "stale-choices" . -}}
 [".tmux/plugins/tpm"]
 type = "git-repo"
 url = "https://github.com/tmux-plugins/tpm.git"

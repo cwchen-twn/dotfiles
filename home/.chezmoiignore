@@ -1,4 +1,6 @@
 {{- /* Paths are targets relative to $HOME. Templated per machine. */ -}}
+{{- /* Stops every command that reads the source while chezmoi.toml lags behind devices.yaml (#499). */ -}}
+{{- includeTemplate "stale-choices" . -}}
 
 {{ if not (has "libinput-gestures" .desktop) }}
 .config/libinput-gestures.conf

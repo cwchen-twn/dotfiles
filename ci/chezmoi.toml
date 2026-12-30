@@ -11,6 +11,12 @@ recipient = "age16twhc0ygqpsru9c7zlnmemlg88kpjcq2gz2g9cm5dljmnsmlng4q9p5nxc"
 name = "ci"
 email = "ci@example.invalid"
 sshKey = "id_ed25519_ci"
+# dmiProduct stands in for the real product name, so the fixture is an unlisted machine wherever it runs
+dmiProduct = "ci"
+device = ""
+role = "laptop"
+gui = true
+hidpi = true
 devops = ["kubernetes", "terraform", "docker", "tailscale", "qemu"]
 runtimes = ["node", "go", "java", "rust", "bun", "python"]
 desktop = ["brave", "kitty", "libinput-gestures", "libreoffice", "calibre", "obsidian", "dbeaver", "fcitx5", "supersonic", "zapfast", "thunderbird"]
