@@ -17,7 +17,14 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b ~/.local/bin init --apply \
     --source ~/Documents/Gitea/cwchen-twn/dotfiles https://git.chenantunez.com/cwchen-twn/dotfiles.git
 ```
 
-`init` asks once per machine for the git identity, the SSH key name, and checklists of what to install:
+`init` asks once per machine for the git identity, the SSH key name and extra Claude profile names. What the machine
+installs comes from one of two places:
+
+- **A machine listed in [`devices.yaml`](devices.yaml)** (matched by its DMI product name,
+  `cat /sys/class/dmi/id/product_name`) takes its role, GUI and HiDPI settings and its four lists from its entry, and
+  is asked nothing else.
+- **Any other machine** is asked for them: the role (laptop, desktop or dev-server), whether it has a graphical desktop
+  (GUI), whether its screen is HiDPI, and a checklist per category.
 
 | Category | Items |
 |---|---|
@@ -25,6 +32,23 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b ~/.local/bin init --apply \
 | runtimes | node (+pnpm), go, java (+maven, gradle), rust, bun, python (uv) |
 | desktop | brave, kitty, libinput-gestures, libreoffice, calibre, obsidian, dbeaver, fcitx5, supersonic, zapfast, thunderbird |
 | extras | postgres, openvpn (2.x), openfortivpn, nordvpn, nvidia-cuda, claude-code, mint |
+
+| Setting | What it changes |
+|---|---|
+| `gui: false` | no LXQt, labwc, boot theme, login screen, fonts, autostarts or desktop helpers; `desktop` takes only the headless apps (Brave), installed without its menu entry, wrapper and policies |
+| `role: laptop` | security updates only on AC power, the reboot is yours; Docker starts on first use, PostgreSQL by hand |
+| `role: desktop` | as laptop, but updates don't wait for AC power |
+| `role: dev-server` | reboots itself at 04:30 after a security update, also with users logged in, and doesn't wait for AC power; Docker and PostgreSQL start at boot; sleep and hibernation are masked; `earlyoom` also spares dockerd, containerd and k3s |
+| `hidpi: true` | 2x login screen and panel sizes, scaled GRUB theme (on a MacBook also a bigger GRUB and console font) |
+
+A dev-server is a machine you work on. App servers (internet-facing, minimal) are set up by the hcloud repo, so
+these dotfiles have no app-server role.
+
+**Adding a device:** add an entry to `devices.yaml` with its product name and every key (the file's comment says which
+values are valid; `chezmoi init` refuses a wrong one, naming it), commit, and on that machine run
+`chezmoi apply --init`. Changing an entry works the same way: once the change is pulled, every chezmoi command stops
+with "chezmoi.toml is out of date" until `chezmoi apply --init` (or `chezmoi update --init`, which also pulls) has
+rewritten `chezmoi.toml` and applied it. A machine set up before `devices.yaml` needs that once too.
 
 With `tailscale` selected, the devops role makes your user the Tailscale operator, and a user service
 (`taildrop-receive`) saves files sent to this machine with Taildrop (from the iPhone, say) into `~/Downloads/Taildrop`.
@@ -36,7 +60,7 @@ inxi (`sysinfo`), lm-sensors, smartmontools, iotop-c, nethogs, nvtop, s-tui, acp
 `/tmp`, and the top N apps' RAM and swap; `mem-stat --where [N]` uses sudo to split each app's swap per device),
 `battery` (status, health, charge cap; `battery full` charges to 100% once, `battery
 limit` caps it again, `battery info`/`tlp` for upower and TLP) and `sudo intel_gpu_top` on MacBooks. The
-JetBrainsMono Nerd Font is installed when any desktop app is selected, and it is the default `monospace`
+JetBrainsMono Nerd Font is installed on a machine with a GUI, and it is the default `monospace`
 (`~/.config/fontconfig/conf.d/50-monospace.conf`), so every terminal and code font gets Nerd Font icons.
 
 Network toolbox (apt unless noted; `myip` and `ports` are fish functions):
@@ -54,8 +78,9 @@ Network toolbox (apt unless noted; `myip` and `ports` are fish functions):
 | Interfaces / routes | ip, ss (iproute2) |
 | Addressing / sockets | ipcalc, socat, `myip` (public IPv4/IPv6 + local), `ports` (listeners + processes) |
 
-Change the selection later with `chezmoi init --prompt` (or `chezmoi edit-config`), then `chezmoi apply`.
-Deselecting something stops managing it; it does not uninstall it.
+Change the selection later in the machine's `devices.yaml` entry, then `chezmoi apply --init`; on an unlisted
+machine, with `chezmoi init --prompt` (or `chezmoi edit-config`), then `chezmoi apply`. Deselecting something stops
+managing it; it does not uninstall it, and turning `gui` off leaves the desktop that is installed.
 
 Bootstrap order (`home/.chezmoiscripts/`): install ansible, install mise, fetch the age key from Vaultwarden, log in to
 GitHub (`gh`, optional: Ansible and mise download ~20 release binaries through the GitHub API, which allows only 60
@@ -348,16 +373,17 @@ IDE extensions and the desktop app ignore `CLAUDE_CONFIG_DIR` and keep using the
 
 - Memory: zram swap (zstd, as big as RAM up to 8 GB, priority over the disk swap; a new size applies at the next
   reboot), `vm.swappiness=180`, `vm.watermark_scale_factor=125` (reclaim starts earlier, so apps stall less), and
-  `earlyoom` (kills the heaviest browser tab before the machine freezes; never labwc/SDDM/the session). Check:
-  `zramctl`, `systemctl status earlyoom`; `mem-stat` shows all of it, and what the swap partition and swapfile hold.
+  `earlyoom` (kills the heaviest browser tab before the machine freezes; avoids labwc/SDDM/the session, and on a
+  dev-server the container runtimes). Check: `zramctl`, `systemctl status earlyoom`; `mem-stat` shows all of it, and
+  what the swap partition and swapfile hold.
 - `/tmp` is in RAM on Debian (tmpfs): files untouched for 3 days are deleted, daily by the wall clock (`/var/tmp`:
   30 days). Check: `systemctl list-timers systemd-tmpfiles-clean.timer`.
 - Memory history: `sysstat` samples every 10 minutes and keeps 35 days. `sar -r` (memory), `-S` (swap space), `-W`
   (swapping), `-B` (paging); a past day with `-f /var/log/sysstat/saYYYYMMDD`.
-- On demand instead of at boot: Docker (`docker.socket`: the first `docker` command starts it; containers don't
-  auto-start at boot), VPNs (see [VPNs](#vpns); NordVPN's socket unit can't start it lazily), PostgreSQL (`pgstart` /
-  `pgstop`). ModemManager, cups-browsed and NetworkManager-wait-online are off; printing still works through
-  `cups.socket`.
+- On demand instead of at boot (a dev-server starts Docker and PostgreSQL at boot): Docker (`docker.socket`: the first
+  `docker` command starts it; containers don't auto-start at boot), VPNs (see [VPNs](#vpns); NordVPN's socket unit can't
+  start it lazily), PostgreSQL (`pgstart` / `pgstop`). ModemManager, cups-browsed and NetworkManager-wait-online are
+  off; printing still works through `cups.socket`.
 - Brave: Memory Saver on (balanced), no background mode, Dark Reader installed by policy (`brave://policy`).
 - MacBook: turbo boost only on AC (`/etc/tlp.d/50-dotfiles.conf`).
 
@@ -380,10 +406,11 @@ pins merge themselves on green CI.
 
 ## OS updates (Debian)
 
-- **Security updates install themselves; the reboot is yours.** `unattended-upgrades` runs daily, Debian security only,
-  only on AC power, and never reboots (Ansible base role, `/etc/apt/apt.conf.d/51unattended-upgrades-local`). When a
-  newer kernel or a library waits for a reboot, `reboot-needed` says so: in yellow when a fish shell starts, and as a
-  red "Reboot" line on the desktop monitor. Log: `/var/log/unattended-upgrades/`.
+- **Security updates install themselves; on a laptop or desktop the reboot is yours.** `unattended-upgrades` runs daily,
+  Debian security only (Ansible base role, `/etc/apt/apt.conf.d/51unattended-upgrades-local`): a laptop only on AC
+  power, and neither reboots by itself. A dev-server reboots at 04:30 when an update needs it. When a newer kernel or a
+  library waits for a reboot, `reboot-needed` says so: in yellow when a fish shell starts, and as a red "Reboot" line on
+  the desktop monitor. Log: `/var/log/unattended-upgrades/`.
 - Everything else (point releases, Brave, Docker and other third-party repos): `sudo apt update && sudo apt upgrade`.
 - **Release upgrades (Debian 13 trixie -> 14 forky) are manual.** The sources name the codename, not `stable`, so a new
   release changes nothing by itself. Wait for the x.1 point release, read the release notes, then
@@ -411,7 +438,7 @@ pins merge themselves on green CI.
 |---|---|
 | mise tools and versions | `mise ls --current`; missing: `mise ls --missing`; updates: `mise outdated`, `mise up` |
 | files deployed by chezmoi | `chezmoi managed`; drift: `chezmoi status`, `chezmoi diff` |
-| this machine's selections | `chezmoi data \| jq '{devops,runtimes,desktop,extras}'` (change: `chezmoi init --prompt`) |
+| this machine's selections | `chezmoi data \| jq '{device,role,gui,hidpi,devops,runtimes,desktop,extras}'` (change: `devices.yaml`, or `chezmoi init --prompt` on an unlisted machine) |
 | apt packages | `ansible/roles/*/tasks/main.yml`: base (core + monitoring), desktop (`apt_map`), devops, runtimes, macbook, vpn, nvidia, postgres; `ansible-playbook ansible/setup.yml --list-tasks` |
 | what apt installed by hand | `apt-mark showmanual` |
 | Claude Code plugins / MCP | `claude plugin list`, `claude mcp list` |
@@ -484,8 +511,9 @@ the panel volume menu / `pavucontrol` (profile A2DP for music, HSP/HFP when you 
   depends on `rnp`, flagged for removal over security bugs. A drop-in on `apt-daily-upgrade.service` upgrades it daily
   on AC power; trixie-security is not an unattended-upgrades origin, because that would also move dbus and WebKit to
   trixie's builds. The release channel is only needed for Microsoft Graph (154+).
-- **Existing machine:** add `"thunderbird"` to `desktop` in `~/.config/chezmoi/chezmoi.toml`. Other profiles are kept,
-  and Thunderbird opens the `dotfiles` one; `thunderbird -P` picks another.
+- **Existing machine:** add `thunderbird` to `desktop` in its `devices.yaml` entry and run `chezmoi apply --init` (an
+  unlisted machine: `~/.config/chezmoi/chezmoi.toml`). Other profiles are kept, and Thunderbird opens the `dotfiles`
+  one; `thunderbird -P` picks another.
 
 ## Music (Navidrome)
 
@@ -601,6 +629,7 @@ chezmoi cd && git commit -am "..." && git push
 
 ```text
 home/       chezmoi source state (.chezmoiroot)
+devices.yaml  each listed machine's setup, matched by its DMI product name
 ansible/    playbook + roles run by home/.chezmoiscripts/run_onchange_after_10-ansible.sh.tmpl
 install/    unattended OS installers (Debian preseed ISO)
 claude-plugins/  local Claude Code marketplace (mason-lsp), added by the claude script

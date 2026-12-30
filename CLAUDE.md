@@ -30,6 +30,20 @@ that runs it. Run `make help` for the full list.
 - `make release version=X.Y.Z summary="…"`: preview the tag; `confirm=yes` pushes it, and CI publishes the image.
 - `make apply/dry`: what `chezmoi apply` would change on this machine.
 
+## Machines
+
+`devices.yaml` (repo root) holds each listed machine's `role`, `gui`, `hidpi` and four selection lists; an unlisted
+machine answers `chezmoi init`'s questions (README "New machine"). A change to what a key may hold goes in
+`home/.chezmoi.toml.tmpl` (the lists and the validation's arguments) and, for headless apps, `headless_apps` in
+`ansible/vars/main.yml`.
+
+- A desktop session thing (a file, a script, a task) follows `gui`, never "a desktop app is selected"; a single app's
+  files follow `has "<app>" .desktop`. Ansible gets `gui`, `hidpi` and `device_role` (chezmoi's `role`) as extra vars.
+- `.chezmoiignore` and `.chezmoiexternal.toml.tmpl` keep `includeTemplate "stale-choices"` first: it stops every command
+  while `chezmoi.toml` lags behind `devices.yaml`, before a missing key errors on its own.
+- `make chezmoi/test` compares what a machine renders with and without a GUI; `make test/device-roles` templates the
+  tasks that depend on the role. A new dependency on either goes into them.
+
 ## chezmoi scripts
 
 `run_onchange_` scripts do work keyed to the source (install packages, build a cache): they rerun only when their own
