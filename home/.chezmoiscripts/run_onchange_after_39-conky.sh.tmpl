@@ -1,4 +1,4 @@
-{{ if and (eq .chezmoi.os "linux") .desktop -}}
+{{ if .desktop -}}
 #!/usr/bin/env bash
 # Linux desktops: (re)start the desktop system monitor (~/.local/bin/conky-desktop) when its release pin changes, so
 # a new version shows without logging out. Script 38, before this, installs it (cwchen-twn/catopia-deskhud); conky

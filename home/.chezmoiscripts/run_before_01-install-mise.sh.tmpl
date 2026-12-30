@@ -7,8 +7,8 @@
 # `mise self-update`), and at the pin it only reads `mise --version` and exits, downloading nothing.
 #
 # A fresh machine gets the installer at that version; an install the installer made is moved with
-# `mise self-update`. A mise somewhere else is not ours to replace: on Linux the script fails loud instead of
-# self-updating it or installing a second copy next to it; on macOS, Homebrew's mise is expected and left alone.
+# `mise self-update`. A mise somewhere else is not ours to replace: the script fails loud instead of self-updating
+# it or installing a second copy next to it.
 set -euo pipefail
 
 # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.+)$
@@ -17,14 +17,8 @@ MISE_VERSION="2026.12.6"
 own="$HOME/.local/bin/mise"
 found=$(command -v mise 2>/dev/null || true)
 if [ -n "$found" ] && ! [ "$found" -ef "$own" ]; then
-{{- if eq .chezmoi.os "darwin" }}
-    # macOS gets mise from Homebrew (ansible/roles/base), which sets its version: warn, don't abort the apply.
-    echo "mise is at $found (Homebrew), not $own: its version is Homebrew's, not the pin $MISE_VERSION" >&2
-    exit 0
-{{- else }}
     echo "mise is at $found, not $own: not installed by mise.run; leaving it (pin: $MISE_VERSION)" >&2
     exit 1
-{{- end }}
 fi
 
 # `mise --version` prints "<version> <os>-<arch> (<date>)": compare the first field exactly.

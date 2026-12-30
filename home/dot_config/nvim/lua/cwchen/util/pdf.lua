@@ -1,4 +1,4 @@
--- PDFs open in the system's PDF app (zathura on Linux, ~/.config/zathura; Preview on macOS) instead of a buffer. nvim
+-- PDFs open in the system's PDF app (zathura, ~/.config/zathura) instead of a buffer. nvim
 -- has no PDF viewer and snacks.image only shows page 1 as a still picture, so "pdf" is out of its image.formats
 -- (plugins/editor.lua).
 local M = {}
@@ -43,7 +43,7 @@ function M.open(path)
 		return fail(path, "no such file")
 	end
 	-- Without a display xdg-open falls back to mailcap or $BROWSER, which can exit 0 having shown nothing.
-	if vim.fn.has("mac") == 0 and (vim.env.DISPLAY or "") == "" and (vim.env.WAYLAND_DISPLAY or "") == "" then
+	if (vim.env.DISPLAY or "") == "" and (vim.env.WAYLAND_DISPLAY or "") == "" then
 		return fail(path, "no display" .. (vim.env.SSH_CONNECTION and " (this is an SSH session)" or ""))
 	end
 	-- as a URI: vim.ui.open expands $NAME and ~ in a plain path

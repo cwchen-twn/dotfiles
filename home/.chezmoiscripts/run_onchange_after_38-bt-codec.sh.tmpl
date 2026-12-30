@@ -1,4 +1,4 @@
-{{ if and (eq .chezmoi.os "linux") .desktop -}}
+{{ if .desktop -}}
 #!/usr/bin/env bash
 # Linux desktops: keep Bluetooth headphones off LDAC (CPU); see ~/.local/bin/bt-codec.
 # unit hash: {{ include "dot_config/systemd/user/bt-codec.service" | sha256sum }}

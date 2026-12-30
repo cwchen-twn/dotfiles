@@ -415,11 +415,11 @@ local function has(exe)
 	return vim.fn.executable(exe) == 1
 end
 
--- The desktop session's keys: never on macOS, nor on a server (no labwc, and chezmoi doesn't deploy its config)
+-- The desktop session's keys: never on a server (no labwc, and chezmoi doesn't deploy its config)
 local function desktop_sections(errors)
 	local sections = {}
 	local rc = config_home() .. "/labwc/rc.xml"
-	if vim.uv.os_uname().sysname == "Darwin" or not has("labwc") or vim.fn.filereadable(rc) == 0 then
+	if not has("labwc") or vim.fn.filereadable(rc) == 0 then
 		return sections
 	end
 	local ok, rows, by_key, defaults = pcall(function()

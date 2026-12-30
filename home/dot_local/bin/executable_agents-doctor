@@ -392,8 +392,6 @@ def c_git_version():
 
 
 def c_git_system():
-    if sys.platform != "linux":  # macOS keeps Homebrew's git: git.version covers it
-        return []
     usr = path_env("AGENTS_DOCTOR_USR_GIT", "/usr/bin/git")
     mise = os.path.realpath(path_env("AGENTS_DOCTOR_MISE_GIT", "/usr/local/lib/mise-git"))
     real = os.path.realpath(usr)

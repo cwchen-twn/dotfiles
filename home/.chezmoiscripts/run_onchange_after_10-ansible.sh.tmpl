@@ -2,14 +2,14 @@
 # Rerun when the playbook or this machine's selections change. ansible-lint's cache and Python's are not the playbook.
 {{- $ansible := joinPath .chezmoi.workingTree "ansible" }}
 # ansible hash: {{ range (glob (joinPath $ansible "**/*")) }}{{ if not (regexMatch "^/([.]ansible|(.*/)?__pycache__)/" (trimPrefix $ansible .)) }}{{ if not (stat .).isDir }}{{ include . | sha256sum }}{{ end }}{{ end }}{{ end }}
-# os release (a Debian/Ubuntu upgrade reruns it, re-pointing the third-party repos): {{ if hasKey .chezmoi "osRelease" }}{{ .chezmoi.osRelease.versionCodename | default "" }}{{ end }}
+# os release (a Debian upgrade reruns it, re-pointing the third-party repos): {{ .chezmoi.osRelease.versionCodename | default "" }}
 # selections: {{ dict "devops" .devops "runtimes" .runtimes "desktop" .desktop "extras" .extras | toJson | sha256sum }}
 set -euo pipefail
 command -v ansible-playbook >/dev/null 2>&1 || { echo "ansible-playbook not found, skipping"; exit 0; }
 {{ template "github-token" }}cd {{ joinPath .chezmoi.workingTree "ansible" | quote }}
 # The collections come bundled with the full ansible package (ansible-core alone has none), not from Galaxy.
 if ! ansible-doc -t module -l community.general >/dev/null; then
-    echo "Ansible can't list the community.general collection (error above). If it is missing, install the full ansible package, not only ansible-core: {{ if eq .chezmoi.os "darwin" }}brew install ansible{{ else }}sudo apt install ansible{{ end }}" >&2
+    echo "Ansible can't list the community.general collection (error above). If it is missing, install the full ansible package, not only ansible-core: sudo apt install ansible" >&2
     exit 1
 fi
 {{ template "apt-listbugs-pins" }}

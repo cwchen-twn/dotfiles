@@ -1,4 +1,4 @@
-{{ if and .desktop (eq .chezmoi.os "linux") -}}
+{{ if .desktop -}}
 #!/usr/bin/env bash
 # refresh font cache after the Nerd Font external changes (monthly refresh)
 # {{ output "date" "+%Y-%m" | trim }}

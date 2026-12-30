@@ -9,6 +9,3 @@ Host *
     IdentitiesOnly yes
     AddKeysToAgent yes
     ServerAliveInterval 60
-{{- if eq .chezmoi.os "darwin" }}
-    UseKeychain yes
-{{- end }}

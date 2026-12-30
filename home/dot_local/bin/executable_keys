@@ -22,7 +22,7 @@ case ${1:-} in
 esac
 # A key held down repeats (labwc: after 600 ms, then every 40 ms), and each repeat would open a tab: from a key or a
 # menu, a press within 800 ms of the last one, ignored ones included, does nothing.
-if [ "$(uname)" = Linux ] && [ ! -t 2 ]; then
+if [ ! -t 2 ]; then
     stamp=${XDG_RUNTIME_DIR:-/tmp}/keys.last
     now=$(date +%s%3N)
     last=$(cat "$stamp" 2>/dev/null || true)
@@ -33,11 +33,9 @@ if [ ! -f "$page" ]; then
     say "no page yet ($page): run :Cheatsheet in Neovim, or chezmoi apply"
     exit 1
 fi
-opener=xdg-open
-[ "$(uname)" != Darwin ] || opener=open
 rc=0
-"$opener" "$page" || rc=$?
+xdg-open "$page" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    say "$opener could not open $page (exit $rc)"
+    say "xdg-open could not open $page (exit $rc)"
     exit "$rc"
 fi

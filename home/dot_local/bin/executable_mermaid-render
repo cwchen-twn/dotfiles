@@ -49,7 +49,6 @@ case $theme in dark | neutral | default | forest) ;; *) usage "unknown theme: $t
 
 # The packaged binary: ~/.local/bin/brave-browser is a wrapper that adds force-dark flags.
 brave=/usr/bin/brave-browser
-[ -x "$brave" ] || brave="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
 [ -x "$brave" ] || die "Brave not found (desktop role)"
 
 dir=$(mise where npm:mermaid 2>/dev/null) || die "npm:mermaid is not installed: run chezmoi apply, then mise install"
@@ -59,11 +58,9 @@ js=$(find "$dir" -path '*/dist/mermaid.min.js' -print -quit 2>/dev/null)
 work=$(mktemp -d)
 trap '[ -n "${KEEP:-}" ] || rm -rf "$work"' EXIT
 
-# GNU timeout guards a hung browser; macOS has it only with coreutils (gtimeout).
-to=()
-if command -v timeout >/dev/null; then to=(timeout 60); elif command -v gtimeout >/dev/null; then to=(gtimeout 60); fi
+# timeout guards a hung browser.
 run_brave() {
-    ${to[@]+"${to[@]}"} "$brave" --headless --disable-gpu --allow-file-access-from-files --no-first-run --incognito \
+    timeout 60 "$brave" --headless --disable-gpu --allow-file-access-from-files --no-first-run --incognito \
         --user-data-dir="$work/profile" --virtual-time-budget=10000 --hide-scrollbars "$@" 2>/dev/null
 }
 

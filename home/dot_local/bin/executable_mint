@@ -42,7 +42,7 @@ usage() {
 
 need_gflow() {
     command -v gflow >/dev/null 2>&1 || die "gflow not found: select the mint extra and run chezmoi apply (mise installs it)"
-    [ "$(uname -s)" != Linux ] || [ -e /opt/google/chrome/chrome ] \
+    [ -e /opt/google/chrome/chrome ] \
         || die "/opt/google/chrome/chrome missing: chezmoi apply (mint ansible role links Brave there)"
 }
 

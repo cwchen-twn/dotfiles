@@ -1,4 +1,3 @@
-{{ if eq .chezmoi.os "linux" -}}
 #!/usr/bin/env bash
 # One git in use: mise's, at the pin of the repo's mise.git.toml, as /usr/bin/git. Git 2.54+ runs the hooks of the global
 # config (~/.config/git/config, the tag guard) beside each repo's own; Debian's is older. Apt's git package stays
@@ -97,4 +96,3 @@ if [ "$truename" != "$debian" ] || [ "$(readlink "$usr_git")" != "$new" ]; then
 fi
 
 [ "$("$usr_git" --version)" = "git version $version" ] || die "$usr_git is not git $version"
-{{ end -}}

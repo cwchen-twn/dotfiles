@@ -106,11 +106,9 @@ end
 ---@param open? fun(path: string)
 ---@param force? boolean  re-render even when cached (<leader>mZ)
 function M.zoom(open, force)
-	open = open
-		or function(path)
-			local cmd = vim.fn.has("mac") == 1 and "open" or "xdg-open"
-			vim.fn.jobstart({ cmd, path }, { detach = true })
-		end
+	open = open or function(path)
+		vim.fn.jobstart({ "xdg-open", path }, { detach = true })
+	end
 	M.render(open, nil, force)
 end
 

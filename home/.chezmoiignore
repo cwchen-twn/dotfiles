@@ -1,28 +1,5 @@
 {{- /* Paths are targets relative to $HOME. Templated per machine. */ -}}
 
-{{ if ne .chezmoi.os "linux" }}
-.config/libinput-gestures.conf
-.config/autostart
-.config/fish/functions/printers.fish
-.config/fish/functions/printer-add.fish
-.config/fish/functions/printer-rm.fish
-.config/fish/functions/mem-stat.fish
-.local/bin/mem-stat-report
-.config/fish/functions/bt-pair.fish
-.config/fish/functions/battery.fish
-.local/bin/media-check
-.local/bin/cpu-stat
-.local/bin/vol
-.local/bin/brave-decode-test
-.local/bin/reboot-needed
-.local/bin/debian-release-upgrade
-.config/fish/conf.d/reboot-needed.fish
-.config/fish/functions/yt.fish
-.config/fish/functions/clip-img.fish
-.config/mpv
-.config/autostart/pasystray.desktop
-.config/pulse
-{{ end }}
 {{ if not (has "libinput-gestures" .desktop) }}
 .config/libinput-gestures.conf
 .config/autostart/libinput-gestures.desktop
@@ -30,22 +7,20 @@
 {{ if not (has "fcitx5" .desktop) }}
 .config/fcitx5
 {{ end }}
-{{ if or (ne .chezmoi.os "linux") (not .desktop) }}
+{{ if not .desktop }}
 .config/fontconfig
 {{ end }}
-{{ if or (ne .chezmoi.os "linux") (not (has "supersonic" .desktop)) }}
+{{ if not (has "supersonic" .desktop) }}
 .config/supersonic
 .local/share/applications/supersonic.desktop
 {{ end }}
-{{ if or (ne .chezmoi.os "linux") (not (has "kitty" .desktop)) }}
+{{ if not (has "kitty" .desktop) }}
 .local/share/applications/nvim-md.desktop
 {{ end }}
 {{ if not (has "kitty" .desktop) }}
 .config/kitty
 {{ end }}
-{{- /* Linux only: macOS keeps profiles in ~/Library/Thunderbird, under another install ID.
-     Debian only: Ubuntu's package is a snap, with its own profile dir */}}
-{{ if or (ne (dig "osRelease" "id" "" .chezmoi) "debian") (not (has "thunderbird" .desktop)) }}
+{{ if not (has "thunderbird" .desktop) }}
 .thunderbird
 .local/bin/thunderbird-save
 {{ end }}
@@ -97,10 +72,7 @@
 !.claude/settings.json
 .claude.json
 
-{{ if ne .chezmoi.os "linux" }}
-.config/systemd
-{{ end }}
-{{ if or (ne .chezmoi.os "linux") (not .desktop) }}
+{{ if not .desktop }}
 .local/bin/bt-codec
 .config/systemd/user/bt-codec.service
 .config/systemd/user/vdirsyncer.service
@@ -127,10 +99,10 @@
 {{ if not (or (has "terraform" .devops) (has "kubernetes" .devops)) }}
 .config/sops
 {{ end }}
-{{- /* VPN profiles: Linux only (installed to /etc by run_onchange_after_55-vpn-configs); on macOS import into Tunnelblick by hand */}}
-{{ if or (ne .chezmoi.os "linux") (not (has "openvpn" .extras)) }}
+{{- /* VPN profiles, installed to /etc by run_onchange_after_55-vpn-configs */}}
+{{ if not (has "openvpn" .extras) }}
 .config/openvpn
 {{ end }}
-{{ if or (ne .chezmoi.os "linux") (not (has "openfortivpn" .extras)) }}
+{{ if not (has "openfortivpn" .extras) }}
 .config/openfortivpn
 {{ end }}

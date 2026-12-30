@@ -18,7 +18,6 @@ die() {
 
 # The packaged binary: ~/.local/bin/brave-browser is a wrapper that adds force-dark flags.
 brave=/usr/bin/brave-browser
-[ -x "$brave" ] || brave="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
 [ -x "$brave" ] || die "Brave not found (desktop role); skip the check and say so"
 
 dir=$(mise where npm:mermaid 2>/dev/null) || die "npm:mermaid is not installed: run chezmoi apply, then mise install"
@@ -98,10 +97,8 @@ done | jq -s . | sed 's/</\\u003c/g' >"$work/blocks.json"
 JS
 } >"$work/page.html"
 
-# GNU timeout guards a hung browser; macOS has it only with coreutils (gtimeout).
-to=()
-if command -v timeout >/dev/null; then to=(timeout 60); elif command -v gtimeout >/dev/null; then to=(gtimeout 60); fi
-${to[@]+"${to[@]}"} "$brave" --headless --disable-gpu --allow-file-access-from-files \
+# timeout guards a hung browser.
+timeout 60 "$brave" --headless --disable-gpu --allow-file-access-from-files \
     --no-first-run --incognito --user-data-dir="$work/profile" \
     --virtual-time-budget=10000 --dump-dom "file://$work/page.html" >"$work/dom.html" 2>/dev/null || true
 

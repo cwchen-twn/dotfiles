@@ -11,7 +11,7 @@
   `chezmoi re-add ~/.config/nvim/lazy-lock.json`.
 
 PDFs don't open as buffers: `lua/cwchen/util/pdf.lua` hands them to the system's PDF app with `vim.ui.open` (zathura,
-set up by the dotfiles; Preview on macOS) and drops the buffer, so the previous one stays. Without a display (SSH
+set up by the dotfiles) and drops the buffer, so the previous one stays. Without a display (SSH
 with no forwarding) it says so instead. `pdf` is therefore left out of `snacks.image`'s formats (`plugins/editor.lua`),
 so an inline `.pdf` image link in markdown is not rendered.
 

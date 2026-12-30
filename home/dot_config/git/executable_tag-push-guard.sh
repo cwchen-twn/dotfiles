@@ -6,7 +6,6 @@
 # and a forge's API doesn't pass it.
 #
 # stdin: "<local ref> <local sha> <remote ref> <remote sha>" per ref, none when there is nothing to push.
-# Bash 3.2 (macOS).
 set -uo pipefail
 
 # read all of stdin whoever pushes

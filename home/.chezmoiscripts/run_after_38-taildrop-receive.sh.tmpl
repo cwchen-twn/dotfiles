@@ -1,4 +1,3 @@
-{{ if eq .chezmoi.os "linux" -}}
 #!/usr/bin/env bash
 # Taildrop receiver (user unit taildrop-receive): files sent to this machine land in ~/Downloads/Taildrop.
 # run_after, so every apply: the unit needs the user to be the Tailscale operator, which changes outside chezmoi
@@ -33,5 +32,4 @@ if [ -e "$HOME/.config/systemd/user/$unit" ]; then
     systemctl --user daemon-reload
     echo "tailscale off: removed the $unit user unit"
 fi
-{{ end -}}
 {{ end -}}

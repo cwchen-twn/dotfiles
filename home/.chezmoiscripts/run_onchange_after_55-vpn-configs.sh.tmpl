@@ -1,5 +1,5 @@
-{{- $ovpn  := and (eq .chezmoi.os "linux") (has "openvpn" .extras) -}}
-{{- $forti := and (eq .chezmoi.os "linux") (has "openfortivpn" .extras) (stat (joinPath .chezmoi.sourceDir "dot_config/private_openfortivpn/encrypted_private_mitic.conf.age")) -}}
+{{- $ovpn  := has "openvpn" .extras -}}
+{{- $forti := and (has "openfortivpn" .extras) (stat (joinPath .chezmoi.sourceDir "dot_config/private_openfortivpn/encrypted_private_mitic.conf.age")) -}}
 {{- if or $ovpn $forti -}}
 #!/usr/bin/env bash
 # Install the VPN profiles chezmoi decrypted into ~/.config as root-only files for the systemd template units:

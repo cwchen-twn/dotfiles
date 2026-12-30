@@ -40,14 +40,12 @@ hcloud = "latest"        # Hetzner Cloud; token from HCLOUD_TOKEN (hcloud repo's
 wrangler = "latest"      # Cloudflare (npm): Workers, R2, DNS; token from CLOUDFLARE_API_TOKEN
 {{- end }}
 {{- end }}
-{{- if eq .chezmoi.os "linux" }}
 # Storage CLI (list, format, check, write ISOs) and the unattended Debian installer ISO builder (`cdisk iso build
 # install/debian`, README "Fresh Debian install from USB"). From the personal Gitea; mise checks the tarball against the
 # release's SHA256SUMS. `cdisk iso build` and `iso write` need xorriso and udisks2 (desktop role).
 # renovate: datasource=gitea-releases depName=cwchen-twn/catopia-disk extractVersion=^v(?<version>.+)$
 "forgejo:cwchen-twn/catopia-disk" = { version = "1.0.1", api_url = "https://git.chenantunez.com/api/v1", bin = "cdisk" }
-{{- end }}
-{{- if and (eq .chezmoi.os "linux") .desktop }}
+{{- if .desktop }}
 # Runs the desktop system monitor (catopia-deskhud, chezmoi script 38): upstream's AppImage, which draws fully on
 # Wayland; Debian 13's conky 1.22 drew no background, no bars and broken columns there. The AppImage needs libfuse2
 # (desktop role).
@@ -61,7 +59,7 @@ wrangler = "latest"      # Cloudflare (npm): Workers, R2, DNS; token from CLOUDF
 # renovate: datasource=pypi depName=vdirsyncer versioning=pep440
 "pipx:vdirsyncer" = "0.21.0"
 {{- end }}
-{{- if and (eq .chezmoi.os "linux") (has "supersonic" .desktop) }}
+{{- if has "supersonic" .desktop }}
 # Navidrome/Subsonic music player (Go + libmpv from apt, desktop role); menu entry in ~/.local/share/applications
 "github:dweymouth/supersonic" = { version = "latest", asset_pattern = "*linux-x64-libmpv2.tar.xz", bin_path = "supersonic/usr/local/bin" }
 {{- end }}
@@ -81,10 +79,8 @@ pnpm = "latest"
 "npm:@playwright/mcp" = "latest"          # e2e-tester subagent (playwright-mcp), drives Brave
 "npm:chrome-devtools-mcp" = "latest"      # perf-auditor subagent
 # LaTeX (the career repo's CV): XeTeX engine, fetches only the packages a document uses; no TeX Live from apt
-{{- $ttArch := ternary "aarch64" "x86_64" (eq .chezmoi.arch "arm64") }}
-{{- $ttOs := ternary "apple-darwin" "unknown-linux-musl" (eq .chezmoi.os "darwin") }}
 # renovate: datasource=github-releases depName=tectonic-typesetting/tectonic extractVersion=^tectonic@(?<version>.+)$
-"github:tectonic-typesetting/tectonic" = { version = "0.17.0", asset_pattern = "tectonic-*-{{ $ttArch }}-{{ $ttOs }}.tar.gz" }
+"github:tectonic-typesetting/tectonic" = { version = "0.17.0", asset_pattern = "tectonic-*-x86_64-unknown-linux-musl.tar.gz" }
 {{- end }}
 {{- end }}
 {{- if has "mint" .extras }}

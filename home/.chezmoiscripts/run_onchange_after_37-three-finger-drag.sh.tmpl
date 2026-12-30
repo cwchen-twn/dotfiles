@@ -1,4 +1,4 @@
-{{ if and (eq .chezmoi.os "linux") (stat "/sys/class/leds/smc::kbd_backlight") -}}
+{{ if stat "/sys/class/leds/smc::kbd_backlight" -}}
 #!/usr/bin/env bash
 # MacBook: enable three-finger drag (binary from the ansible macbook role, which runs before this).
 # unit hash: {{ include "dot_config/systemd/user/three-finger-drag.service" | sha256sum }}

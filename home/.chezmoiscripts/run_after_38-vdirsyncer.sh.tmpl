@@ -1,4 +1,4 @@
-{{ if and (eq .chezmoi.os "linux") .desktop -}}
+{{ if .desktop -}}
 #!/usr/bin/env bash
 # Linux desktops: the user timer vdirsyncer.timer, which syncs the to-do lists with the CalDAV server
 # (~/.config/vdirsyncer/config; vdirsyncer from mise, script 20).
