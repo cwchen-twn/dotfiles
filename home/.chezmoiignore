@@ -31,11 +31,14 @@
 {{ end }}
 {{ if not (stat "/sys/class/leds/smc::kbd_backlight") }}
 .local/bin/kbd-backlight-idle
-.config/systemd/user/three-finger-drag.service
-.config/linux-3-finger-drag
 .config/systemd/user/camera-relay.service
 .config/fish/functions/camera-on.fish
 .config/fish/functions/camera-off.fish
+{{ end }}
+{{- /* three-finger drag is the desktop session's, as in the ansible macbook role */}}
+{{ if not (and .gui (stat "/sys/class/leds/smc::kbd_backlight")) }}
+.config/systemd/user/three-finger-drag.service
+.config/linux-3-finger-drag
 {{ end }}
 {{ if not (has "tailscale" .devops) }}
 .config/systemd/user/taildrop-receive.service

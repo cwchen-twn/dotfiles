@@ -1,6 +1,6 @@
-{{ if stat "/sys/class/leds/smc::kbd_backlight" -}}
+{{ if and .gui (stat "/sys/class/leds/smc::kbd_backlight") -}}
 #!/usr/bin/env bash
-# MacBook: enable three-finger drag (binary from the ansible macbook role, which runs before this).
+# MacBook with a GUI: enable three-finger drag (binary from the ansible macbook role, which runs before this).
 # unit hash: {{ include "dot_config/systemd/user/three-finger-drag.service" | sha256sum }}
 set -euo pipefail
 systemctl --user daemon-reload

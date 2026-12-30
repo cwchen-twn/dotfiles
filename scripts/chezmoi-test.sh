@@ -384,7 +384,7 @@ render() { # one line per thing this machine gets, into $cfg/render
     template .chezmoiexternal.toml.tmpl
     sed -n 's/^\["\(.*\)"\]$/external:\1/p' "$cfg/rendered" >>"$cfg/render"
     for script in run_after_38-deskhud run_after_38-vdirsyncer run_onchange_after_36-fonts \
-        run_onchange_after_38-bt-codec run_onchange_after_39-conky; do
+        run_onchange_after_38-bt-codec run_onchange_after_39-conky run_onchange_after_37-three-finger-drag; do
         template ".chezmoiscripts/$script.sh.tmpl"
         if grep -q . "$cfg/rendered"; then echo "script:$script" >>"$cfg/render"; fi
     done
@@ -415,11 +415,13 @@ gui_only='.config/fontconfig/conf.d/50-monospace.conf .config/autostart/conky.de
 .local/bin/vol .local/bin/wl-copy .local/share/applications/dnd.desktop .local/share/applications/screenshot.desktop
 external:.local/share/fonts/JetBrainsMonoNerdFont script:run_after_38-deskhud script:run_after_38-vdirsyncer
 script:run_onchange_after_36-fonts script:run_onchange_after_38-bt-codec script:run_onchange_after_39-conky
-mise:github:brndnmtthws/conky mise:github:gabm/Satty mise:pipx:todoman mise:pipx:vdirsyncer alias:nvim-keys'
+mise:github:brndnmtthws/conky mise:github:gabm/Satty mise:pipx:todoman mise:pipx:vdirsyncer alias:nvim-keys
+.config/systemd/user/three-finger-drag.service .config/linux-3-finger-drag/3fd-config.json
+script:run_onchange_after_37-three-finger-drag'
 # with or without one
 always='.config/systemd/user/ssh-agent.service .config/systemd/user/taildrop-receive.service .local/bin/reboot-needed
 .local/bin/mermaid-check .config/fish/functions/mem-stat.fish .config/mise/config.toml .tmux.conf
-external:.tmux/plugins/tpm'
+external:.tmux/plugins/tpm .local/bin/kbd-backlight-idle .config/systemd/user/camera-relay.service'
 problems() { # <role> <gui>: every way $cfg/render is not what such a machine gets, into $cfg/problems
     : >"$cfg/problems"
     for x in $gui_only; do
@@ -440,6 +442,13 @@ problems() { # <role> <gui>: every way $cfg/render is not what such a machine ge
     fi
 }
 : >"$cfg/hashes"
+# The MacBook's keyboard backlight is looked up in a directory of the test's own, so that its branch renders on any host.
+kbd_files="$tree/home/.chezmoiignore $tree/home/.chezmoiscripts/run_onchange_after_37-three-finger-drag.sh.tmpl"
+for f in $kbd_files; do
+    sed -i "s|/sys/class/leds/smc::kbd_backlight|$cfg/kbd|g" "$f"
+    grep -qF "$cfg/kbd" "$f" || fail "$f no longer looks for the keyboard backlight"
+done
+mkdir "$cfg/kbd"
 for machine in 'dev-server false' 'dev-server true' 'laptop false' 'laptop true' 'desktop true'; do
     # shellcheck disable=SC2086 # role and gui, two words
     dev_server_is $machine
@@ -454,6 +463,14 @@ for machine in 'dev-server false' 'dev-server true' 'laptop false' 'laptop true'
 done
 # another role or gui, another hash: run_onchange_after_10-ansible runs the playbook again
 [ "$(sort -u "$cfg/hashes" | grep -c .)" -eq 5 ] || fail 'a changed role or gui does not change the selections hash'
+# Without that backlight, a machine with a GUI gets no three-finger drag either.
+rmdir "$cfg/kbd"
+dev_server_is desktop true
+render
+if grep -qF three-finger-drag "$cfg/render"; then
+    fail 'three-finger drag renders without the MacBook keyboard backlight'
+fi
+mkdir "$cfg/kbd"
 # Each kind of assertion can fail: break the condition it watches, on a dev-server without a GUI.
 dev_server_is dev-server false
 mutant() { # <source file> <sed script> <problem it must cause>
@@ -477,6 +494,10 @@ for script in run_after_38-deskhud run_after_38-vdirsyncer run_onchange_after_36
     run_onchange_after_38-bt-codec run_onchange_after_39-conky; do
     mutant ".chezmoiscripts/$script.sh.tmpl" 's/{{ if .gui -}}/{{ if true -}}/' "gets script:$script"
 done
+mutant .chezmoiignore 's/{{ if not (and .gui (stat \(.*\))) }}/{{ if not (stat \1) }}/' \
+    'gets .config/systemd/user/three-finger-drag.service'
+mutant .chezmoiscripts/run_onchange_after_37-three-finger-drag.sh.tmpl 's/and .gui (stat \(.*\)) -}}/stat \1 -}}/' \
+    'gets script:run_onchange_after_37-three-finger-drag'
 mutant dot_config/mise/config.toml.tmpl 's/{{- if .gui }}/{{- if true }}/' 'gets mise:pipx:todoman'
 mutant dot_config/fish/conf.d/alias.fish.tmpl 's/{{- if .gui }}/{{- if true }}/' 'gets alias:nvim-keys'
 mutant .chezmoiscripts/run_onchange_after_10-ansible.sh.tmpl 's/"gui" .gui/"gui" true/g' 'lacks ansible:gui=false'
