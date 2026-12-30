@@ -64,9 +64,8 @@
     - name: Apt desktop packages
       ansible.builtin.apt:
         update_cache: "{{ brave_repo is changed or trixie_security_source is changed }}"
-        name: "{{ query('ansible.builtin.dict', apt_map) | selectattr('key', 'in', selected) | map(attribute='value') | flatten }}"
+        name: "{{ query('ansible.builtin.dict', apt_map) | selectattr('key', 'in', selected_apps) | map(attribute='value') | flatten }}"
       vars:
-        selected: "{{ desktop if gui | bool else desktop | intersect(headless_apps) }}"
         apt_map:
           # vainfo: which codecs the GPU decodes (media-check, a desktop helper)
           brave: "{{ ['brave-browser'] + (['vainfo'] if gui | bool else []) }}"

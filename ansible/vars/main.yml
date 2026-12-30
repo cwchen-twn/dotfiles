@@ -20,6 +20,8 @@ hidpi: false
 # The desktop apps that also run without a GUI, the only ones a machine with gui: false may select (devices.yaml;
 # home/.chezmoi.toml.tmpl reads this list too).
 headless_apps: [brave]
+# The selected apps this machine can have: every one with a GUI, else the headless ones.
+selected_apps: "{{ desktop if gui | bool else desktop | intersect(headless_apps) }}"
 # The desktop apps downloaded one by one (roles/desktop/tasks/apps/<name>.yml): one that fails doesn't stop the play.
 # It is recorded in failed_apps_dir; run_after_95-optional-apps.sh reads this list too.
 optional_apps: [libinput-gestures, dbeaver, zapfast, obsidian]

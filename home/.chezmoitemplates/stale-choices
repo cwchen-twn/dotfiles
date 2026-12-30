@@ -1,7 +1,8 @@
 {{- /* Fails when the choices saved in chezmoi.toml are not the ones `chezmoi init` would save now: the machine's
        devices.yaml entry changed, came or went, or chezmoi.toml predates device, role, gui and hidpi (#499). Lists
        are compared without their order. Every command that reads the source runs this, so it reads saved keys that
-       may be missing. `apply --init` passes: it rewrites chezmoi.toml first. */ -}}
+       may be missing. `apply --init` passes: it rewrites chezmoi.toml first. Also fails on an app that needs a GUI
+       saved by hand beside gui = false, which a plain apply would install and no --init rewrites. */ -}}
 {{- $dev := includeTemplate "device" . | fromJson -}}
 {{- $why := "" -}}
 {{- $diff := list -}}
@@ -27,6 +28,14 @@
 {{-   end -}}
 {{-   if $diff -}}
 {{-     $why = printf "lacks %s" (join ", " $diff) -}}
+{{-   end -}}
+{{- end -}}
+{{- if and (not $why) (hasKey . "gui") (not .gui) -}}
+{{-   $headless := (include (joinPath .chezmoi.workingTree "ansible/vars/main.yml") | fromYaml).headless_apps -}}
+{{-   range default list (index $ "desktop") -}}
+{{-     if not (has . $headless) -}}
+{{-       fail (printf "chezmoi.toml has gui = false and the desktop app %q, which needs a GUI. Run chezmoi edit-config and either take the app out of desktop or set gui = true, then chezmoi apply (apply --init alone doesn't fix this)" .) -}}
+{{-     end -}}
 {{-   end -}}
 {{- end -}}
 {{- if $why -}}

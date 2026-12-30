@@ -4,5 +4,5 @@
 # and by that playbook.
 - name: Optional desktop apps
   ansible.builtin.include_tasks: optional-app.yml
-  loop: "{{ retry_apps if retry_apps is defined else optional_apps | select('in', desktop) | list }}"
+  loop: "{{ retry_apps if retry_apps is defined else optional_apps | select('in', selected_apps) | list }}"
   loop_control: { loop_var: optional_app }

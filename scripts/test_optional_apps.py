@@ -48,6 +48,7 @@ PLAY = """
   vars:
     optional_apps: [works, breaks, secret, unselected]
     desktop: [works, breaks, secret]
+    gui: true
   tasks:
     - ansible.builtin.include_tasks: tasks/optional-apps.yml
     - ansible.builtin.copy: { dest: "{{ went_on }}", content: "yes", mode: "0644" }
@@ -79,7 +80,8 @@ class Wrapper(unittest.TestCase):
                 "  no_log: true\n"
             )
             self.assertEqual(PLAY.count("  tasks:\n"), 1)
-            (tmp / "play.yml").write_text(PLAY.replace("  tasks:\n", f"    {headers}\n  tasks:\n"))
+            (selected,) = [line for line in definitions if line.startswith("selected_apps:")]
+            (tmp / "play.yml").write_text(PLAY.replace("  tasks:\n", f"    {headers}\n    {selected}\n  tasks:\n"))
             failed = tmp / "state/failed-apps"
             failed.mkdir(parents=True)
             (failed / "works").write_text("an earlier run\n")
@@ -99,6 +101,32 @@ class Wrapper(unittest.TestCase):
             for part in env["GITHUB_TOKEN"].split():
                 self.assertNotIn(part, play.stdout + play.stderr)
             self.assertTrue((tmp / "went-on").exists())
+
+    def test_a_machine_without_a_gui_installs_only_its_headless_apps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / "tasks/apps").mkdir(parents=True)
+            for name in ("optional-apps.yml", "optional-app.yml"):
+                shutil.copy(TASKS / name, tmp / "tasks" / name)
+            for name in ("headless", "windowed"):
+                (tmp / f"tasks/apps/{name}.yml").write_text(
+                    f"- ansible.builtin.copy: {{ dest: {tmp}/{name}, content: x, mode: '0644' }}\n"
+                )
+            definitions = (ROOT / "ansible/vars/main.yml").read_text().splitlines()
+            (selected,) = [line for line in definitions if line.startswith("selected_apps:")]
+            (tmp / "play.yml").write_text(
+                "- hosts: localhost\n  connection: local\n  gather_facts: false\n"
+                f"  vars:\n    {selected}\n  tasks:\n    - ansible.builtin.include_tasks: tasks/optional-apps.yml\n"
+            )
+            both = ["headless", "windowed"]
+            for gui, installed in [(False, ["headless"]), (True, both)]:
+                for name in both:
+                    (tmp / name).unlink(missing_ok=True)
+                given = {"gui": gui, "desktop": both, "headless_apps": ["headless"], "optional_apps": both}
+                given["failed_apps_dir"] = str(tmp / "failed")
+                done = ansible(tmp, tmp / "play.yml", [json.dumps(given)])
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual([name for name in both if (tmp / name).exists()], installed, done.stdout)
 
     def test_each_optional_app_has_its_tasks(self):
         self.assertEqual(sorted(p.stem for p in (TASKS / "apps").glob("*.yml")), sorted(known_apps()))

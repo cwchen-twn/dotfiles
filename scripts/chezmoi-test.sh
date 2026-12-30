@@ -341,6 +341,49 @@ sed "$d s/product: .*/product: unlisted-box/" "$cfg/devices.yaml" >"$tree/device
 stale 'unlisted, then listed' 'differs from devices.yaml entry "fix-dev-server" in'
 cp "$cfg/devices.yaml" "$tree/devices.yaml"
 
+# A GUI app saved by hand beside gui = false, on an unlisted machine: apply stops and says how to get out. apply --init
+# alone doesn't, and the edit the message names does.
+answers dev-server false false docker go brave postgres || fail 'unlisted: chezmoi init failed'
+cp "$conf" "$cfg/headless.toml"
+by_hand() { sed 's/^desktop = .*/desktop = ["brave", "kitty"]/' "$cfg/headless.toml" >"$conf"; }
+by_hand
+needs_gui='chezmoi.toml has gui = false and the desktop app "kitty", which needs a GUI. Run chezmoi edit-config'
+if dry_apply; then
+    fail 'gui = false with kitty: apply went through'
+elif ! grep -qF "$needs_gui" "$log"; then
+    cat "$log" >&2
+    fail 'gui = false with kitty: apply failed, but not with its message'
+fi
+if czt apply --init --exclude encrypted,externals,scripts; then
+    fail 'gui = false with kitty: apply --init went through'
+elif ! grep -qF 'desktop app "kitty" needs a GUI, but gui is false' "$log"; then
+    cat "$log" >&2
+    fail 'gui = false with kitty: apply --init failed, but not with its message'
+fi
+VISUAL=true EDITOR=true czt edit-config || {
+    cat "$log" >&2
+    fail 'gui = false with kitty: chezmoi edit-config, which the message names, does not run'
+}
+by_hand
+sed -i 's/^gui = false$/gui = true/' "$conf"
+dry_apply || {
+    cat "$log" >&2
+    fail 'gui = true with kitty was refused'
+}
+cp "$cfg/headless.toml" "$conf"
+dry_apply || {
+    cat "$log" >&2
+    fail 'gui = false with Brave alone was refused'
+}
+# the check can fail
+# shellcheck disable=SC2016 # a template's $why, not the shell's
+sed -i 's/{{- if and (not $why) /{{- if and false (not $why) /' "$tree/home/.chezmoitemplates/stale-choices"
+by_hand
+if cmp -s home/.chezmoitemplates/stale-choices "$tree/home/.chezmoitemplates/stale-choices" || ! dry_apply; then
+    fail 'the edit that drops the GUI app check changed nothing'
+fi
+cp home/.chezmoitemplates/stale-choices "$tree/home/.chezmoitemplates"
+
 # .chezmoiignore checks too, for a source without externals.
 rm "$tree/home/.chezmoiexternal.toml.tmpl"
 edited 'no externals' 's/^role = .*/role = "dev-server"/' "$entry role."
