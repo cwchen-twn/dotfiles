@@ -1,0 +1,11 @@
+{{- /* This machine's entry of devices.yaml (#499) as JSON, with its name under "device", or {} when no entry's product
+       is this machine's. "dmiProduct" in the data stands in for the real product, for tests only: the config template
+       never writes it. .chezmoi.toml.tmpl validates the entries before it uses one. */ -}}
+{{- $f := "/sys/class/dmi/id/product_name" -}}
+{{- $p := "" -}}
+{{- if hasKey . "dmiProduct" }}{{ $p = .dmiProduct }}{{ else if stat $f }}{{ $p = trim (include $f) }}{{ end -}}
+{{- $r := dict -}}
+{{- range $n, $d := (include (joinPath .chezmoi.workingTree "devices.yaml") | fromYaml) -}}
+{{-   if and (kindIs "map" $d) (eq (toString (index $d "product")) $p) }}{{ $r = merge (dict "device" $n) $d }}{{ end -}}
+{{- end -}}
+{{- $r | toJson -}}

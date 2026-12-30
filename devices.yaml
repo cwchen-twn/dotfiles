@@ -1,0 +1,25 @@
+# Each listed machine's setup, matched by its DMI product name (/sys/class/dmi/id/product_name). A listed machine is
+# asked only for name, email, SSH key and Claude profiles by `chezmoi init`; an unlisted one answers every question.
+# Every key is required. After an edit, `chezmoi apply --init` on the machine takes it over. The valid values are the
+# lists of home/.chezmoi.toml.tmpl; role is laptop, desktop or dev-server; with gui: false, desktop takes only the
+# headless_apps of ansible/vars/main.yml.
+mbp2015:
+  product: MacBookPro12,1
+  role: laptop
+  gui: true
+  hidpi: true
+  desktop: [brave, kitty, libinput-gestures, libreoffice, calibre, obsidian, dbeaver, fcitx5, supersonic, zapfast,
+    thunderbird]
+  devops: [kubernetes, terraform, docker, tailscale, qemu]
+  runtimes: [node, go, java, rust, bun, python]
+  extras: [postgres, openvpn, openfortivpn, nordvpn, claude-code, mint]
+
+d940mx:
+  product: ASUSPROART D940MX_D940MX
+  role: dev-server
+  gui: false
+  hidpi: false
+  desktop: [brave]
+  devops: [kubernetes, terraform, docker, tailscale, qemu]
+  runtimes: [node, go, java, rust, bun, python]
+  extras: [postgres, claude-code, openvpn, openfortivpn]

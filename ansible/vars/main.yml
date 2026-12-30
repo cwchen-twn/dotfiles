@@ -13,6 +13,9 @@ keyrings: /etc/apt/keyrings
 github_api_headers: "{{ {'Authorization': 'Bearer ' ~ lookup('env', 'GITHUB_TOKEN') | split | join} if lookup('env', 'GITHUB_TOKEN') | trim else {} }}"
 # Retina MacBooks (MacBookPro10+, 12" MacBook): 2x UI, bigger GRUB/console/login fonts. Override with -e hidpi=false.
 hidpi: "{{ ansible_facts['product_name'] is search('^MacBookPro1[0-9],|^MacBook(8|9|10),') }}"
+# The desktop apps that also run without a GUI, the only ones a machine with gui: false may select (devices.yaml;
+# home/.chezmoi.toml.tmpl reads this list too).
+headless_apps: [brave]
 # The desktop apps downloaded one by one (roles/desktop/tasks/apps/<name>.yml): one that fails doesn't stop the play.
 # It is recorded in failed_apps_dir; run_after_95-optional-apps.sh reads this list too.
 optional_apps: [libinput-gestures, dbeaver, zapfast, obsidian]

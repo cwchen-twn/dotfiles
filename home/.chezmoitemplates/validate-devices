@@ -1,0 +1,48 @@
+{{- /* Fails on the first entry of devices.yaml that chezmoi init couldn't take over, naming it and the value (#499).
+       Takes "devices" (the parsed file), "roles", "headless" (the desktop apps a machine without a GUI may have) and
+       "lists" (each list key with "what" one item is called and its valid "all" values). */ -}}
+{{- $lists := .lists -}}
+{{- $keys := concat (list "product" "role" "gui" "hidpi") (keys $lists | sortAlpha) -}}
+{{- $products := dict -}}
+{{- range $name, $d := .devices -}}
+{{-   $at := printf "devices.yaml: entry %q" $name -}}
+{{-   if not (kindIs "map" $d) -}}
+{{-     fail (printf "%s: must hold the keys %s, not %q" $at (join ", " $keys) (toString $d)) -}}
+{{-   end -}}
+{{-   range $k, $_ := $d -}}
+{{-     if not (has $k $keys) }}{{ fail (printf "%s: unknown key %q" $at $k) }}{{ end -}}
+{{-   end -}}
+{{-   range $k := $keys -}}
+{{-     if not (hasKey $d $k) }}{{ fail (printf "%s: missing key %q" $at $k) }}{{ end -}}
+{{-   end -}}
+{{-   if not (and (kindIs "string" $d.product) $d.product) -}}
+{{-     fail (printf "%s: product must be a non-empty string, not %q" $at (toString $d.product)) -}}
+{{-   end -}}
+{{-   if hasKey $products $d.product -}}
+{{-     fail (printf "devices.yaml: entries %q and %q have the same product %q" (get $products $d.product) $name $d.product) -}}
+{{-   end -}}
+{{-   $_ := set $products $d.product $name -}}
+{{-   if not (has $d.role $.roles) -}}
+{{-     fail (printf "%s: unknown role %q (%s)" $at (toString $d.role) (join ", " $.roles)) -}}
+{{-   end -}}
+{{-   range $k := list "gui" "hidpi" -}}
+{{-     if not (kindIs "bool" (index $d $k)) -}}
+{{-       fail (printf "%s: %s must be true or false, not %q" $at $k (toString (index $d $k))) -}}
+{{-     end -}}
+{{-   end -}}
+{{-   range $k, $l := $lists -}}
+{{-     if not (kindIs "slice" (index $d $k)) -}}
+{{-       fail (printf "%s: %s must be a list, not %q" $at $k (toString (index $d $k))) -}}
+{{-     end -}}
+{{-     range $v := index $d $k -}}
+{{-       if not (has $v $l.all) }}{{ fail (printf "%s: unknown %s %q in %s" $at $l.what (toString $v) $k) }}{{ end -}}
+{{-     end -}}
+{{-   end -}}
+{{-   if not $d.gui -}}
+{{-     range $v := $d.desktop -}}
+{{-       if not (has $v $.headless) -}}
+{{-         fail (printf "%s: desktop app %q needs a GUI, but gui is false (headless apps: %s)" $at $v (join ", " $.headless)) -}}
+{{-       end -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}

@@ -6,6 +6,19 @@
 
 {{- includeTemplate "supported-system" (dict "os" .chezmoi.os "arch" .chezmoi.arch "id" (dig "osRelease" "id" "" .chezmoi)) -}}
 
+{{- /* devices.yaml (#499) holds a listed machine's choices. Every entry is checked, so a mistake shows on any machine. */ -}}
+{{- $rolesAll := list "laptop" "desktop" "dev-server" -}}
+{{- $headless := (include (joinPath .chezmoi.workingTree "ansible/vars/main.yml") | fromYaml).headless_apps -}}
+{{- includeTemplate "validate-devices" (dict
+      "devices" (include (joinPath .chezmoi.workingTree "devices.yaml") | fromYaml)
+      "roles" $rolesAll
+      "headless" $headless
+      "lists" (dict
+        "devops" (dict "what" "tool" "all" $devopsAll)
+        "runtimes" (dict "what" "runtime" "all" $runtimesAll)
+        "desktop" (dict "what" "app" "all" $desktopAll)
+        "extras" (dict "what" "extra" "all" $extrasAll))) -}}
+
 {{- $name   := promptStringOnce . "name" "Git user name" "cwchen-twn" -}}
 {{- $email  := promptStringOnce . "email" "Git user email" "cwchen.twn@gmail.com" -}}
 {{- $sshKey := promptStringOnce . "sshKey" "SSH key file in ~/.ssh used for git hosts" (printf "id_ed25519_%s" .chezmoi.hostname) -}}
