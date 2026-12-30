@@ -192,7 +192,7 @@ class Retry(unittest.TestCase):
             (failed / name).write_text("an earlier run\n")
         selections = {"desktop": ["kitty", *apps, "unselected"], "retry_apps": list(apps)}
         selections.update(optional_apps=[*apps, "unselected"], failed_apps_dir=str(failed), ansible_become=False)
-        selections.update(dpkg_retry_delay=0)
+        selections.update(dpkg_retry_delay=0, gui=True, hidpi=False)
         done = ansible(tmp, play, [json.dumps(selections)], {"PATH": f"{dpkg.parent}:{os.environ['PATH']}"})
         calls = set((tmp / "dpkg.log").read_text().splitlines())
         self.assertEqual(calls, {"--configure -a"}, done.stdout + done.stderr)

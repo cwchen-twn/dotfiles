@@ -27,7 +27,7 @@ TASKS = {
     "postgres": ("ansible/roles/postgres/tasks/main.yml", "Postgres at boot on a dev-server only"),
     "dropin": ("ansible/roles/base/tasks/main.yml", "Apt services run on any power, except on a laptop"),
     "no_dropin": ("ansible/roles/base/tasks/main.yml", "Apt services back to AC power only, on a laptop"),
-    "assert": ("ansible/setup.yml", "The role of this machine is given"),
+    "assert": ("ansible/setup.yml", "The role, gui and hidpi of this machine are given"),
 }
 AVOID = "Xwayland|labwc|weston|sddm|sddm-helper|lxqt-session|systemd|sshd"
 LAPTOP_UPGRADES = """// Managed by the dotfiles (ansible base role). See the comment there.
@@ -196,13 +196,16 @@ class Roles(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                 self.assertEqual('"msg": "reload"' in run.stdout, reloads, run.stdout)
 
-    def test_a_missing_or_unknown_role_stops_the_play(self):
+    def test_a_missing_role_gui_or_hidpi_stops_the_play(self):
         args = load_tasks()["assert"][0]
         step = {"ansible.builtin.assert": args}
-        for given, passes in [({"device_role": r}, True) for r in ROLES] + [
-            ({}, False),
-            ({"device_role": "nas"}, False),
-            ({"device_role": "server"}, False),
+        screen = {"gui": False, "hidpi": False}
+        for given, passes in [({"device_role": r, **screen}, True) for r in ROLES] + [
+            (screen, False),
+            ({"device_role": "nas", **screen}, False),
+            ({"device_role": "server", **screen}, False),
+            ({"device_role": "laptop", "hidpi": False}, False),
+            ({"device_role": "laptop", "gui": True}, False),
         ]:
             with self.subTest(given=given):
                 run = run_playbook([{"hosts": "localhost", "gather_facts": False, "vars": given, "tasks": [step]}])
