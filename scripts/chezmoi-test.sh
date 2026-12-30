@@ -2,7 +2,8 @@
 # Build the whole source state for a fresh machine with every option selected (ci/chezmoi.toml) and apply it
 # as a dry run into an empty directory. Catches broken templates, .chezmoiignore and attribute mistakes.
 # Encrypted files (no key in CI), externals (network) and scripts (never run here) are left out.
-# Also renders home/.chezmoi.toml.tmpl with fixed prompt answers (valid and invalid Claude profile names).
+# Also renders home/.chezmoi.toml.tmpl with fixed prompt answers (valid and invalid Claude profile names), and as
+# macOS, Ubuntu and arm64, which it refuses.
 set -eu
 
 dest=$(mktemp -d)
@@ -23,10 +24,12 @@ grep -v 'config file template has changed' "$log" >&2 || true
 # The config template only prompts, so the apply above never renders it. Prompt keys are the prompt text and the
 # flag value is CSV (the profile prompt has a comma, so it is quoted). An empty *.toml stands in for the config.
 prompt='Extra Claude Code profiles (comma-separated names, empty for none)'
-render_config() {
+render_config() { # <profiles> [chezmoi flag ...]
+    profiles=$1
+    shift
     chezmoi execute-template --init --source home --config "$empty_toml" \
         --persistent-state build/chezmoistate.boltdb \
-        --promptString "\"$prompt=$1\"" --promptMultichoice "Extras=claude-code" \
+        --promptString "\"$prompt=$profiles\"" --promptMultichoice "Extras=claude-code" "$@" \
         <home/.chezmoi.toml.tmpl >"$out" 2>"$log"
 }
 if render_config work; then
@@ -46,4 +49,19 @@ for bad in main 'a b'; do
         status=1
     fi
 done
+# The valid render above is the supported system, Debian on amd64. Each of these differs from it in one field, and
+# the guard (.chezmoitemplates/supported-system) must refuse it: a failure for another reason doesn't count.
+refused() { # <os> <arch> <os-release id>
+    if render_config work --override-data "{\"chezmoi\":{\"os\":\"$1\",\"arch\":\"$2\",\"osRelease\":{\"id\":\"$3\"}}}"; then
+        echo "chezmoi.toml.tmpl: $1 $2 $3 was accepted" >&2
+        status=1
+    elif ! grep -qF 'only Debian on amd64 is supported' "$log"; then
+        cat "$log" >&2
+        echo "chezmoi.toml.tmpl: $1 $2 $3 failed, but not with the guard's message" >&2
+        status=1
+    fi
+}
+refused darwin amd64 debian
+refused linux amd64 ubuntu
+refused linux arm64 debian
 exit "$status"

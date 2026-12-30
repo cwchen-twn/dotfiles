@@ -1,0 +1,5 @@
+{{- /* The supported system: Debian on amd64 (#498). Takes "os", "arch" and "id" (os-release). Called by
+       .chezmoi.toml.tmpl before its first prompt; ansible/setup.yml asserts the same before its first change. */ -}}
+{{- if not (and (eq .os "linux") (eq .arch "amd64") (eq .id "debian")) -}}
+{{-   fail (printf "unsupported system (os %q, arch %q, distribution %q): only Debian on amd64 is supported" .os .arch .id) -}}
+{{- end -}}

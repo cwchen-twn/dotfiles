@@ -8,10 +8,17 @@
   vars_files:
     - vars/main.yml
   pre_tasks:
-    - name: Homebrew tasks run unprivileged on macOS
-      ansible.builtin.set_fact:
-        ansible_become: false
-      when: is_mac
+    # chezmoi init refuses other systems, but apply doesn't evaluate the config template: this covers a machine that
+    # is already set up.
+    - name: Only Debian on amd64 is supported
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Debian'
+          - ansible_facts['architecture'] == 'x86_64'
+        fail_msg: >-
+          Unsupported system ({{ ansible_facts['distribution'] }} on {{ ansible_facts['architecture'] }}):
+          only Debian on amd64 is supported.
+        quiet: true
   roles:
     - base
     - role: devops

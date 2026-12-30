@@ -4,6 +4,8 @@
 {{- $desktopAll  := list "brave" "kitty" "libinput-gestures" "libreoffice" "calibre" "obsidian" "dbeaver" "fcitx5" "supersonic" "zapfast" "thunderbird" -}}
 {{- $extrasAll   := list "postgres" "openvpn" "openfortivpn" "nordvpn" "nvidia-cuda" "claude-code" "mint" -}}
 
+{{- includeTemplate "supported-system" (dict "os" .chezmoi.os "arch" .chezmoi.arch "id" (dig "osRelease" "id" "" .chezmoi)) -}}
+
 {{- $name   := promptStringOnce . "name" "Git user name" "cwchen-twn" -}}
 {{- $email  := promptStringOnce . "email" "Git user email" "cwchen.twn@gmail.com" -}}
 {{- $sshKey := promptStringOnce . "sshKey" "SSH key file in ~/.ssh used for git hosts" (printf "id_ed25519_%s" .chezmoi.hostname) -}}
