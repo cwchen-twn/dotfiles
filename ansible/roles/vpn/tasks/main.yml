@@ -1,6 +1,6 @@
 ---
 - name: OpenVPN 2.x
-  when: is_debian and 'openvpn' in extras
+  when: "'openvpn' in extras"
   block:
     # Profiles come from chezmoi (encrypted) into /etc/openvpn/client/<name>.conf; run as openvpn-client@<name>.
     # update-systemd-resolved: the up/down script that hands pushed DNS to systemd-resolved.
@@ -52,10 +52,10 @@
 
 - name: Openfortivpn
   ansible.builtin.apt: { name: openfortivpn, update_cache: "{{ openvpn3_gone is changed }}" }
-  when: is_debian and 'openfortivpn' in extras
+  when: "'openfortivpn' in extras"
 
 - name: NordVPN
-  when: is_debian and 'nordvpn' in extras
+  when: "'nordvpn' in extras"
   block:
     - name: NordVPN repo
       ansible.builtin.deb822_repository:
@@ -81,8 +81,3 @@
     - name: Nordvpnd off at boot (service and socket)
       ansible.builtin.systemd_service: { name: "{{ item }}", enabled: false }
       loop: [nordvpnd.socket, nordvpnd.service]
-
-- name: VPN clients (macOS)
-  when: is_mac
-  community.general.homebrew_cask:
-    name: "{{ (['tunnelblick'] if 'openvpn' in extras else []) + (['nordvpn'] if 'nordvpn' in extras else []) }}"

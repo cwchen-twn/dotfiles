@@ -11,7 +11,6 @@
     # A .deb whose postinst failed stays half-configured. A package that still can't be configured, or a lock held for
     # longer (dpkg doesn't wait for it), doesn't stop the other apps: each .deb app checks its own (deb-installed.yml).
     - name: Finish half-configured packages
-      when: is_debian
       block:
         - name: Configure them
           ansible.builtin.command: dpkg --configure -a
@@ -26,13 +25,11 @@
           ansible.builtin.debug: { msg: "{{ dpkg_configure.stderr | default('see the error above') }}" }
     - name: Apt lists (a .deb brings dependencies)
       ansible.builtin.apt: { update_cache: true }
-      when: is_debian
     - name: Optional apps
       ansible.builtin.include_role: { name: desktop, tasks_from: optional-apps }
-      when: is_debian
     # LXQt lists a favorite only once its .desktop file exists: this adds an app installed just now to panel and menu.
     - name: LXQt settings, when an app was installed
-      when: is_debian and optional_apps_installed | default([]) | length > 0
+      when: optional_apps_installed | default([]) | length > 0
       block:
         - name: Boot theme images (the lxqt role's wallpaper)
           ansible.builtin.include_role: { name: boottheme, tasks_from: images }

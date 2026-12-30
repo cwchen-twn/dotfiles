@@ -1,4 +1,4 @@
-# Apple MacBook hardware on Debian/Ubuntu (auto-detected from DMI, see setup.yml):
+# Apple MacBook hardware on Debian (auto-detected from DMI, see setup.yml):
 # Broadcom Wi-Fi firmware, fan control, power management, Fn keys, touchpad, keyboard backlight and the FaceTime HD camera.
 - name: MacBook packages
   ansible.builtin.apt:
@@ -7,16 +7,15 @@
       - brightnessctl     # screen/keyboard brightness keys (lxqt role) and kbd-backlight-idle
       - tlp
       - dkms
-      - "{{ 'linux-headers-amd64' if ansible_facts['distribution'] == 'Debian' else 'linux-headers-generic' }}"
+      - linux-headers-amd64
       - cpio
       - xz-utils
       - curl
       - git
       - intel-gpu-tools # sudo intel_gpu_top (Iris 6100)
 
-- name: Broadcom Wi-Fi firmware (Ubuntu ships it in linux-firmware)
+- name: Broadcom Wi-Fi firmware
   ansible.builtin.apt: { name: firmware-brcm80211 }
-  when: ansible_facts['distribution'] == 'Debian'
 
 # Quieter than Debian's defaults (63/66/86 spins up on any compile). The CPU throttles at ~105 C, so this is safe.
 # Live tweaks: edit /etc/mbpfan.conf + `sudo systemctl restart mbpfan`; watch with `watch sensors applesmc-isa-0300`.
@@ -56,7 +55,6 @@
 # battery-charge-limit.service sets the cap at every boot, which also ends a `battery full`.
 # Check: `battery` (fish) shows the cap; on AC above it the status reads "Not charging".
 - name: Battery charge limit (applesmc-bclm)
-  when: ansible_facts['distribution'] == 'Debian'  # prepare.sh reads Debian's linux-source-X.Y
   vars:
     battery_charge_limit: 80
     bclm_version: "{{ lookup('file', 'applesmc-bclm/dkms.conf') | regex_search('PACKAGE_VERSION=\"([^\"]+)', '\\1') | first }}"
@@ -367,7 +365,7 @@
   failed_when: false
 
 # Earlier attempt (PipeWire camera for browsers) didn't work for this camera: remove it, but only where PipeWire was
-# installed for video alone. Where it is the audio system (pipewire-pulse, e.g. Ubuntu) it stays.
+# installed for video alone. Where it is the audio system (pipewire-pulse) it stays.
 - name: Is PipeWire the audio system here?
   ansible.builtin.stat: { path: /usr/bin/pipewire-pulse }
   register: pipewire_pulse

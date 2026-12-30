@@ -14,7 +14,7 @@
 - name: Newest ZapFast .deb
   ansible.builtin.set_fact:
     zapfast_deb: "{{ zapfast_rel.json | rejectattr('prerelease') | map(attribute='assets') | flatten
-      | selectattr('name', 'match', '^zapfast_[0-9.]+_' ~ arch_deb ~ '\\.deb$') | selectattr('state', 'equalto', 'uploaded')
+      | selectattr('name', 'match', '^zapfast_[0-9.]+_amd64\\.deb$') | selectattr('state', 'equalto', 'uploaded')
       | selectattr('digest', 'match', '^sha256:') | first }}"
 - name: Download ZapFast .deb
   ansible.builtin.get_url:

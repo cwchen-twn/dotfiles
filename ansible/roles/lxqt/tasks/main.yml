@@ -104,10 +104,10 @@
             {%- endfor -%}
           {%- endif -%}
           {{ out }}
-        # mailto: links open Thunderbird (Ubuntu's is a snap, under another .desktop name).
+        # mailto: links open Thunderbird.
         mail_ini: >-
           {%- set out = [] -%}
-          {%- if 'thunderbird' in desktop and ansible_facts['distribution'] == 'Debian' -%}
+          {%- if 'thunderbird' in desktop -%}
             {%- for f in ['mimeapps.list', 'lxqt-mimeapps.list'] -%}
               {%- set _ = out.append([f, 'Default Applications', 'x-scheme-handler/mailto', 'thunderbird.desktop']) -%}
             {%- endfor -%}

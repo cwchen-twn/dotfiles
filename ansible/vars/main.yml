@@ -6,9 +6,6 @@ desktop: []
 extras: []
 user: "{{ ansible_facts['env'].SUDO_USER | default(ansible_facts['user_id']) }}"
 home: "{{ lookup('env', 'HOME') }}"
-is_debian: "{{ ansible_facts['os_family'] == 'Debian' }}"
-is_mac: "{{ ansible_facts['os_family'] == 'Darwin' }}"
-arch_deb: "{{ 'arm64' if ansible_facts['architecture'] in ['aarch64', 'arm64'] else 'amd64' }}"
 keyrings: /etc/apt/keyrings
 # api.github.com calls: authenticated (gh token, exported by the chezmoi script) when available.
 # Every module logs its arguments to the system journal, so a task that uses it needs `no_log: true` (make lint/no-log).

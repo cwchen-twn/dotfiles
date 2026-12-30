@@ -28,20 +28,19 @@
     - role: desktop
       when: desktop | length > 0
     - role: macbook
-      when: is_debian and ansible_facts['product_name'] is search('MacBook')
+      when: ansible_facts['product_name'] is search('MacBook')
     - role: boottheme
-      when: is_debian and desktop | length > 0
+      when: desktop | length > 0
     - role: lxqt
-      when: is_debian and desktop | length > 0
+      when: desktop | length > 0
     - role: labwc
-      when: is_debian and desktop | length > 0
+      when: desktop | length > 0
     - role: nvidia
-      when: "'nvidia-cuda' in extras and is_debian"
+      when: "'nvidia-cuda' in extras"
     - role: postgres
       when: "'postgres' in extras"
     - role: vpn
       when: extras | intersect(['openvpn', 'openfortivpn', 'nordvpn']) | length > 0
     - role: claude
       when: "'claude-code' in extras"
-    - role: mint  # always on Debian: it also removes its Chrome symlink when the extra is off
-      when: is_debian
+    - role: mint  # always: it also removes its Chrome symlink when the extra is off

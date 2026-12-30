@@ -1,8 +1,7 @@
 ---
 # The .deb is ~137 MB, and `apt: deb: <URL>` downloads it before it compares versions: ask GitHub for the latest
 # releases first, and download only when dbeaver-ce isn't installed or is older (dbeaver-choose.yml).
-- name: DBeaver CE (amd64 only)
-  when: arch_deb == 'amd64'
+- name: DBeaver CE
   block:
     - name: DBeaver releases
       ansible.builtin.uri:

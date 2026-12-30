@@ -1,5 +1,5 @@
 ---
-# Not packaged in Debian/Ubuntu. Gestures: ~/.config/libinput-gestures.conf; started from
+# Not packaged in Debian. Gestures: ~/.config/libinput-gestures.conf; started from
 # ~/.config/autostart/libinput-gestures.desktop (both chezmoi). Bump gestures_version to upgrade. The stamp is written
 # only after `make install`: a clone that moved to a new tag and then failed to install is installed by the next run.
 - name: Libinput-gestures at the wanted tag

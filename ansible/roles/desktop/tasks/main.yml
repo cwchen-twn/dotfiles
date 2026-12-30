@@ -1,6 +1,5 @@
 ---
-- name: Desktop apps (Debian/Ubuntu)
-  when: is_debian
+- name: Desktop apps
   block:
     - name: Brave repo
       ansible.builtin.deb822_repository:
@@ -9,7 +8,7 @@
         uris: https://brave-browser-apt-release.s3.brave.com/
         suites: stable
         components: main
-        architectures: "{{ arch_deb }}"
+        architectures: amd64
         signed_by: https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
       # key servers time out now and then, and the module re-fetches the key on every run
       register: brave_repo
@@ -274,26 +273,3 @@
     # The apps downloaded from their own releases (libinput-gestures, DBeaver, ZapFast, Obsidian): apps/<name>.yml.
     - name: Apps downloaded one by one
       ansible.builtin.include_tasks: optional-apps.yml
-
-- name: Desktop apps (macOS)
-  when: is_mac
-  community.general.homebrew_cask:
-    name: "{{ query('ansible.builtin.dict', cask_map) | selectattr('key', 'in', desktop) | map(attribute='value') | list }}"
-  vars:
-    cask_map:
-      brave: brave-browser
-      kitty: kitty
-      libreoffice: libreoffice
-      calibre: calibre
-      obsidian: obsidian
-      thunderbird: thunderbird
-      dbeaver: dbeaver-community
-
-# kitty replaced Alacritty (#102).
-- name: Alacritty removed (macOS; kitty replaces it)
-  when: is_mac and 'kitty' in desktop
-  community.general.homebrew_cask: { name: alacritty, state: absent }
-
-- name: BalenaEtcher removed (macOS)
-  when: is_mac
-  community.general.homebrew_cask: { name: balenaetcher, state: absent }
