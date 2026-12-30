@@ -4,7 +4,7 @@ alias sysinfo "inxi -Fxz"
 alias nvim-keys "keys neovim"   # the Neovim part of the cheat sheet (~/.local/bin/keys)
 {{- end }}
 {{- if has "postgres" .extras }}
-# postgres isn't started at boot (memory): start/stop it when needed
+# postgres isn't started at boot, except on a dev-server (memory): start/stop it when needed
 alias pgstart "sudo systemctl start postgresql"
 alias pgstop "sudo systemctl stop postgresql"
 {{- end }}

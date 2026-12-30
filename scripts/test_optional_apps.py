@@ -295,7 +295,8 @@ class Scripts(unittest.TestCase):
             (bin_dir / name).chmod(0o755)
         self.config = self.tmp / "chezmoi.toml"
         self.config.write_text(
-            '[data]\ndevops = []\nruntimes = []\nextras = []\ndesktop = ["kitty", "dbeaver", "zapfast"]\ngui = true\n'
+            '[data]\ndevops = []\nruntimes = []\nextras = []\ndesktop = ["kitty", "dbeaver", "zapfast"]\n'
+            'gui = true\nrole = "laptop"\nhidpi = false\n'
         )
         self.env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(self.home)}
         for name in ("CONFIG", "DATA", "CACHE", "STATE"):
@@ -332,7 +333,10 @@ class Scripts(unittest.TestCase):
         done, ran = self.apply("fail")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("Optional apps not installed, or not in the panel yet: dbeaver", done.stderr)
-        selections = '{"desktop":["kitty","dbeaver","zapfast"],"devops":[],"extras":[],"gui":true,"runtimes":[]}'
+        selections = (
+            '{"desktop":["kitty","dbeaver","zapfast"],"device_role":"laptop","devops":[],"extras":[],"gui":true,'
+            '"hidpi":false,"runtimes":[]}'
+        )
         self.assertEqual(ran, [f'optional-apps.yml --ask-become-pass -e {selections} -e {{"retry_apps": ["dbeaver"]}}'])
         # A playbook that dies before the app keeps the record.
         done, ran = self.apply("crash")

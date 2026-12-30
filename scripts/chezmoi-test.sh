@@ -372,8 +372,9 @@ render() { # one line per thing this machine gets, into $cfg/render
     sed -n 's/^"\{0,1\}\([^ "=]*\)"\{0,1\} = .*/mise:\1/p' "$cfg/rendered" >>"$cfg/render"
     template dot_config/fish/conf.d/alias.fish.tmpl
     sed -n 's/^alias \([^ ]*\) .*/alias:\1/p' "$cfg/rendered" >>"$cfg/render"
-    # the extra vars the playbook gets: a quoted JSON string after -e
+    # the extra vars the playbook gets (a quoted JSON string after -e) and their hash, which reruns it on a change
     template .chezmoiscripts/run_onchange_after_10-ansible.sh.tmpl
+    sed -n 's/^# selections: \([0-9a-f]*\).*/hash:\1/p' "$cfg/rendered" >>"$cfg/render"
     python3 -I -c '
 import json, re, sys
 quoted = re.search(r"^\s+-e (\".*\")", sys.stdin.read(), re.M).group(1)
@@ -408,7 +409,7 @@ problems() { # <role> <gui>: every way $cfg/render is not what such a machine ge
             [ "$2" = false ] || echo "lacks $x" >>"$cfg/problems"
         fi
     done
-    for x in $always "ansible:gui=$2"; do
+    for x in $always "ansible:gui=$2" "ansible:device_role=\"$1\"" ansible:hidpi=false; do
         grep -qxF -- "$x" "$cfg/render" || echo "lacks $x" >>"$cfg/problems"
     done
     x=.config/fish/functions/battery.fish
@@ -418,6 +419,7 @@ problems() { # <role> <gui>: every way $cfg/render is not what such a machine ge
         [ "$1" != laptop ] || echo "lacks $x" >>"$cfg/problems"
     fi
 }
+: >"$cfg/hashes"
 for machine in 'dev-server false' 'dev-server true' 'laptop false' 'laptop true' 'desktop true'; do
     # shellcheck disable=SC2086 # role and gui, two words
     dev_server_is $machine
@@ -428,7 +430,10 @@ for machine in 'dev-server false' 'dev-server true' 'laptop false' 'laptop true'
         cat "$cfg/problems" >&2
         fail "role and gui '$machine' render the lines above wrong"
     fi
+    grep '^hash:' "$cfg/render" >>"$cfg/hashes" || fail "role and gui '$machine': no selections hash"
 done
+# another role or gui, another hash: run_onchange_after_10-ansible runs the playbook again
+[ "$(sort -u "$cfg/hashes" | grep -c .)" -eq 5 ] || fail 'a changed role or gui does not change the selections hash'
 # Each kind of assertion can fail: break the condition it watches, on a dev-server without a GUI.
 dev_server_is dev-server false
 mutant() { # <source file> <sed script> <problem it must cause>
@@ -455,5 +460,8 @@ done
 mutant dot_config/mise/config.toml.tmpl 's/{{- if .gui }}/{{- if true }}/' 'gets mise:pipx:todoman'
 mutant dot_config/fish/conf.d/alias.fish.tmpl 's/{{- if .gui }}/{{- if true }}/' 'gets alias:nvim-keys'
 mutant .chezmoiscripts/run_onchange_after_10-ansible.sh.tmpl 's/"gui" .gui/"gui" true/g' 'lacks ansible:gui=false'
+mutant .chezmoiscripts/run_onchange_after_10-ansible.sh.tmpl 's/"device_role" .role/"device_role" "laptop"/g' \
+    'lacks ansible:device_role="dev-server"'
+mutant .chezmoiscripts/run_onchange_after_10-ansible.sh.tmpl 's/"hidpi" .hidpi/"hidpi" true/g' 'lacks ansible:hidpi=false'
 cp "$cfg/devices.yaml" "$tree/devices.yaml"
 exit "$status"

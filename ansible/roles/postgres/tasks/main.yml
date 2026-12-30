@@ -16,6 +16,9 @@
 - name: Postgres packages
   ansible.builtin.apt: { name: [postgresql, postgresql-client, pg-activity], update_cache: "{{ pgdg_repo is changed }}" }
 
-# Not at boot (~100 MB, 9 processes): `pgstart` / `pgstop` (fish) when needed.
-- name: Postgres not started at boot
-  ansible.builtin.systemd_service: { name: postgresql, enabled: false }
+# On a laptop or desktop not at boot (~100 MB, 9 processes): `pgstart` / `pgstop` (fish) when needed. A dev-server starts it.
+- name: Postgres at boot on a dev-server only
+  ansible.builtin.systemd_service:
+    name: postgresql
+    enabled: "{{ device_role == 'dev-server' }}"
+    state: "{{ 'started' if device_role == 'dev-server' else omit }}"

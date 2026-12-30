@@ -19,6 +19,13 @@
           Unsupported system ({{ ansible_facts['distribution'] }} on {{ ansible_facts['architecture'] }}):
           only Debian on amd64 is supported.
         quiet: true
+    - name: The role of this machine is given
+      ansible.builtin.assert:
+        that: device_role | default('') in ['laptop', 'desktop', 'dev-server']
+        fail_msg: >-
+          device_role must be laptop, desktop or dev-server, not "{{ device_role | default('') }}". chezmoi apply passes it
+          from chezmoi.toml; by hand, add -e device_role=ROLE, the one devices.yaml gives this machine.
+        quiet: true
   roles:
     - base
     - role: devops

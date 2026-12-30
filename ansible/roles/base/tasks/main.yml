@@ -154,13 +154,16 @@
       changed_when: true
 
     # Debian defaults: act below 10% free RAM and 10% free swap. Chromium/Electron renderers already have a high
-    # oom_score_adj, so a heavy tab goes first; never the display server or the session.
+    # oom_score_adj, so a heavy tab goes first; never the display server or the session, and on a dev-server not the
+    # container runtimes either (k3s runs as k3s-server or k3s-agent).
     - name: Earlyoom options
       ansible.builtin.copy:
         dest: /etc/default/earlyoom
         mode: "0644"
         content: |
-          EARLYOOM_ARGS="-r 0 --avoid (^|/)(Xwayland|labwc|weston|sddm|sddm-helper|lxqt-session|systemd|sshd)$"
+          EARLYOOM_ARGS="-r 0 --avoid (^|/)(Xwayland|labwc|weston|sddm|sddm-helper|lxqt-session|systemd|sshd{{ dev_server_spared }})$"
+      vars:
+        dev_server_spared: "{{ '|dockerd|containerd|k3s|k3s-server|k3s-agent' if device_role == 'dev-server' else '' }}"
       register: earlyoom_conf
 
     - name: Earlyoom running
@@ -224,12 +227,13 @@
       ansible.builtin.systemd_service: { name: "{{ item }}", enabled: true, state: started }
       loop: [sysstat.service, sysstat-collect.timer, sysstat-summary.timer]
 
-# Security updates (kernel included) install themselves daily; the reboot is left to the user. The hcloud server does
-# the opposite (reboots itself at 04:00) because nothing ever reboots a server; a laptop or desktop reboots often, and
-# rebooting one under its user loses work. reboot-needed (~/.local/bin; fish at shell start, the desktop monitor) says
-# when a new kernel or library waits for one. Origins stay Debian's default (security, and point releases on stable;
-# security only on testing, below). Brave, Docker and the other third-party repos still come with a manual apt upgrade.
-# Release upgrades: debian-release-upgrade.
+# Security updates (kernel included) install themselves daily. On a laptop or desktop the reboot is left to the user:
+# they reboot often, and rebooting one under its user loses work. A dev-server (device_role) reboots itself at 04:30, users
+# logged in or not, because nothing else ever reboots it: half an hour after the hcloud server's 04:00, so the two are
+# not down together. A desktop and a dev-server also upgrade on battery or UPS power. reboot-needed (~/.local/bin; fish at
+# shell start, the desktop monitor) says when a new kernel or library waits for one. Origins stay Debian's default
+# (security, and point releases on stable; security only on testing, below). Brave, Docker and the other third-party
+# repos still come with a manual apt upgrade. Release upgrades: debian-release-upgrade.
 - name: Automatic security updates
   block:
     - name: Unattended-upgrades
@@ -250,14 +254,18 @@
       ansible.builtin.slurp: { src: /etc/debian_version }
       register: debian_version
 
-    - name: Never reboot by itself; only on AC power; drop superseded kernels; security only on testing
+    - name: Reboot and AC power by role; drop superseded kernels; security only on testing
       ansible.builtin.copy:
         dest: /etc/apt/apt.conf.d/51unattended-upgrades-local
         mode: "0644"
         content: |
           // Managed by the dotfiles (ansible base role). See the comment there.
-          Unattended-Upgrade::Automatic-Reboot "false";
-          Unattended-Upgrade::OnlyOnACPower "true";
+          Unattended-Upgrade::Automatic-Reboot "{{ 'true' if device_role == 'dev-server' else 'false' }}";
+          {% if device_role == 'dev-server' %}
+          Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+          Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+          {% endif %}
+          Unattended-Upgrade::OnlyOnACPower "{{ 'true' if device_role == 'laptop' else 'false' }}";
           Unattended-Upgrade::Skip-Updates-On-Metered-Connections "true";
           Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
           Unattended-Upgrade::Remove-New-Unused-Dependencies "true";
@@ -267,6 +275,11 @@
                   "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
           };
           {% endif %}
+
+# A dev-server never sleeps. Elsewhere unmasked, so that a machine that stops being a dev-server sleeps again.
+- name: Sleep targets masked on a dev-server only
+  ansible.builtin.systemd_service: { name: "{{ item }}", masked: "{{ device_role == 'dev-server' }}" }
+  loop: [sleep.target, suspend.target, hibernate.target, hybrid-sleep.target, suspend-then-hibernate.target]
 
 - name: Register fish as a login shell
   ansible.builtin.lineinfile:

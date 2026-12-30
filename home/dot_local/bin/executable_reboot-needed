@@ -2,7 +2,8 @@
 # reboot-needed: print one line and exit 0 when this machine waits for a reboot, print nothing and exit 1 otherwise.
 # Waiting means: a newer kernel is installed than the one running, or a package asked for a reboot
 # (/run/reboot-required, written by unattended-upgrades' kernel hook and by packages like libc6 and dbus).
-# Security updates install themselves (ansible base role) but never reboot; this is how you hear about it.
+# Security updates install themselves (ansible base role) but only a dev-server reboots itself; elsewhere this is how you
+# hear about it.
 # Shown at fish start (conf.d/reboot-needed.fish) and on the desktop monitor (catopia-deskhud).
 set -u
 running=$(uname -r)
