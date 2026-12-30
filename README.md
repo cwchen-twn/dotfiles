@@ -1,8 +1,12 @@
 # dotfiles
 
-Personal dotfiles for Debian/Ubuntu/Lubuntu and macOS, managed with [chezmoi](https://www.chezmoi.io/).
-chezmoi deploys the configs, [Ansible](ansible/) installs system packages (apt/Homebrew), and
+Personal dotfiles for Debian on amd64, managed with [chezmoi](https://www.chezmoi.io/).
+chezmoi deploys the configs, [Ansible](ansible/) installs system packages (apt), and
 [mise](https://mise.jdx.dev/) manages CLI tools and language runtimes.
+
+Debian on amd64 is the only supported system: on any other, `chezmoi init` refuses before its first prompt, naming
+what it found. A machine that is already set up is covered by the playbook, which asserts the same before its first
+change (`chezmoi apply` doesn't evaluate the config template).
 
 Primary repo: <https://git.chenantunez.com/cwchen-twn/dotfiles> (mirrored to GitHub).
 
@@ -22,7 +26,7 @@ sh -c "$(curl -fsLS get.chezmoi.io)" -- -b ~/.local/bin init --apply \
 | desktop | brave, kitty, libinput-gestures, libreoffice, calibre, obsidian, dbeaver, fcitx5, supersonic, zapfast, thunderbird |
 | extras | postgres, openvpn (2.x), openfortivpn, nordvpn, nvidia-cuda, claude-code, mint |
 
-With `tailscale` selected on Linux, the devops role makes your user the Tailscale operator, and a user service
+With `tailscale` selected, the devops role makes your user the Tailscale operator, and a user service
 (`taildrop-receive`) saves files sent to this machine with Taildrop (from the iPhone, say) into `~/Downloads/Taildrop`.
 
 Core tools are always installed: git, gh, glab, tea, fish, tmux, neovim, lazygit, ripgrep, fd, fzf, jq, sops, age,
@@ -32,7 +36,7 @@ inxi (`sysinfo`), lm-sensors, smartmontools, iotop-c, nethogs, nvtop, s-tui, acp
 `/tmp`, and the top N apps' RAM and swap; `mem-stat --where [N]` uses sudo to split each app's swap per device),
 `battery` (status, health, charge cap; `battery full` charges to 100% once, `battery
 limit` caps it again, `battery info`/`tlp` for upower and TLP) and `sudo intel_gpu_top` on MacBooks. The
-JetBrainsMono Nerd Font is installed when any desktop app is selected, and on Linux it is the default `monospace`
+JetBrainsMono Nerd Font is installed when any desktop app is selected, and it is the default `monospace`
 (`~/.config/fontconfig/conf.d/50-monospace.conf`), so every terminal and code font gets Nerd Font icons.
 
 Network toolbox (apt unless noted; `myip` and `ports` are fish functions):
@@ -59,7 +63,7 @@ anonymous requests/h; with the login they use `gh auth token`), apply the dotfil
 `mise install`, fisher, the ssh-agent unit, and the Claude plugins/MCP servers. Finally, create this machine's SSH key
 if it's missing.
 
-A desktop app downloaded from its own releases (libinput-gestures, DBeaver, ZapFast, Obsidian; Linux) doesn't block the
+A desktop app downloaded from its own releases (libinput-gestures, DBeaver, ZapFast, Obsidian) doesn't block the
 rest when its download or install fails: the playbook and the other scripts finish, `chezmoi apply` then names the app
 and exits non-zero, and the next apply tries just that app again (`ansible/optional-apps.yml`), then, if it
 installed, adds it to the LXQt panel and menu.
@@ -133,8 +137,8 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   selected); panel widgets (`lxqt_panel_plugins`: Debian default minus mount and the X11-only tray/keyboard widgets,
   plus the CPU monitor). Qlipper, LXQt's clipboard history, doesn't start
   (`~/.config/autostart/lxqt-qlipper-autostart.desktop`).
-- PDFs open in [zathura](https://pwmt.org/projects/zathura/) on Linux desktops and in Preview on macOS, from the file
-  manager (default for `application/pdf`, set by the `lxqt` role) and from nvim (`:e`, nvim-tree, the snacks picker).
+- PDFs open in [zathura](https://pwmt.org/projects/zathura/), from the file manager (default for `application/pdf`,
+  set by the `lxqt` role) and from nvim (`:e`, nvim-tree, the snacks picker).
   zathura (apt, `desktop` role; `~/.config/zathura/zathurarc`, chezmoi) fits the width, recolours pages to Catppuccin
   Mocha (Ctrl+R shows the original colours) and copies a selection to the clipboard. Keys: j/k, J/K (next/previous
   page), +/-, `/` to search, Tab for the outline, f to follow links.
@@ -214,7 +218,7 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
   notification tray icon; one without a timeout (the failed-hibernation warning) shows once they are on again. An
   app's own sounds still play, and the volume keys show no level meanwhile. The tray menu's "Do Not Disturb" is the same
   setting, but its check mark doesn't follow Super+N (lxqt-notificationd 2.4).
-- ZapFast (desktop app `zapfast`, Linux): a native WhatsApp client, ~220 MiB of RAM where a browser needs far more.
+- ZapFast (desktop app `zapfast`): a native WhatsApp client, ~220 MiB of RAM where a browser needs far more.
   Unofficial, so WhatsApp may restrict the account. The desktop role installs the newest release's .deb, and updates
   it whenever the playbook runs. Link it once: phone > Linked devices. Its message sounds: Settings > Notifications.
 - fcitx5 (desktop app): US keyboard, Chewing and Spanish (Latin American layout, `keyboard-latam`)
@@ -236,12 +240,12 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
 
 | Source | Tools |
 |---|---|
-| apt / Homebrew (Ansible) | shell + base CLI, docker, tailscale, qemu, GUI apps, postgres, VPNs, CUDA |
+| apt (Ansible) | shell + base CLI, docker, tailscale, qemu, GUI apps, postgres, VPNs, CUDA |
 | mise (`~/.config/mise/config.toml`) | node, pnpm, go, java, maven, gradle, kubectl, helm, kubectx, terraform, hcloud (Hetzner), wrangler (Cloudflare), lazygit, neovim, glab, tea, sops, age, rtk, ... |
-| chezmoi script (`run_onchange_after_22-git`) | Debian/Ubuntu: git, mise's conda build, as `/usr/bin/git` ([Git](#git)) |
+| chezmoi script (`run_onchange_after_22-git`) | git, mise's conda build, as `/usr/bin/git` ([Git](#git)) |
 | chezmoi script (`run_onchange_after_21-helm-plugins`) | the helm-diff plugin, pinned and signature-verified (Helm 4), bumped by Renovate |
 | own installers | rustup (`~/.cargo`), bun (`~/.bun`), uv and claude (`~/.local/bin`) |
-| Mason (nvim, `~/.local/share/nvim/mason/bin`) | every language server, plus tflint, actionlint, ansible-lint, shellcheck, ruff, prettier. Shared with Claude Code, never installed twice, except ansible-lint: this repo's gate runs the apt / Homebrew one (on Debian, with the Ansible that runs the playbook) |
+| Mason (nvim, `~/.local/share/nvim/mason/bin`) | every language server, plus tflint, actionlint, ansible-lint, shellcheck, ruff, prettier. Shared with Claude Code, never installed twice, except ansible-lint: this repo's gate runs apt's, with the Ansible that runs the playbook |
 
 Rule: nothing is copied into `/usr/local/bin` or `/opt` by hand. Anything not covered above goes in `~/.local/bin`.
 
@@ -249,10 +253,9 @@ Rule: nothing is copied into `/usr/local/bin` or `/opt` by hand. Anything not co
 
 Git 2.54+ runs the hooks of the global config beside each repo's own, which the tag guard needs: an agent's push of a
 tag is refused unless `AGENT_TAG_PUSH` names it (`~/.config/git/tag-push-guard.sh`; your own pushes are not touched).
-macOS keeps Homebrew's git, which must be 2.54 or newer. `agents-doctor machine` reports an old git, another
-`/usr/bin/git` or a missing hook section.
+`agents-doctor machine` reports an old git, another `/usr/bin/git` or a missing hook section.
 
-On Debian/Ubuntu `run_onchange_after_22-git` makes `/usr/bin/git` a link to mise's conda build, at the `conda:git` pin
+`run_onchange_after_22-git` makes `/usr/bin/git` a link to mise's conda build, at the `conda:git` pin
 of `mise.git.toml`, about 253 MB, root-owned under `/usr/local/lib/mise-git/<version>`. Apt's `git` stays installed and
 unused (ansible-lint and gh depend on it), diverted to `/usr/bin/git.debian`.
 
@@ -409,7 +412,7 @@ pins merge themselves on green CI.
 | mise tools and versions | `mise ls --current`; missing: `mise ls --missing`; updates: `mise outdated`, `mise up` |
 | files deployed by chezmoi | `chezmoi managed`; drift: `chezmoi status`, `chezmoi diff` |
 | this machine's selections | `chezmoi data \| jq '{devops,runtimes,desktop,extras}'` (change: `chezmoi init --prompt`) |
-| apt / Homebrew packages | `ansible/roles/*/tasks/main.yml`: base (core + monitoring), desktop (`apt_map`), devops, runtimes, macbook, vpn, nvidia, postgres; `ansible-playbook ansible/setup.yml --list-tasks` |
+| apt packages | `ansible/roles/*/tasks/main.yml`: base (core + monitoring), desktop (`apt_map`), devops, runtimes, macbook, vpn, nvidia, postgres; `ansible-playbook ansible/setup.yml --list-tasks` |
 | what apt installed by hand | `apt-mark showmanual` |
 | Claude Code plugins / MCP | `claude plugin list`, `claude mcp list` |
 | Neovim plugins / LSP tools | `:Lazy`, `:Mason` (lockfile: `~/.config/nvim/lazy-lock.json`) |
@@ -465,8 +468,7 @@ the panel volume menu / `pavucontrol` (profile A2DP for music, HSP/HFP when you 
 ## Mail (Thunderbird)
 
 - **Thunderbird** (desktop app `thunderbird`): every account in one unified inbox, dark, with its signature.
-  chezmoi deploys the `dotfiles` profile on Debian (`~/.thunderbird/dotfiles`); macOS and Ubuntu (a snap there)
-  get only the app.
+  chezmoi deploys the `dotfiles` profile (`~/.thunderbird/dotfiles`).
 - **Accounts** and signatures live in the age-encrypted `user.js` of that profile. Thunderbird applies it at every
   start, so what is changed in the app reverts at the next one, a new account included, unless it is saved first:
   change it in the app, quit Thunderbird, run `thunderbird-save`, and commit the encrypted file through git-flow
@@ -565,8 +567,7 @@ All on demand (nothing connects at boot); profiles are age-encrypted in chezmoi 
 | NordVPN | nordvpn (`nordvpn`) | `nordvpnstart` / `nordvpnstop`, then `nordvpn connect` | `nordvpnd` |
 
 `vpns` shows the state of each (plus Tailscale). OpenVPN 2.x rather than OpenVPN 3: it reads the saved login file,
-handles the HIS server's CBC + comp-lzo, and runs as a plain systemd unit. On macOS, import the profile into
-Tunnelblick.
+handles the HIS server's CBC + comp-lzo, and runs as a plain systemd unit.
 
 DNS on HIS: the profile ignores the DNS the server pushes and sends every lookup to our own DNS server (set in
 the encrypted profile; it forwards the rest upstream) via systemd-resolved, so private names are added there. The vpn
@@ -652,4 +653,4 @@ files for an agent with a large context. The generator isn't built yet.
 
 `make init` once per clone, then `make lint` runs on every commit (pre-commit hook) and `make audit` before every push
 (pre-push hook) and on every PR (Gitea Actions). `make tidy` fixes formatting. Templates are rendered with
-`ci/chezmoi.toml` on Linux, so darwin-only template branches are not rendered in CI.
+`ci/chezmoi.toml`.

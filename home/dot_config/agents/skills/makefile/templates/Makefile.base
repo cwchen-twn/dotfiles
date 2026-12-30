@@ -1,5 +1,5 @@
 # Task interface for this repo: run `make` (or `make help`) to list targets.
-# Tool versions live in mise.toml; this file only runs tasks. GNU Make 3.81 compatible (macOS).
+# Tool versions live in mise.toml; this file only runs tasks.
 #
 # Each stack snippet (templates/<stack>.mk, pasted below) defines <stack>/init, /tidy, /lint, /test,
 # /audit, /build, /updatedep (a no-op `@:` where a verb doesn't apply). The contract targets fan out

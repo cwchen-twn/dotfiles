@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Personal dotfiles for Debian/Ubuntu and macOS: chezmoi deploys `home/` (`.chezmoiroot`), Ansible (`ansible/`)
+Personal dotfiles for Debian on amd64: chezmoi deploys `home/` (`.chezmoiroot`), Ansible (`ansible/`)
 installs system packages, mise manages CLI tools and runtimes. This file is not deployed. The README's "Layout" and
 "Where things come from" sections are the map; the shared agent rules are `home/dot_config/agents/AGENTS.md`.
 

@@ -5,7 +5,7 @@ Managed by chezmoi: edit with `chezmoi edit ~/.config/agents/AGENTS.md`.
 
 ## Machine conventions
 
-- Interactive shell is fish; scripts are bash. Debian/Ubuntu (apt) or macOS (Homebrew).
+- Interactive shell is fish; scripts are bash. Debian on amd64 (apt).
 - CLI tools and language runtimes are managed by mise (`~/.config/mise/config.toml`). Install with
   `mise use -g <tool>`, not with `sudo cp` into /usr/local/bin or ad-hoc curl installers. Project versions belong in the
   project's `mise.toml`.

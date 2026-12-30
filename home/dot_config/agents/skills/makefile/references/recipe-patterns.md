@@ -8,9 +8,9 @@ Moved from the "Style" section of SKILL.md.
   fail by itself before the pipeline (`git rev-parse --is-inside-work-tree >/dev/null`, `test -d src`). Example:
   `templates/go.mk`, `go/lint`, whose gofmt check passed with no `.git` until cwchen-twn/dotfiles#399 added the
   rev-parse line.
-  - Makefile.base doesn't set `SHELL := bash` and `.SHELLFLAGS := -eo pipefail -c` (#403): `.SHELLFLAGS` is new in
-    GNU Make 3.82 (its NEWS), and macOS ships 3.81, which ignores it and runs `bash -c` with no `pipefail`. The
-    recipe would look protected and not be. The stack snippets themselves pass under bash and `pipefail` on make 4.x.
+  - Makefile.base doesn't set `SHELL := bash` and `.SHELLFLAGS := -eo pipefail -c` (#403): existing repos' recipes
+    were written for `/bin/sh` without `pipefail`. The stack snippets themselves pass under bash and `pipefail` on
+    make 4.x.
   - A repo that requires make 4.x (mise-pinned or Linux-only) may set both itself; its capturing recipes then fail on
     a failing producer, and partial output needs the next bullet.
 - **`pipefail` and partial output** (scripts with `set -o pipefail`, recipes with `.SHELLFLAGS := -eo pipefail -c`):

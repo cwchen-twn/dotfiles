@@ -26,8 +26,7 @@ paths:
   fnmatch rules leaked a glued `-qf`, and the Bash main-worktree guard gave 74 prompts and 0 catches (#378). A guard
   reads every form of a flag (shell.md's flag-form bullet). How: `checks/references/guards.md`.
 - **A hook that exits non-zero or times out lets the call through,** so a hook meant to fail toward ask sets an `EXIT`
-  trap as well as an `ERR` trap (`set -u` on an empty array under bash 3.2 exits outside the `ERR` trap), and its
-  timeout leaves room for its slowest path.
+  trap as well as an `ERR` trap, and its timeout leaves room for its slowest path.
 - **A PreToolUse hook's `cwd` is the shell's current directory, not the session's start folder** (probe: `claude -p`
   2.1.345). `cd <worktree> && ...` run from the main checkout arrives with the main checkout as `cwd`, so a hook that
   decides by directory follows `cd`, `git -C` and subshells in the command. Example:

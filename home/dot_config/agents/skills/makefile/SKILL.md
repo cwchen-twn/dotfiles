@@ -89,8 +89,7 @@ in, rather than using `include`, so the file stays self-contained and readable. 
   unasked): its command line can add goals, variables and flags that run any command. It gets a parse-time guard, a
   recipe that reads values from the environment, and ask rules for what runs before the guard:
   [references/allowed-targets.md](references/allowed-targets.md).
-- **Portability:** recipes must work with GNU Make **3.81**, which is what macOS ships.
-  - No `.ONESHELL`, `::=`, `!=`, `$(file …)` or other 4.x-only features.
+- **Portability:**
   - Each recipe line is its own `sh` shell, so chain with `&&` or `\`.
   - Use POSIX `sh` syntax, not bash.
 - **Don't install tools with curl** in `init`. Pin them in `mise.toml` and run `mise install`.

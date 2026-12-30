@@ -45,8 +45,6 @@ paths:
 - **A sourced shell file without a shebang starts with `# shellcheck shell=bash`** (in its first two lines), or the
   repo's lint skips it: `scripts/shell-files.sh` finds shell files by shebang or that directive. Example:
   `home/dot_claude/hooks/main-worktree-lib.sh`.
-- **Under `set -u`, read an array behind its count** (`((${#arr[@]})) && ...`): bash 3.2 (macOS) errors on an empty
-  array's `"${arr[@]}"`. See claude-config.md's trap bullet.
 - **A script that parses `times` or `TIMEFORMAT` output sets `LC_ALL=C`:** both follow `LC_NUMERIC` (`0m8,14s` under
   de_DE). Probe a locale without root: `localedef -i de_DE -f UTF-8 <dir>/de_DE.UTF-8`, then
   `LOCPATH=<dir> LC_ALL=de_DE.UTF-8 <cmd>` (PR #355).

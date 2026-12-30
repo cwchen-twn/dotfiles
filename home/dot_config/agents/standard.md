@@ -147,7 +147,7 @@ light and none; severity is drift, warn, fail or error; source is `derived: <fil
 - source: hand: the README's Git section
 - added: 2026-12-29
 - why: the tag guard is a hook of the global git config, and git before 2.54 ignores it without a word.
-- fix: run chezmoi apply (Debian: it links /usr/bin/git to mise's) or brew upgrade git, and put no older git first on PATH.
+- fix: run chezmoi apply (it links /usr/bin/git to mise's), and put no older git first on PATH.
 
 ### git.system
 

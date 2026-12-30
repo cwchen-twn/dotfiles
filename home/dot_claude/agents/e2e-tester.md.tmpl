@@ -1,5 +1,5 @@
 {{- $brave := "" }}
-{{- if has "brave" .desktop }}{{ if eq .chezmoi.os "darwin" }}{{ $brave = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" }}{{ else }}{{ $brave = "/usr/bin/brave-browser" }}{{ end }}{{ end -}}
+{{- if has "brave" .desktop }}{{ $brave = "/usr/bin/brave-browser" }}{{ end -}}
 ---
 name: e2e-tester
 description: Drives a running web app (or an HTML mockup) in a real browser with Playwright. It checks user flows from the PRD or OpenSpec tasks, takes screenshots at phone and desktop sizes and compares them with docs/product/mockups, and can draft a Playwright Test spec. Use for UI changes, before a PR on a web app, and to verify that a mockup was implemented as designed.

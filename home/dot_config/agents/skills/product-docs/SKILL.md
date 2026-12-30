@@ -73,7 +73,7 @@ screen.
 
    ```bash
    # the packaged binary: ~/.local/bin/brave-browser adds force-dark, which would repaint the mockups
-   B=/usr/bin/brave-browser; [ -x "$B" ] || B="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+   B=/usr/bin/brave-browser
    S=docs/product/mockups/.shots; mkdir -p "$S"; f=docs/product/mockups/<screen>.html
    for vp in 390,844 1280,800; do
      "$B" --headless --disable-gpu --hide-scrollbars --window-size=$vp \
@@ -89,7 +89,7 @@ screen.
    - **These screenshots are your own check, not a deliverable.** You can't see a rendered page any other way. Don't
      post them to the user unless they ask, or unless you're discussing a specific rendering problem.
 3. **Open it for the user.** The review happens in the user's own browser, on the live local file.
-   - First round: `xdg-open docs/product/mockups/<screen>.html` (`open` on macOS) opens it in their default browser.
+   - First round: `xdg-open docs/product/mockups/<screen>.html` opens it in their default browser.
    - Every round ends with a short list of what changed, and "reload".
    - Feedback comes in chat. If it's ambiguous, ask which screen, state, viewport or theme they mean.
 4. **Iterate.** Edit the file in the repo, re-run the self-check screenshots, report the changes, and tell the user to
