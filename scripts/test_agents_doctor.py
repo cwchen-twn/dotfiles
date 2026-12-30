@@ -16,7 +16,6 @@ import pathlib
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -251,7 +250,6 @@ class Rules(Sandbox):
                 code, rules, out = self.machine_git(env)
                 self.assertEqual((code, rules), (2, ["git.tag-guard"]), out)
 
-    @unittest.skipUnless(sys.platform == "linux", "macOS keeps Homebrew's git")
     def test_machine_git_system(self):
         usr = self.tmp / "usr/git"
         for name, mutate in (

@@ -127,7 +127,6 @@ def rewrite(source, target, replacements):
 BROKEN = "- name: Download it\n  ansible.builtin.command: /nonexistent\n  changed_when: false\n"
 
 
-@unittest.skipUnless(sys.platform == "linux", "Debian tasks")
 class Retry(unittest.TestCase):
     def retry(self, apps, dpkg_status=0, lxqt_fails=False):
         """ansible/optional-apps.yml for `apps` ({name: works}): (the run, records left, what lxqt was run with)."""
@@ -217,7 +216,6 @@ class Retry(unittest.TestCase):
             self.assertEqual(shown.stdout, "installed", shown.stderr)
 
 
-@unittest.skipUnless(sys.platform == "linux", "Debian tasks")
 class Gestures(unittest.TestCase):
     def test_a_failed_install_of_a_new_tag_is_installed_by_the_next_run(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -281,7 +279,6 @@ esac
 """
 
 
-@unittest.skipUnless(sys.platform == "linux", "the scripts render empty on macOS")
 class Scripts(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -372,7 +369,6 @@ class Scripts(unittest.TestCase):
         self.assertEqual(self.records(), [])
 
 
-@unittest.skipUnless(sys.platform == "linux", "Debian tasks")
 class Environment(unittest.TestCase):
     def test_an_exported_git_dir_is_left_alone(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Make hibernation work on Debian/Ubuntu (initramfs-tools + GRUB). Idempotent; prints CHANGED when it changed something.
+# Make hibernation work on Debian (initramfs-tools + GRUB). Idempotent; prints CHANGED when it changed something.
 #   The image needs room next to what zram has spilled to disk, so the resume area must hold RAM + 16 GB (RAM rounded
 #   up to a GiB).
 #   - a swap partition that big exists: resume from it

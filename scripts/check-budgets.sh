@@ -84,7 +84,7 @@ limits=$(standard_limits "$standard") || {
     echo "check-budgets: ERROR: $standard cannot be read as a standard file" >&2
     exit 1
 }
-# limit_of <rule id>: the limit of a budget rule; a missing rule is an error (bash 3.2 has no associative arrays)
+# limit_of <rule id>: the limit of a budget rule; a missing rule is an error
 limit_of() {
     local n
     n=$(awk -v id="$1" '$1 == id { print $2 }' <<<"$limits")

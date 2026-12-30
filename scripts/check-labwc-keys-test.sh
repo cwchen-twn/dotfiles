@@ -49,7 +49,7 @@ expect_fail() {
         echo "ok      $name"
     fi
 }
-# edit <file> <awk program>: rewrite a scratch file (awk: BSD sed differs from GNU's)
+# edit <file> <awk program>: rewrite a scratch file
 edit() {
     awk "$2" "$tmp/$1" >"$tmp/edit" && mv "$tmp/edit" "$tmp/$1"
 }

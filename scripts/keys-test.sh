@@ -9,13 +9,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/data/nvim" "$tmp/run"
 # shellcheck disable=SC2016 # expanded by the fakes
-for name in xdg-open open notify-send; do
+for name in xdg-open notify-send; do
     printf '#!/bin/sh\necho "%s $*" >>"$LOG"\n[ "%s" = notify-send ] || exit "${OPENER_EXIT:-0}"\n' "$name" "$name" >"$tmp/bin/$name"
     chmod +x "$tmp/bin/$name"
 done
 failures=0
-opener=xdg-open
-[ "$(uname)" != Darwin ] || opener=open
 
 # expect <name> <status> <log line or ""> <stderr pattern or ""> [args...]
 expect() {
@@ -36,21 +34,20 @@ expect() {
 
 expect "missing page: stderr and non-zero" 1 "notify-send .*run :Cheatsheet" "no page yet"
 : >"$tmp/data/nvim/cheatsheet.html"
-expect "opens the page" 0 "^$opener $tmp/data/nvim/cheatsheet.html\$" ""
+expect "opens the page" 0 "^xdg-open $tmp/data/nvim/cheatsheet.html\$" ""
 expect "missing Neovim page" 1 "notify-send" "cheatsheet-neovim.html" neovim
 : >"$tmp/data/nvim/cheatsheet-neovim.html"
-expect "opens the Neovim page" 0 "^$opener $tmp/data/nvim/cheatsheet-neovim.html\$" "" neovim
+expect "opens the Neovim page" 0 "^xdg-open $tmp/data/nvim/cheatsheet-neovim.html\$" "" neovim
 OPENER_EXIT=3 expect "a failing opener is reported" 3 "notify-send .*could not open" "exit 3"
 expect "unknown argument" 2 "" "usage" tmux
-if [ "$(uname)" = Linux ]; then # labwc repeats a held key; elsewhere there is no guard
-    expect "first press opens" 0 "^$opener " ""
-    REPEAT=1 expect "a repeat exits quietly" 0 "" ""
-    if [ -s "$tmp/log" ]; then
-        echo "not ok  a repeat opened the page again: $(cat "$tmp/log")" >&2
-        failures=$((failures + 1))
-    fi
-    echo $(($(date +%s%3N) - 900)) >"$tmp/run/keys.last"
-    REPEAT=1 expect "a press after the window opens" 0 "^$opener " ""
+# labwc repeats a held key
+expect "first press opens" 0 "^xdg-open " ""
+REPEAT=1 expect "a repeat exits quietly" 0 "" ""
+if [ -s "$tmp/log" ]; then
+    echo "not ok  a repeat opened the page again: $(cat "$tmp/log")" >&2
+    failures=$((failures + 1))
 fi
+echo $(($(date +%s%3N) - 900)) >"$tmp/run/keys.last"
+REPEAT=1 expect "a press after the window opens" 0 "^xdg-open " ""
 
 [ "$failures" -eq 0 ]

@@ -41,7 +41,7 @@ expect 2 "-s needs a positive number" "scale 0" -- -i "$fx/flowchart.mmd" -o "$t
 expect 2 "no such file" "missing input file" -- -i "$tmp/none.mmd" -o "$tmp/o.png"
 
 skip=""
-[ -x /usr/bin/brave-browser ] || [ -x "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" ] || skip="Brave is not installed"
+[ -x /usr/bin/brave-browser ] || skip="Brave is not installed"
 [ -n "$skip" ] || mise where npm:mermaid >/dev/null 2>&1 || skip="npm:mermaid is not installed (mise)"
 if [ -n "$skip" ]; then
     echo "SKIPPED  mermaid-render render tests: $skip. The argument guard above ran; the render did not." >&2

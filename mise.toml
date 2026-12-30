@@ -14,7 +14,7 @@ shfmt = "3.14.1"
 stylua = "2.6.0"
 ruff = "0.17.5"
 
-# markdown, CI workflows. ansible-lint is not here: it comes from apt or Homebrew, with the Ansible that runs the
+# markdown, CI workflows. ansible-lint is not here: it comes from apt, with the Ansible that runs the
 # playbook (Makefile, ansible/lint).
 # fastq 1.20.4 (via globby) was published by hand without the provenance 1.20.3 had, so aube refuses it as a trust
 # downgrade. Its gitHead matches the v1.20.4 tag; reviewed in #352. Drop the exclude when the pin moves past it.

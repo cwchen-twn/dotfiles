@@ -4,10 +4,6 @@
 # Nothing here is privileged and the real /usr/bin/git is never touched (make test/git-install).
 set -euo pipefail
 
-if [ "$(uname -s)" != Linux ]; then
-    echo "git-install-test: skipped outside Linux (the script is for apt machines)"
-    exit 0
-fi
 # A git hook exports GIT_DIR and friends.
 unset "${!GIT_@}"
 umask 022

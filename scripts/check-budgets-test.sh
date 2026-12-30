@@ -40,7 +40,7 @@ expect_pass() {
     fi
 }
 
-# sedi <sed args> <file>: sed -i that both GNU and BSD sed accept (the repo's form, as in check-rules-index-test.sh)
+# sedi <sed args> <file>: in-place sed that leaves no backup (the repo's form, as in check-rules-index-test.sh)
 sedi() {
     local f=${!#}
     sed -i.bak "$@"

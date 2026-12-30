@@ -8,7 +8,7 @@ set -eu
 
 dest=$(mktemp -d)
 log=$(mktemp)
-cfg=$(mktemp -d) # chezmoi picks the config format from the extension; BSD mktemp has no --suffix
+cfg=$(mktemp -d) # a directory: chezmoi picks the config format from the file's extension
 empty_toml=$cfg/empty.toml
 out=$cfg/chezmoi.toml
 : >"$empty_toml"

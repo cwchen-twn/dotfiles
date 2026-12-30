@@ -53,7 +53,7 @@ printf '\n## rules/ghost.md: nothing\n\n- `**/*.x`\n' >>"$agents/RULES.md"
 expect_fail "index section with no rule file" "RULES.md:[0-9]*: section for rules/ghost.md, which does not exist"
 restore
 
-# awk, not sed: a newline in a sed replacement is GNU-only, and the gate also runs on macOS
+# the pattern is added to the rule only
 awk '{ print } $0 == "  - \"**/*.mk\"" { print "  - \"**/*.extra\"" }' "$src/home/dot_config/agents/rules/shell.md" \
     >"$agents/rules/shell.md"
 expect_fail "pattern only in the rule" "shell.md:[0-9]*: pattern \*\*/\*.extra of rules/shell.md is not in"

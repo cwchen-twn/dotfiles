@@ -1,5 +1,5 @@
 # Task interface for this repo: run `make` (or `make help`) to list targets.
-# Tool versions live in mise.toml; this file only runs tasks. GNU Make 3.81 compatible (macOS).
+# Tool versions live in mise.toml; this file only runs tasks.
 #
 # Each stack below defines <stack>/tidy, /lint and /test (a no-op `@:` where a verb doesn't apply).
 # The contract targets fan out to every stack listed in STACKS. `make audit` is the gate: the pre-push hook and CI run it.
@@ -120,7 +120,7 @@ test/mermaid-render:
 test/sleep-hook:
 	scripts/sleep-hook-test.sh
 
-##test/hibernate: hibernate.sh on a fake machine: upgrade from a small partition, rerun, swapoff and fallocate failures, a full disk, a big partition (skipped outside Linux)
+##test/hibernate: hibernate.sh on a fake machine: upgrade from a small partition, rerun, swapoff and fallocate failures, a full disk, a big partition
 .PHONY: test/hibernate
 test/hibernate:
 	scripts/hibernate-test.sh
@@ -145,7 +145,7 @@ test/keys:
 test/thunderbird-save:
 	scripts/thunderbird-save-test.sh
 
-##test/git-install: The git install script on a fake machine, with stubbed sudo, mise and dpkg-divert: every failing step leaves a working git (skipped outside Linux)
+##test/git-install: The git install script on a fake machine, with stubbed sudo, mise and dpkg-divert: every failing step leaves a working git
 .PHONY: test/git-install
 test/git-install:
 	scripts/git-install-test.sh
@@ -347,20 +347,12 @@ python/test:
 	@:
 
 # ---- ansible: ansible-lint (profile and skips in ansible/.ansible-lint) includes the syntax check ----
-# It is the system's copy, by full path, because Mason's (the editor's) comes earlier on PATH. On Debian the Ansible that
-# checks the playbook is then the one that runs it, with the collections the full ansible package bundles.
-# Homebrew's ansible-lint always runs its own ansible-core, which has no collections: it gets the ansible formula's.
+# It is the system's copy, by full path, because Mason's (the editor's) comes earlier on PATH. The Ansible that checks
+# the playbook is then the one that runs it, with the collections the full ansible package bundles.
 # Nothing is downloaded (--offline), and the copy older checkouts got from Galaxy goes, as it would shadow the bundle.
 # stdin is /dev/null: under make -j node sets the shared one non-blocking, and Ansible refuses to start on that.
-ifeq ($(shell uname -s),Darwin)
-ANSIBLE_BIN         := /opt/homebrew/bin
-ANSIBLE_INSTALL     := brew install ansible ansible-lint
-ANSIBLE_COLLECTIONS := $(wildcard /opt/homebrew/opt/ansible/libexec/lib/python3.*/site-packages)
-else
-ANSIBLE_BIN         := /usr/bin
-ANSIBLE_INSTALL     := sudo apt install ansible ansible-lint
-ANSIBLE_COLLECTIONS :=
-endif
+ANSIBLE_BIN     := /usr/bin
+ANSIBLE_INSTALL := sudo apt install ansible ansible-lint
 # The Python that runs that ansible-playbook, from its shebang: it has the libraries Ansible uses, PyYAML among them.
 ANSIBLE_PYTHON = "$$(sed -n '1s/^\#! *//p' $(ANSIBLE_BIN)/ansible-playbook)"
 # The config is named because Ansible ignores an ansible.cfg found in a world-writable directory, as CI's checkout is.
@@ -372,7 +364,7 @@ ansible/lint:
 		[ -x "$(ANSIBLE_BIN)/$$t" ] || { echo "$(ANSIBLE_BIN)/$$t is missing: $(ANSIBLE_INSTALL)" >&2; exit 1; }; \
 	done
 	rm -rf ansible/.ansible/collections
-	cd ansible && ANSIBLE_CONFIG="$(CURDIR)/ansible/ansible.cfg" PATH="$(ANSIBLE_BIN):$$PATH" $(if $(ANSIBLE_COLLECTIONS),ANSIBLE_COLLECTIONS_PATH="$(ANSIBLE_COLLECTIONS)") $(ANSIBLE_BIN)/ansible-lint --offline --project-dir . </dev/null
+	cd ansible && ANSIBLE_CONFIG="$(CURDIR)/ansible/ansible.cfg" PATH="$(ANSIBLE_BIN):$$PATH" $(ANSIBLE_BIN)/ansible-lint --offline --project-dir . </dev/null
 ansible/test:
 	@:
 

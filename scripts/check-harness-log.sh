@@ -89,7 +89,7 @@ for name in "${!want_n[@]}"; do [[ -f $fxdir/$name.json ]] || fail "$name: expec
 
 # The file lives under the log dir as YYYY-MM.jsonl with mode 600, the dir 700.
 d=$tmp/log-pretooluse-skill
-mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; } # GNU, then BSD (macOS)
+mode() { stat -c %a "$1"; }
 [[ $(mode "$d") == 700 ]] || fail "log dir mode is $(mode "$d"), not 700"
 [[ -f $d/$(date -u +%Y-%m).jsonl && $(mode "$d/$(date -u +%Y-%m).jsonl") == 600 ]] || fail "log file is not YYYY-MM.jsonl with mode 600"
 

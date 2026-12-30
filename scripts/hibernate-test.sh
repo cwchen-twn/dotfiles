@@ -2,14 +2,10 @@
 # install/debian/hibernate.sh on a fake machine (7845 MB of RAM, a 7.9 GB swap partition, so the swap file must be
 # 24576 MB): the upgrade from resume-on-the-partition, a rerun, an existing smaller file, failing swapoff and
 # fallocate, a full disk and a partition that is big enough. The script runs as a copy with its absolute paths moved
-# into a scratch dir and its system commands stubbed: it has no override of its own. Linux only (GNU stat, truncate).
+# into a scratch dir and its system commands stubbed: it has no override of its own.
 # shellcheck disable=SC2016 # the stubs' $ is meant literally
 set -euo pipefail
 
-[ "$(uname)" = Linux ] || {
-    echo "skip    hibernate.sh is Linux only"
-    exit 0
-}
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
