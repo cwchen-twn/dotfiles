@@ -242,6 +242,16 @@ git -C "$repo" worktree add -q --no-track -b other-branch "$repo/.claude/worktre
 ROUTES=""
 t ready-wrong-branch 1 "devflow: $repo/.claude/worktrees/388-x is on branch 'other-branch', not 388-<slug>" "" -- ready 388 --body-file "$body"
 
+# the pre-push gate refuses: its reason is on the hook's stdout, and git's own error comes last
+mk ready-hook-refuses
+mkbranch 388-paved-road
+printf '#!/bin/sh\necho "FAIL the gate says why"\nexit 1\n' >"$repo/.git/hooks/pre-push"
+chmod +x "$repo/.git/hooks/pre-push"
+ROUTES=$r_issue
+WANT_PREV="FAIL the gate says why"
+t ready-hook-refuses 1 "devflow: git push -u failed: error: failed to push some refs to *" "$q_issue" -- ready 388 --body-file "$body"
+! git -C "$cbare" rev-parse -q --verify refs/heads/388-paved-road >/dev/null || bad ready-hook-refuses "the branch was pushed"
+
 mk ready-no-worktree
 ROUTES=""
 t ready-no-worktree 1 "devflow: expected one worktree .claude/worktrees/388-*, found 0" "" -- ready 388 --body-file "$body"

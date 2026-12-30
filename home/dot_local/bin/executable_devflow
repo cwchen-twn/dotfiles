@@ -1596,7 +1596,12 @@ def cmd_ready(ctx, a):
         die(f"{body_file} claims 'Merge: agent (agreed in plan)', but the plan of issue {n} has no Merge: agent line")
     title = ctx.forge.draft_title(subjects[0])
 
-    git("push", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}", cwd=wt, timeout=1800)
+    p = run(["git", "push", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}"], cwd=wt, timeout=1800)
+    if p.returncode:
+        # pre-commit prints the pre-push gate's failure on stdout, and git's own error on stderr doesn't say why
+        for line in p.stdout.rstrip().split("\n")[-60:]:
+            print(printable(line), file=sys.stderr)
+        die(f"git push -u failed: {p.stderr.strip()}")
     pr = ctx.forge.create_pull(title, body, branch, target)
     num = pr.get("number") if isinstance(pr, dict) else None
     if isinstance(num, bool) or not isinstance(num, int) or num < 1:
