@@ -3,15 +3,24 @@
 # as a dry run into an empty directory. Catches broken templates, .chezmoiignore and attribute mistakes.
 # Encrypted files (no key in CI), externals (network) and scripts (never run here) are left out.
 # Also renders home/.chezmoi.toml.tmpl with fixed prompt answers (valid and invalid Claude profile names), and as
-# macOS, Ubuntu and arm64, which it refuses.
+# macOS, Ubuntu and arm64, which it refuses. Then devices.yaml (#499): each listed device, unlisted machines, every
+# mistake the config template refuses, and the check that stops on a chezmoi.toml that lags behind.
 set -eu
+
+# The pre-push hook exports GIT_DIR and friends: left set, the `git init` of the scratch copy below would re-initialise
+# the real repository (from a linked worktree it can write core.bare=true to its shared config). Drop them, and the
+# user's config, before the first git or chezmoi call.
+# shellcheck disable=SC2046 # one variable name per word
+unset $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p')
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 dest=$(mktemp -d)
 log=$(mktemp)
 cfg=$(mktemp -d) # a directory: chezmoi picks the config format from the file's extension
 empty_toml=$cfg/empty.toml
 out=$cfg/chezmoi.toml
-: >"$empty_toml"
+# an unlisted machine, whichever machine runs the test
+printf '[data]\ndmiProduct = "ci"\n' >"$empty_toml"
 trap 'rm -rf "$dest" "$log" "$cfg"' EXIT
 mkdir -p build
 status=0
@@ -22,7 +31,8 @@ chezmoi --source home --config ci/chezmoi.toml --persistent-state build/chezmois
 grep -v 'config file template has changed' "$log" >&2 || true
 
 # The config template only prompts, so the apply above never renders it. Prompt keys are the prompt text and the
-# flag value is CSV (the profile prompt has a comma, so it is quoted). An empty *.toml stands in for the config.
+# flag value is CSV (the profile prompt has a comma, so it is quoted). A *.toml with only dmiProduct stands in for the
+# config.
 prompt='Extra Claude Code profiles (comma-separated names, empty for none)'
 render_config() { # <profiles> [chezmoi flag ...]
     profiles=$1
@@ -64,4 +74,266 @@ refused() { # <os> <arch> <os-release id>
 refused darwin amd64 debian
 refused linux amd64 ubuntu
 refused linux arm64 debian
+# devices.yaml (#499). The tests work on a copy of the source, which they can break, with a real `chezmoi init` whose
+# stdin is closed: a prompt that no flag answers then fails, so a listed machine that is asked more than the four
+# questions every machine answers shows.
+tree=$cfg/tree
+conf=$cfg/machine.toml
+dest2=$cfg/dest
+mkdir -p "$tree/ansible/vars" "$dest2"
+cp -R home .chezmoiroot devices.yaml "$tree"
+cp ansible/vars/main.yml "$tree/ansible/vars"
+git init -q "$tree"
+[ -e "$tree/.git" ] || {
+    echo "chezmoi-test: git init did not create $tree/.git" >&2
+    exit 1
+}
+
+fail() {
+    echo "chezmoi-test: $*" >&2
+    status=1
+}
+czt() {
+    chezmoi --source "$tree" --config "$conf" --persistent-state "$cfg/state.boltdb" --cache "$cfg/cache" \
+        --destination "$dest2" --no-tty "$@" </dev/null >"$log" 2>&1
+}
+data() { # <python expression over d, the machine's data>
+    chezmoi --source "$tree" --config "$conf" --persistent-state "$cfg/state.boltdb" --cache "$cfg/cache" \
+        data --format json | python3 -I -c "import json, sys; d = json.load(sys.stdin); print($1)"
+}
+# The answers every machine gives, listed or not. The profiles prompt has a comma, so it is quoted for the CSV flag.
+common='Git user name=ci,Git user email=ci@example.invalid,SSH key file in ~/.ssh used for git hosts=id_ed25519_ci'
+# chezmoi init on a machine with this product name. dmiProduct goes back into the data afterwards: the config
+# template never writes it. $saved holds answers the chezmoi.toml already has.
+saved=
+init_machine() { # <product> [chezmoi init flag ...]
+    product=$1
+    shift
+    printf '[data]\ndmiProduct = "%s"\n%s' "$product" "$saved" >"$conf"
+    czt init --promptString "$common" --promptString "\"$prompt=work\"" "$@" || return 1
+    if grep -q dmiProduct "$conf"; then
+        fail 'chezmoi.toml.tmpl wrote dmiProduct'
+    fi
+    sed -i "/^\[data\]\$/a dmiProduct = \"$product\"" "$conf"
+}
+dry_apply() { czt apply --dry-run --exclude encrypted,externals,scripts; }
+
+# Every listed device, named by devices.yaml itself: its choices are its entry's, and its apply goes through.
+printf '' >"$conf"
+# shellcheck disable=SC2016 # a chezmoi template, not shell
+if ! czt execute-template '{{ range $n, $d := include (joinPath .chezmoi.workingTree "devices.yaml") | fromYaml }}{{ printf "%s|%s\n" $n $d.product }}{{ end }}' \
+    || [ ! -s "$log" ]; then
+    cat "$log" >&2
+    fail 'devices.yaml: no device listed, or it does not parse'
+fi
+cp "$log" "$cfg/devices"
+while IFS='|' read -r name product; do
+    if ! init_machine "$product"; then
+        cat "$log" >&2
+        fail "$name: chezmoi init failed, or asked more than name, email, SSH key and Claude profiles"
+        continue
+    fi
+    # shellcheck disable=SC2016
+    czt execute-template '{{ includeTemplate "device" . }}' || fail "$name: the device template failed"
+    cp "$log" "$cfg/entry.json"
+    got=$(data "[k for k in ('device', 'role', 'gui', 'hidpi', 'devops', 'runtimes', 'desktop', 'extras') if d.get(k, '') != json.load(open('$cfg/entry.json'))[k]] or d['device']")
+    [ "$got" = "$name" ] || fail "$name: chezmoi.toml does not hold the entry's choices: $got"
+    dry_apply || {
+        cat "$log" >&2
+        fail "$name: apply failed"
+    }
+done <"$cfg/devices"
+
+# An unlisted machine works from its answers alone: role, GUI, HiDPI and the checklists.
+answers() { # <role> <gui> <hidpi> <devops> <runtimes> <apps> <extras>, lists separated by /
+    init_machine unlisted-box \
+        --promptChoice "Role of this machine=$1" --promptBool "Graphical desktop (GUI)=$2" \
+        --promptBool "HiDPI screen (2x scale)=$3" --promptMultichoice "DevOps tools=$4" \
+        --promptMultichoice "Language runtimes=$5" --promptMultichoice "Desktop apps=$6" \
+        --promptMultichoice "Extras=$7"
+}
+unlisted() { # <label> <expected data> <answers ...>
+    label=$1
+    want=$2
+    shift 2
+    if ! answers "$@"; then
+        cat "$log" >&2
+        fail "unlisted, $label: chezmoi init failed"
+        return
+    fi
+    got=$(data "'|'.join(str(d[k]) for k in ('device', 'role', 'gui', 'hidpi', 'devops', 'runtimes', 'desktop', 'extras'))")
+    [ "$got" = "$want" ] || fail "unlisted, $label: chezmoi.toml holds $got, not $want"
+    dry_apply || {
+        cat "$log" >&2
+        fail "unlisted, $label: apply failed"
+    }
+}
+unlisted 'a dev-server with Brave' "|dev-server|False|False|['docker']|['go']|['brave']|['postgres']" \
+    dev-server false false docker go brave postgres
+unlisted 'a desktop with a screen' "|desktop|True|True|['qemu']|['node']|['kitty', 'brave']|['mint']" \
+    desktop true true qemu node kitty/brave mint
+# Nothing selected. No flag answers a multichoice with nothing ("X=" is one empty string), so the lists are saved ones.
+saved='devops = []
+runtimes = []
+desktop = []
+extras = []
+'
+if ! init_machine unlisted-box --promptChoice "Role of this machine=laptop" \
+    --promptBool "Graphical desktop (GUI)=false" --promptBool "HiDPI screen (2x scale)=false"; then
+    cat "$log" >&2
+    fail 'unlisted, nothing selected: chezmoi init failed'
+else
+    dry_apply || {
+        cat "$log" >&2
+        fail 'unlisted, nothing selected: apply failed'
+    }
+fi
+saved=
+
+# A saved app that needs a GUI, on a machine that answers it has none.
+printf '[data]\ndmiProduct = "unlisted-box"\ndesktop = ["kitty"]\n' >"$conf"
+if czt init --promptString "$common" --promptChoice "Role of this machine=dev-server" \
+    --promptBool "Graphical desktop (GUI)=false" --promptBool "HiDPI screen (2x scale)=false" \
+    --promptMultichoice "DevOps tools=docker" --promptMultichoice "Language runtimes=go" \
+    --promptMultichoice "Extras=mint"; then
+    fail 'unlisted: kitty was accepted without a GUI'
+elif ! grep -qF 'desktop app "kitty" needs a GUI, but gui is false' "$log"; then
+    cat "$log" >&2
+    fail 'unlisted: kitty without a GUI failed, but not with its message'
+fi
+
+# The mistakes and the stale cases run on a fixture of their own, so that they don't depend on which machines and apps
+# devices.yaml lists today. The entry the edits change is the last one, so that a range on it ends with the file.
+cat >"$cfg/devices.yaml" <<'EOF'
+fix-laptop:
+  product: Fixture Laptop
+  role: laptop
+  gui: true
+  hidpi: true
+  desktop: [brave, kitty, fcitx5]
+  devops: [docker, qemu]
+  runtimes: [go]
+  extras: [postgres]
+
+fix-dev-server:
+  product: Fixture Dev-server
+  role: dev-server
+  gui: false
+  hidpi: false
+  desktop: [brave]
+  devops: [docker]
+  runtimes: [go]
+  extras: [postgres]
+EOF
+cp "$cfg/devices.yaml" "$tree/devices.yaml"
+
+# Every mistake in devices.yaml stops chezmoi init, on any machine, naming the entry and the value. Each is one edit
+# of the fixture, which the first run accepts.
+valid() { answers laptop true false docker go brave postgres; }
+valid || {
+    cat "$log" >&2
+    fail 'the fixture devices.yaml was refused'
+}
+bad() { # <sed script> <message>
+    sed "$1" "$cfg/devices.yaml" >"$tree/devices.yaml"
+    if cmp -s "$cfg/devices.yaml" "$tree/devices.yaml"; then
+        fail "the edit '$1' changed nothing"
+    elif valid; then
+        fail "devices.yaml with '$1' was accepted"
+    elif ! grep -qF "$2" "$log"; then
+        cat "$log" >&2
+        fail "devices.yaml with '$1' failed, but not with: $2"
+    fi
+}
+d='/^fix-dev-server:/,$'
+e='devices.yaml: entry "fix-dev-server":'
+bad "$d s/desktop: \[brave\]/desktop: [brave, emacs]/" "$e unknown app \"emacs\" in desktop"
+bad "$d s/devops: \[/devops: [ansible, /" "$e unknown tool \"ansible\" in devops"
+bad "$d s/runtimes: \[/runtimes: [ruby, /" "$e unknown runtime \"ruby\" in runtimes"
+bad "$d s/extras: \[/extras: [nvidia, /" "$e unknown extra \"nvidia\" in extras"
+bad "$d s/role: dev-server/role: workstation/" "$e unknown role \"workstation\""
+# the name the dev-server role had while it was being written
+bad "$d s/role: dev-server/role: server/" "$e unknown role \"server\""
+bad "$d s/  role: dev-server/  role: dev-server\n  color: red/" "$e unknown key \"color\""
+bad "$d{/hidpi:/d}" "$e missing key \"hidpi\""
+bad "$d s/gui: false/gui: maybe/" "$e gui must be true or false, not \"maybe\""
+bad "$d s/extras: .*/extras: postgres/" "$e extras must be a list, not \"postgres\""
+bad "$d s/product: .*/product: ''/" "$e product must be a non-empty string"
+bad "$d s/product: .*/product: Fixture Laptop/" 'entries "fix-dev-server" and "fix-laptop" have the same product "Fixture Laptop"'
+bad "$d s/desktop: \[brave\]/desktop: [brave, kitty]/" "$e desktop app \"kitty\" needs a GUI, but gui is false"
+cp "$cfg/devices.yaml" "$tree/devices.yaml"
+
+# Saved choices that differ from the machine's entry stop every command that reads the source, with the way out.
+stale() { # <what differs> <message>, on the config in $conf
+    if dry_apply; then
+        fail "stale ($1): apply went through"
+    elif ! grep -qF "chezmoi.toml is out of date: it $2" "$log" || ! grep -qF 'Run: chezmoi apply --init' "$log"; then
+        cat "$log" >&2
+        fail "stale ($1): failed, but not with: $2"
+    fi
+}
+init_machine 'Fixture Laptop' || fail 'fix-laptop: chezmoi init failed'
+cp "$conf" "$cfg/listed.toml"
+edited() { # <what differs> <sed script> <message>: one edit of the listed machine's chezmoi.toml
+    sed "$2" "$cfg/listed.toml" >"$conf"
+    if cmp -s "$cfg/listed.toml" "$conf"; then
+        fail "the edit '$2' changed nothing"
+    else
+        stale "$1" "$3"
+    fi
+}
+entry='differs from devices.yaml entry "fix-laptop" in'
+edited role 's/^role = .*/role = "dev-server"/' "$entry role."
+edited hidpi 's/^hidpi = .*/hidpi = false/' "$entry hidpi."
+edited 'an app less' 's/^\(desktop = .*\)"kitty", /\1/' "$entry desktop."
+edited 'an extra more' 's/^extras = \[/extras = ["nvidia-cuda", /' "$entry extras."
+# a chezmoi.toml from before devices.yaml: no missing-key error from the templates that are read first
+edited 'no new keys' '/^\(device\|role\|gui\|hidpi\) = /d' "$entry device, role, gui, hidpi."
+grep -qF '.chezmoiexternal.toml.tmpl' "$log" || fail 'stale: the file chezmoi reads first does not check'
+# the order of a list is not a difference
+sed 's/^desktop = \["brave", \(.*\)\]$/desktop = [\1, "brave"]/' "$cfg/listed.toml" >"$conf"
+if cmp -s "$cfg/listed.toml" "$conf" || ! dry_apply; then
+    cat "$log" >&2
+    fail 'stale: a reordered list was not accepted'
+fi
+
+# The entry changes under the machine's unchanged chezmoi.toml.
+moved() { # <what differs> <sed script of devices.yaml> <message>
+    sed "$2" "$cfg/devices.yaml" >"$tree/devices.yaml"
+    cp "$cfg/listed.toml" "$conf"
+    if cmp -s "$cfg/devices.yaml" "$tree/devices.yaml"; then
+        fail "the edit '$2' changed nothing"
+    else
+        stale "$1" "$3"
+    fi
+    cp "$cfg/devices.yaml" "$tree/devices.yaml"
+}
+gone='holds the choices of devices.yaml entry "fix-laptop", which no longer matches this machine.'
+moved 'entry removed' '/^fix-laptop:/,/^fix-dev-server:/{/^fix-dev-server:/!d}' "$gone"
+moved 'product changed' 's/product: Fixture Laptop/product: Fixture Laptop 2/' "$gone"
+moved 'entry renamed' 's/^fix-laptop:/fix-notebook:/' 'differs from devices.yaml entry "fix-notebook" in device.'
+
+# An unlisted machine: a chezmoi.toml without the new keys, and a machine that gets listed.
+printf '[data]\ndmiProduct = "unlisted-box"\ndesktop = []\ndevops = []\nruntimes = []\nextras = []\n' >"$conf"
+stale 'unlisted, no new keys' 'lacks device, role, gui, hidpi.'
+valid || fail 'unlisted: chezmoi init failed'
+sed "$d s/product: .*/product: unlisted-box/" "$cfg/devices.yaml" >"$tree/devices.yaml"
+stale 'unlisted, then listed' 'differs from devices.yaml entry "fix-dev-server" in'
+cp "$cfg/devices.yaml" "$tree/devices.yaml"
+
+# .chezmoiignore checks too, for a source without externals.
+rm "$tree/home/.chezmoiexternal.toml.tmpl"
+edited 'no externals' 's/^role = .*/role = "dev-server"/' "$entry role."
+grep -qF '.chezmoiignore' "$log" || fail 'stale: .chezmoiignore does not check'
+cp home/.chezmoiexternal.toml.tmpl "$tree/home"
+
+# The way out: apply --init rewrites chezmoi.toml and applies in one run.
+sed '/^\(device\|role\|gui\|hidpi\) = /d' "$cfg/listed.toml" >"$conf"
+stale 'before apply --init' "$entry"
+if ! czt apply --init --exclude encrypted,externals,scripts; then
+    cat "$log" >&2
+    fail 'stale: apply --init did not go through'
+elif ! grep -qF 'device = "fix-laptop"' "$conf" || [ ! -f "$dest2/.tmux.conf" ]; then
+    fail 'stale: apply --init did not rewrite chezmoi.toml, or applied nothing'
+fi
 exit "$status"
