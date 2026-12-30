@@ -43,7 +43,7 @@ SDDM
     echo '# Managed by ansible (dotfiles labwc role): the compositor of the SDDM greeter.'
     echo '[core]'
     echo 'idle-time=0'
-    # Retina MacBooks (devices.yaml's hidpi, which the installer doesn't read): the greeter at 2x.
+    # Retina MacBooks (as chezmoi init's hidpi default; the installer doesn't read devices.yaml): the greeter at 2x.
     if grep -qE '^MacBookPro1[0-9],|^MacBook(8|9|10),' /sys/class/dmi/id/product_name 2>/dev/null; then
         printf '[output]\nname=eDP-1\nscale=2\n'
     fi

@@ -46,7 +46,9 @@
 {{-   $role = promptChoiceOnce . "role" "Role of this machine" $rolesAll "laptop" -}}
 {{- /* A machine set up with no desktop app had no GUI. */ -}}
 {{-   $gui = promptBoolOnce . "gui" "Graphical desktop (GUI)" (not (and (hasKey . "desktop") (not .desktop))) -}}
-{{-   $hidpi = promptBoolOnce . "hidpi" "HiDPI screen (2x scale)" false -}}
+{{- /* Retina MacBooks (MacBookPro10+, 12" MacBook); install/debian/late.sh matches the same. */ -}}
+{{-   $retina := regexMatch "^MacBookPro1[0-9],|^MacBook(8|9|10)," (includeTemplate "product-name" .) -}}
+{{-   $hidpi = promptBoolOnce . "hidpi" "HiDPI screen (2x scale)" $retina -}}
 {{-   $devops = promptMultichoiceOnce . "devops" "DevOps tools" $devopsAll $devopsAll -}}
 {{-   $runtimes = promptMultichoiceOnce . "runtimes" "Language runtimes" $runtimesAll $runtimesAll -}}
 {{-   $desktopChoices := $desktopAll -}}

@@ -1,0 +1,4 @@
+{{- /* This machine's DMI product name, or "" where there is none. "dmiProduct" in the data stands in for it, for tests
+       only: the config template never writes it. */ -}}
+{{- $f := "/sys/class/dmi/id/product_name" -}}
+{{- if hasKey . "dmiProduct" }}{{ .dmiProduct }}{{ else if stat $f }}{{ trim (include $f) }}{{ end -}}

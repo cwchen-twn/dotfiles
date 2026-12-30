@@ -234,6 +234,26 @@ valid || {
     cat "$log" >&2
     fail 'the fixture devices.yaml was refused'
 }
+# An unlisted Retina MacBook is offered HiDPI by default, and nothing else is (--promptDefaults takes every default).
+hidpi_default() { # <product> <True or False>: what a machine with this product name saves
+    init_machine "$1" --promptDefaults || {
+        cat "$log" >&2
+        fail "$1: chezmoi init with the defaults failed"
+    }
+    [ "$(data "d['hidpi']")" = "$2" ] || fail "$1: hidpi does not default to $2"
+}
+hidpi_default MacBookPro14,1 True
+hidpi_default MacBook9,1 True
+hidpi_default MacBookPro9,2 False
+hidpi_default unlisted-box False
+# the check can fail: with another pattern the Retina MacBook is offered none
+sed -i 's/"^MacBookPro1\[0-9\],/"^MacBookPro2[0-9],/' "$tree/home/.chezmoi.toml.tmpl"
+if cmp -s home/.chezmoi.toml.tmpl "$tree/home/.chezmoi.toml.tmpl"; then
+    fail 'the edit of the Retina pattern changed nothing'
+elif init_machine MacBookPro14,1 --promptDefaults && [ "$(data "d['hidpi']")" = True ]; then
+    fail 'a broken Retina pattern was not noticed'
+fi
+cp home/.chezmoi.toml.tmpl "$tree/home"
 bad() { # <sed script> <message>
     sed "$1" "$cfg/devices.yaml" >"$tree/devices.yaml"
     if cmp -s "$cfg/devices.yaml" "$tree/devices.yaml"; then
