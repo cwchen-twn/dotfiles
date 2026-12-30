@@ -19,16 +19,20 @@
           Unsupported system ({{ ansible_facts['distribution'] }} on {{ ansible_facts['architecture'] }}):
           only Debian on amd64 is supported.
         quiet: true
-    - name: The role, gui and hidpi of this machine are given
+    - name: The choices of this machine are given
       ansible.builtin.assert:
         that:
           - device_role | default('') in ['laptop', 'desktop', 'dev-server']
           - gui is defined
           - hidpi is defined
+          - devops is defined
+          - runtimes is defined
+          - desktop is defined
+          - extras is defined
         fail_msg: >-
-          device_role must be laptop, desktop or dev-server (it is "{{ device_role | default('') }}"), and gui and hidpi
-          must be given too. chezmoi apply passes all three from chezmoi.toml; by hand, add
-          -e device_role=ROLE -e gui=true|false -e hidpi=true|false, what devices.yaml gives this machine.
+          device_role must be laptop, desktop or dev-server (it is "{{ device_role | default('') }}"), and gui, hidpi,
+          devops, runtimes, desktop and extras must be given too. Run chezmoi apply, which passes them all from
+          chezmoi.toml: a value left out or made up would undo this machine's settings.
         quiet: true
   roles:
     - base

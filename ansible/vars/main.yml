@@ -1,12 +1,8 @@
 ---
-# Play variables of setup.yml, shared with optional-apps.yml. The selections come as extra vars, which win.
-devops: []
-runtimes: []
-desktop: []
-extras: []
-# device_role (laptop, desktop or dev-server), gui (a graphical desktop) and hidpi (a 2x screen) are devices.yaml's
-# role, gui and hidpi, passed by chezmoi. None has a default: setup.yml stops without them, since a default would undo
-# the machine's settings (without hidpi, a MacBook's 2x login screen).
+# Play variables of setup.yml, shared with optional-apps.yml. This machine's choices come as extra vars from chezmoi:
+# device_role (laptop, desktop or dev-server), gui (a graphical desktop), hidpi (a 2x screen) and the lists devops,
+# runtimes, desktop and extras, all as in devices.yaml. None has a default: setup.yml stops without them, since a
+# default would undo the machine's settings (no hidpi: a MacBook's 2x login screen; no desktop: the panel's apps).
 user: "{{ ansible_facts['env'].SUDO_USER | default(ansible_facts['user_id']) }}"
 home: "{{ lookup('env', 'HOME') }}"
 keyrings: /etc/apt/keyrings
