@@ -71,7 +71,7 @@ limit: `gh auth login`, then `chezmoi apply` (re-runs only what changed or faile
 ## Fresh Debian install from USB (laptops)
 
 `install/debian/` builds an unattended Debian netinst ISO: Debian testing (forky) + LXQt on Wayland, no disk
-encryption, GPT/EFI/ext4. The ISO is Debian's weekly testing netinst, so the installer and the system it installs are
+encryption, GPT/EFI/ext4. The ISO is Debian's daily testing netinst, so the installer and the system it installs are
 both forky, the same system this repo runs (#57, #66). A stable netinst can't install testing: its installer sets the
 target to its own release whatever the preseed says.
 
@@ -79,12 +79,12 @@ target to its own release whatever the preseed says.
 cdisk iso build install/debian --write sdX   # asks username, full name, Wi-Fi and passwords; writes the stick
 ```
 
-`cdisk` is the catopia-disk CLI (mise installs it); `iso build` needs xorriso and `--write` needs udisks2, both from the
-desktop Ansible role. It downloads the weekly testing netinst (`~/.cache/catopia-disk/`, checked against Debian's
-`SHA256SUMS`, downloaded again when a new weekly build is out), renders the profile (`install/debian/profile.toml`)
-and leaves `./debian-forky-<hostname>.iso` (mode 0600:
-it holds the password hash and the Wi-Fi password). Without `--write` it only builds. `sdX` is the whole USB disk, such
-as `sdb`: cdisk refuses an internal disk. Every value has a default or is asked in the form, and can come from
+`cdisk` is the catopia-disk CLI (mise installs it); `iso build` needs xorriso and `--write` needs udisks2, both from
+the desktop Ansible role. It downloads the daily testing netinst (`~/.cache/catopia-disk/`, checked against Debian's
+`SHA256SUMS`, downloaded again when a new daily build is out: ~940 MB), renders the profile
+(`install/debian/profile.toml`) and leaves `./debian-forky-<hostname>.iso` (mode 0600: it holds the password hash and
+the Wi-Fi password). Without `--write` it only builds. `sdX` is the whole USB disk, such as `sdb`: cdisk refuses an
+internal disk. Every value has a default or is asked in the form, and can come from
 `~/.config/catopia-disk/config.toml` (a `[debian]` table), `CATOPIA_DISK_<KEY>` or `--set key=value`, except the two
 secrets (`wifi_pass`, `password`), which are only typed in or fetched. The profile carries no personal value: the
 username and full name have no default.
@@ -98,7 +98,8 @@ is the chezmoi one-liner above, and log in again with "LXQt (labwc)".
 - `profile.toml`, `preseed.cfg.tmpl` and the `boot/grub/` and `isolinux/` menu templates: the profile. The installer
   answers and the boot menus are Go templates; the values, secrets included, are filled in at build time and only live
   in the ISO (mode 0600).
-- `pick-disk.sh`: picks the internal disk and zeroes its old partition tables (used drives, APFS, LVM).
+- `pick-disk.sh`: picks the internal disk and zeroes its old partition tables (used drives, APFS, LVM). It stops the
+  install, with the disks untouched, when the installer's release isn't the profile's (forky).
 - `late.sh`: points SDDM's greeter at weston (2x on Retina MacBooks; forky's desktop task brings no X server), drops
   `~/bootstrap.sh` and writes a NetworkManager profile for the install's Wi-Fi (WPA2-PSK, PMF optional:
   NetworkManager's automatic choice of WPA3-SAE fails on WPA2/WPA3 mixed APs with the MacBook's Broadcom chip).

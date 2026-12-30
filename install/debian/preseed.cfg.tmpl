@@ -1,5 +1,5 @@
 #_preseed_V1
-# Unattended Debian testing (forky) + LXQt on Wayland, from the weekly testing netinst. Rendered by catopia-disk
+# Unattended Debian testing (forky) + LXQt on Wayland, from the daily testing netinst. Rendered by catopia-disk
 # (cdisk iso build install/debian, a Go template): the values (Wi-Fi, password hash) only ever exist in the generated ISO,
 # never in this public repo.
 # WARNING: wipes the first non-USB disk without asking.
@@ -44,11 +44,13 @@ d-i clock-setup/utc boolean true
 d-i time/zone string {{.timezone}}
 d-i clock-setup/ntp boolean true
 
-### Disk: pick the internal disk, wipe old partition tables/LVM/RAID, GPT + EFI + ext4 root + swap (size from the build)
-d-i partman/early_command string sh /cdrom/preseed/pick-disk.sh
+### Disk: pick the internal disk, wipe old partition tables/LVM/RAID, GPT + EFI + ext4 root + swap (size from the build).
+# The 1 MB biosgrub partition is where GRUB embeds itself on GPT when the machine boots in BIOS mode.
+d-i partman/early_command string sh /cdrom/preseed/pick-disk.sh {{.release}}
 d-i partman-auto/method string regular
 d-i partman-auto/expert_recipe string \
     rootswap :: \
+        1 1 1 free $iflabel{ gpt } $reusemethod{ } method{ biosgrub } . \
         538 538 1075 free $iflabel{ gpt } $reusemethod{ } method{ efi } format{ } . \
         10000 1000000 -1 ext4 $primary{ } $bootable{ } method{ format } format{ } use_filesystem{ } filesystem{ ext4 } mountpoint{ / } . \
         {{mb .swap}} {{mb .swap}} {{mb .swap}} linux-swap $primary{ } method{ swap } format{ } .

@@ -1,23 +1,26 @@
 # The unattended Debian installer ISO (forky + LXQt on Wayland, preseeded), built by catopia-disk:
 #   cdisk iso build install/debian [--write sdX]
-# The base is Debian's weekly testing netinst, so the installer, its kernel and its components (udebs) are forky's, the
-# system it installs and the one this repo runs. A stable netinst won't do: its installer sets the target to its own
-# release (stable) whatever the preseed's mirror/suite says.
+# The base is Debian's daily testing netinst, so the installer, its kernel and its components (udebs) are forky's, the
+# system it installs and the one this repo runs. Daily, not weekly: right after a kernel update an image can boot one
+# kernel and carry the modules of the next ("No kernel modules were found"), and the weekly one then stays broken for a
+# week or more (#438). A stable netinst won't do: its installer sets the target to its own release (stable) whatever
+# the preseed's mirror/suite says.
 # The repo is public, so this file holds no personal value: the user name, full name, Wi-Fi and password are asked for
 # (or come from ~/.config/catopia-disk/config.toml, CATOPIA_DISK_<KEY> or --set; the two secrets only from the form).
 name = "debian"
-description = "Debian forky + LXQt on Wayland, from the weekly testing netinst, preseeded"
+description = "Debian forky + LXQt on Wayland, from the daily testing netinst, preseeded"
 output = "debian-{{.release}}-{{.hostname}}.iso"
 
 [base]
-mirror = "https://cdimage.debian.org/cdimage/weekly-builds/amd64/iso-cd/"
+mirror = "https://cdimage.debian.org/cdimage/daily-builds/daily/arch-latest/amd64/iso-cd/"
 checksums = "SHA256SUMS"
-# The testing image has no version number: "testing" is the version, and a new weekly build replaces the cached copy
+# The testing image has no version number: "testing" is the version, and a new daily build replaces the cached copy
 # (cdisk downloads again when the cached ISO no longer matches SHA256SUMS).
 iso = 'debian-(?P<version>testing)-amd64-netinst\.iso'
 
 # The installer's components (udebs) and the target both come from forky (preseed: mirror/suite, mirror/udeb/suite).
-# When forky becomes stable, the weekly testing image moves on to the next release: add it here and in the preseed.
+# When forky becomes stable, the testing image moves on to the next release, and pick-disk.sh stops the install before
+# it touches a disk: change the release here and in the preseed.
 [releases]
 forky = "forky"
 
@@ -59,7 +62,7 @@ hint = "an xkb layout such as us or latam"
 
 [[field]]
 key = "swap"
-prompt = "Swap size (at least the target's RAM, to hibernate)"
+prompt = "Swap partition (below the target's RAM + 16G, hibernation uses a /swapfile)"
 type = "size"
 default = "16G"
 min = "1G"
