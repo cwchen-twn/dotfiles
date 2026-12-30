@@ -4,6 +4,8 @@ devops: []
 runtimes: []
 desktop: []
 extras: []
+# A graphical desktop (devices.yaml's gui, passed by chezmoi). Run by hand without it: yes when an app is selected.
+gui: "{{ desktop | length > 0 }}"
 user: "{{ ansible_facts['env'].SUDO_USER | default(ansible_facts['user_id']) }}"
 home: "{{ lookup('env', 'HOME') }}"
 keyrings: /etc/apt/keyrings

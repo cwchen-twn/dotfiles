@@ -54,7 +54,7 @@ list=
 for app in $apps; do list="$list${list:+,}\"$app\""; done
 status=0
 ansible-playbook optional-apps.yml --ask-become-pass \
-    -e {{ dict "devops" .devops "runtimes" .runtimes "desktop" .desktop "extras" .extras | toJson | quote }} \
+    -e {{ dict "devops" .devops "runtimes" .runtimes "desktop" .desktop "extras" .extras "gui" .gui | toJson | quote }} \
     -e "{\"retry_apps\": [$list]}" || status=$?
 apps=$(recorded)
 if [ -n "$apps" ]; then

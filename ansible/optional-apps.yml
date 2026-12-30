@@ -29,7 +29,7 @@
       ansible.builtin.include_role: { name: desktop, tasks_from: optional-apps }
     # LXQt lists a favorite only once its .desktop file exists: this adds an app installed just now to panel and menu.
     - name: LXQt settings, when an app was installed
-      when: optional_apps_installed | default([]) | length > 0
+      when: gui | bool and optional_apps_installed | default([]) | length > 0
       block:
         - name: Boot theme images (the lxqt role's wallpaper)
           ansible.builtin.include_role: { name: boottheme, tasks_from: images }

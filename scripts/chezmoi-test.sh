@@ -221,7 +221,7 @@ fix-dev-server:
   gui: false
   hidpi: false
   desktop: [brave]
-  devops: [docker]
+  devops: [docker, tailscale]
   runtimes: [go]
   extras: [postgres]
 EOF
@@ -336,4 +336,124 @@ if ! czt apply --init --exclude encrypted,externals,scripts; then
 elif ! grep -qF 'device = "fix-laptop"' "$conf" || [ ! -f "$dest2/.tmux.conf" ]; then
     fail 'stale: apply --init did not rewrite chezmoi.toml, or applied nothing'
 fi
+
+# What gui and role decide (#499), on the fixture's dev-server entry with only those two changed. It selects Brave alone,
+# so whatever differs between gui true and false is the GUI's doing and not an app's.
+dev_server_is() { # <role> <gui>
+    sed "$d s/role: dev-server/role: $1/;$d s/gui: false/gui: $2/" "$cfg/devices.yaml" >"$tree/devices.yaml"
+    init_machine 'Fixture Dev-server' || {
+        cat "$log" >&2
+        fail "$1, gui $2: chezmoi init failed"
+    }
+}
+cz() {
+    chezmoi --source "$tree" --config "$conf" --persistent-state "$cfg/state.boltdb" --cache "$cfg/cache" \
+        --destination "$dest2" --no-tty "$@" 2>"$log"
+}
+template() { # <source file>: what this machine renders it to, into $cfg/rendered
+    cz execute-template <"$tree/home/$1" >"$cfg/rendered" || {
+        cat "$log" >&2
+        fail "$1 did not render"
+    }
+}
+render() { # one line per thing this machine gets, into $cfg/render
+    cz managed --exclude externals,scripts >"$cfg/render" || {
+        cat "$log" >&2
+        fail 'chezmoi managed failed'
+    }
+    template .chezmoiexternal.toml.tmpl
+    sed -n 's/^\["\(.*\)"\]$/external:\1/p' "$cfg/rendered" >>"$cfg/render"
+    for script in run_after_38-deskhud run_after_38-vdirsyncer run_onchange_after_36-fonts \
+        run_onchange_after_38-bt-codec run_onchange_after_39-conky; do
+        template ".chezmoiscripts/$script.sh.tmpl"
+        if grep -q . "$cfg/rendered"; then echo "script:$script" >>"$cfg/render"; fi
+    done
+    template dot_config/mise/config.toml.tmpl
+    sed -n 's/^"\{0,1\}\([^ "=]*\)"\{0,1\} = .*/mise:\1/p' "$cfg/rendered" >>"$cfg/render"
+    template dot_config/fish/conf.d/alias.fish.tmpl
+    sed -n 's/^alias \([^ ]*\) .*/alias:\1/p' "$cfg/rendered" >>"$cfg/render"
+    # the extra vars the playbook gets: a quoted JSON string after -e
+    template .chezmoiscripts/run_onchange_after_10-ansible.sh.tmpl
+    python3 -I -c '
+import json, re, sys
+quoted = re.search(r"^\s+-e (\".*\")", sys.stdin.read(), re.M).group(1)
+for key, value in json.loads(json.loads(quoted)).items():
+    print(f"ansible:{key}={json.dumps(value)}")
+' <"$cfg/rendered" >>"$cfg/render" || fail 'no extra vars in the ansible script'
+}
+# only with a GUI
+gui_only='.config/fontconfig/conf.d/50-monospace.conf .config/autostart/conky.desktop
+.config/autostart/lxqt-desktop.desktop .config/autostart/lxqt-qlipper-autostart.desktop
+.config/autostart/pasystray.desktop .config/mpv/mpv.conf .config/pulse/default.pa .config/gtk-3.0/bookmarks
+.config/labwc/rc.xml .config/kanshi/config .config/zathura/zathurarc .config/todoman/config.py .config/vdirsyncer/config
+.config/wireplumber/wireplumber.conf.d/51-bluez-codecs.conf .config/systemd/user/bt-codec.service
+.config/systemd/user/vdirsyncer.service .config/systemd/user/vdirsyncer.timer .config/fish/functions/bt-pair.fish
+.config/fish/functions/clip-img.fish .config/fish/functions/printer-add.fish .config/fish/functions/printer-rm.fish
+.config/fish/functions/printers.fish .config/fish/functions/yt.fish .local/bin/brave-decode-test .local/bin/bt-codec
+.local/bin/dnd .local/bin/keys .local/bin/lock-screen .local/bin/media-check .local/bin/screenshot .local/bin/sendkey
+.local/bin/vol .local/bin/wl-copy .local/share/applications/dnd.desktop .local/share/applications/screenshot.desktop
+external:.local/share/fonts/JetBrainsMonoNerdFont script:run_after_38-deskhud script:run_after_38-vdirsyncer
+script:run_onchange_after_36-fonts script:run_onchange_after_38-bt-codec script:run_onchange_after_39-conky
+mise:github:brndnmtthws/conky mise:github:gabm/Satty mise:pipx:todoman mise:pipx:vdirsyncer alias:nvim-keys'
+# with or without one
+always='.config/systemd/user/ssh-agent.service .config/systemd/user/taildrop-receive.service .local/bin/reboot-needed
+.local/bin/mermaid-check .config/fish/functions/mem-stat.fish .config/mise/config.toml .tmux.conf
+external:.tmux/plugins/tpm'
+problems() { # <role> <gui>: every way $cfg/render is not what such a machine gets, into $cfg/problems
+    : >"$cfg/problems"
+    for x in $gui_only; do
+        if grep -qxF -- "$x" "$cfg/render"; then
+            [ "$2" = true ] || echo "gets $x" >>"$cfg/problems"
+        else
+            [ "$2" = false ] || echo "lacks $x" >>"$cfg/problems"
+        fi
+    done
+    for x in $always "ansible:gui=$2"; do
+        grep -qxF -- "$x" "$cfg/render" || echo "lacks $x" >>"$cfg/problems"
+    done
+    x=.config/fish/functions/battery.fish
+    if grep -qxF "$x" "$cfg/render"; then
+        [ "$1" = laptop ] || echo "gets $x" >>"$cfg/problems"
+    else
+        [ "$1" != laptop ] || echo "lacks $x" >>"$cfg/problems"
+    fi
+}
+for machine in 'dev-server false' 'dev-server true' 'laptop false' 'laptop true' 'desktop true'; do
+    # shellcheck disable=SC2086 # role and gui, two words
+    dev_server_is $machine
+    render
+    # shellcheck disable=SC2086
+    problems $machine
+    if [ -s "$cfg/problems" ]; then
+        cat "$cfg/problems" >&2
+        fail "role and gui '$machine' render the lines above wrong"
+    fi
+done
+# Each kind of assertion can fail: break the condition it watches, on a dev-server without a GUI.
+dev_server_is dev-server false
+mutant() { # <source file> <sed script> <problem it must cause>
+    cp "$tree/home/$1" "$cfg/orig"
+    sed "$2" "$cfg/orig" >"$tree/home/$1"
+    if cmp -s "$cfg/orig" "$tree/home/$1"; then
+        fail "the edit '$2' of $1 changed nothing"
+    else
+        render
+        problems dev-server false
+        grep -qxF -- "$3" "$cfg/problems" || fail "$1 with '$2' was not noticed: $3"
+    fi
+    cp "$cfg/orig" "$tree/home/$1"
+}
+mutant .chezmoiignore 's/{{ if not .gui }}/{{ if false }}/' 'gets .local/bin/wl-copy'
+mutant .chezmoiignore 's/{{ if ne .role "laptop" }}/{{ if false }}/' 'gets .config/fish/functions/battery.fish'
+# shellcheck disable=SC2016 # a sed address
+mutant .chezmoiignore '$a .config/systemd/user/ssh-agent.service' 'lacks .config/systemd/user/ssh-agent.service'
+mutant .chezmoiexternal.toml.tmpl 's/{{- if .gui }}/{{- if true }}/' 'gets external:.local/share/fonts/JetBrainsMonoNerdFont'
+for script in run_after_38-deskhud run_after_38-vdirsyncer run_onchange_after_36-fonts \
+    run_onchange_after_38-bt-codec run_onchange_after_39-conky; do
+    mutant ".chezmoiscripts/$script.sh.tmpl" 's/{{ if .gui -}}/{{ if true -}}/' "gets script:$script"
+done
+mutant dot_config/mise/config.toml.tmpl 's/{{- if .gui }}/{{- if true }}/' 'gets mise:pipx:todoman'
+mutant dot_config/fish/conf.d/alias.fish.tmpl 's/{{- if .gui }}/{{- if true }}/' 'gets alias:nvim-keys'
+mutant .chezmoiscripts/run_onchange_after_10-ansible.sh.tmpl 's/"gui" .gui/"gui" true/g' 'lacks ansible:gui=false'
+cp "$cfg/devices.yaml" "$tree/devices.yaml"
 exit "$status"

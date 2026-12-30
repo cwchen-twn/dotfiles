@@ -233,6 +233,7 @@
 # ~/.config/systemd/user/three-finger-drag.service (chezmoi); tuning: ~/.config/linux-3-finger-drag/3fd-config.json.
 # https://github.com/lmr97/linux-3-finger-drag
 - name: Three-finger drag
+  when: gui | bool
   vars:
     tfd_version: v1.7.0
     cargo: "{{ home }}/.cargo/bin/cargo"
@@ -406,6 +407,7 @@
 # the sleep targets runs after resume (the system-sleep hook above runs while user sessions are still frozen).
 # yamllint disable rule:line-length
 - name: Restart three-finger drag after sleep
+  when: gui | bool
   ansible.builtin.copy:
     dest: /etc/systemd/system/dotfiles-after-sleep.service
     mode: "0644"
@@ -426,12 +428,14 @@
 
 - name: Enable it
   ansible.builtin.systemd_service: { name: dotfiles-after-sleep.service, enabled: true, daemon_reload: "{{ after_sleep.changed }}" }
+  when: gui | bool
 
 # A failed hibernation wakes straight back to the lock screen, so it says so, in a notification that stays until
 # dismissed. Two triggers: OnFailure of a plain hibernate (the low-battery one too), and the sleep hook for
 # suspend-then-hibernate, which goes back to suspend instead of failing.
 # yamllint disable rule:line-length
 - name: Failed hibernation notification
+  when: gui | bool
   block:
     - name: Notify-send
       ansible.builtin.apt: { name: libnotify-bin }
@@ -533,7 +537,7 @@
       - { section: General, option: powerLowLevel, value: "5" }
     no_extra_spaces: true
     mode: "0644"
-  when: desktop | length > 0
+  when: gui | bool
 
 # Retina screen (`hidpi`, see setup.yml): readable GRUB and console. The login screen's 2x is weston's (labwc role),
 # the session's kanshi's (chezmoi).

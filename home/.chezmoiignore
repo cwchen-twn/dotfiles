@@ -9,7 +9,7 @@
 {{ if not (has "fcitx5" .desktop) }}
 .config/fcitx5
 {{ end }}
-{{ if not .desktop }}
+{{ if not .gui }}
 .config/fontconfig
 {{ end }}
 {{ if not (has "supersonic" .desktop) }}
@@ -74,7 +74,7 @@
 !.claude/settings.json
 .claude.json
 
-{{ if not .desktop }}
+{{ if not .gui }}
 .local/bin/bt-codec
 .config/systemd/user/bt-codec.service
 .config/systemd/user/vdirsyncer.service
@@ -82,7 +82,6 @@
 .config/vdirsyncer
 .config/todoman
 .config/wireplumber
-.config/autostart/conky.desktop
 .local/bin/lock-screen
 .config/labwc
 .config/kanshi
@@ -92,6 +91,26 @@
 .local/bin/dnd
 .local/share/applications/dnd.desktop
 .local/bin/sendkey
+# session autostarts, sound and video, the file manager's bookmarks, and the helpers for printers, Bluetooth, volume,
+# the clipboard, the key cheat sheet and video playback checks
+.config/autostart
+.config/mpv
+.config/pulse
+.config/gtk-3.0
+.config/fish/functions/bt-pair.fish
+.config/fish/functions/clip-img.fish
+.config/fish/functions/printer-add.fish
+.config/fish/functions/printer-rm.fish
+.config/fish/functions/printers.fish
+.config/fish/functions/yt.fish
+.local/bin/brave-decode-test
+.local/bin/keys
+.local/bin/media-check
+.local/bin/vol
+.local/bin/wl-copy
+{{ end }}
+{{ if ne .role "laptop" }}
+.config/fish/functions/battery.fish
 {{ end }}
 
 {{ if not (has "kubernetes" .devops) }}
