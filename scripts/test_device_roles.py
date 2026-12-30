@@ -25,6 +25,8 @@ TASKS = {
     "sleep": ("ansible/roles/base/tasks/main.yml", "Sleep targets masked on a dev-server only"),
     "docker": ("ansible/roles/devops/tasks/main.yml", "Docker at boot on a dev-server only"),
     "postgres": ("ansible/roles/postgres/tasks/main.yml", "Postgres at boot on a dev-server only"),
+    "dropin": ("ansible/roles/base/tasks/main.yml", "Apt services run on any power, except on a laptop"),
+    "no_dropin": ("ansible/roles/base/tasks/main.yml", "Apt services back to AC power only, on a laptop"),
     "assert": ("ansible/setup.yml", "The role of this machine is given"),
 }
 AVOID = "Xwayland|labwc|weston|sddm|sddm-helper|lxqt-session|systemd|sshd"
@@ -58,7 +60,7 @@ def load_tasks():
         task = find(yaml.safe_load((ROOT / path).read_text()), name)
         assert task, f"{path}: no task {name!r}"
         module = next(k for k in task if k.startswith("ansible.builtin."))
-        tasks[key] = (task[module], task.get("loop"), task.get("vars", {}))
+        tasks[key] = (task[module], task.get("loop"), task.get("vars", {}), task.get("when", True))
     return tasks
 
 
@@ -86,7 +88,7 @@ def render(tasks):
         plays = []
         for role in ROLES:
             steps, templated = [], {}
-            for key, (args, loop, task_vars) in tasks.items():
+            for key, (args, loop, task_vars, when) in tasks.items():
                 if key == "assert":
                     continue
                 # debug templates the arguments as a module would get them (an omitted one is gone); they are then
@@ -96,10 +98,12 @@ def render(tasks):
                     "ansible.builtin.debug": {"msg": "{{ module_args }}"},
                     "vars": {**task_vars, "module_args": args},
                     "loop": loop or ["once"],
+                    "when": when,
                     "register": f"templated_{key}",
                 }
                 steps.append(step)
-                templated[key] = f"{{{{ templated_{key}.results | map(attribute='msg') | list }}}}"
+                ran = f"templated_{key}.results | rejectattr('skipped', 'defined')"
+                templated[key] = f"{{{{ {ran} | map(attribute='msg') | list }}}}"
             write = {"dest": str(out / role), "content": "{{ results | to_json }}"}
             steps.append({"ansible.builtin.copy": write, "vars": {"results": templated}})
             # the copy runs on the Python that runs ansible-playbook, as in ansible/inventory
@@ -138,6 +142,12 @@ def problems(results):
                 expect(role, f"{args['name']} state", args.get("state"), "started" if dev_server else None)
         expect(role, "sleep targets", [a["masked"] for a in results[role, "sleep"]], [dev_server] * 5)
         spared = AVOID + ("|dockerd|containerd|k3s|k3s-server|k3s-agent" if dev_server else "")
+        units = [f"/etc/systemd/system/apt-daily{n}.service.d/50-dotfiles-any-power.conf" for n in ("", "-upgrade")]
+        dropins = [(a["dest"], a["content"].split("\n", 1)[1]) for a in results[role, "dropin"]]
+        reset = [(unit, "[Unit]\nConditionACPower=\n") for unit in units]
+        expect(role, "AC power drop-ins", dropins, [] if role == "laptop" else reset)
+        removed = [(a["path"], a["state"]) for a in results[role, "no_dropin"]]
+        expect(role, "drop-ins removed", removed, [(unit, "absent") for unit in units] if role == "laptop" else [])
         line = f'EARLYOOM_ARGS="-r 0 --avoid (^|/)({spared})$"\n'
         expect(role, "earlyoom", results[role, "earlyoom"][0]["content"], line)
     expect("laptop", "the whole unattended-upgrades file", results["laptop", "upgrades"][0]["content"], LAPTOP_UPGRADES)
@@ -164,14 +174,30 @@ class Roles(unittest.TestCase):
             ("earlyoom", "== 'dev-server'", "== 'x'", "dev-server: earlyoom"),
             ("sleep", "== 'dev-server'", "== 'x'", "dev-server: sleep targets"),
             ("docker", "== 'dev-server'", "!= 'laptop'", "desktop: docker.service enabled"),
+            ("dropin", "!= 'laptop'", "== 'dev-server'", "desktop: AC power drop-ins"),
+            ("dropin", "!= 'laptop'", "!= 'x'", "laptop: AC power drop-ins"),
+            ("dropin", "ConditionACPower=", "ConditionACPower=true", "desktop: AC power drop-ins"),
+            ("no_dropin", "== 'laptop'", "== 'x'", "laptop: drop-ins removed"),
+            ("no_dropin", "== 'laptop'", "!= 'x'", "desktop: drop-ins removed"),
             ("postgres", "== 'dev-server'", "== 'x'", "dev-server: postgresql enabled"),
         ]:
             with self.subTest(key=key, old=old):
                 found = problems(whole | render({key: broken(tasks, key, old, new)[key]}))
                 self.assertTrue(any(line.startswith(noticed) for line in found), found)
 
+    def test_systemd_reloads_only_after_a_drop_in_changed(self):
+        base = ROOT / "ansible/roles/base/tasks/main.yml"
+        task = find(yaml.safe_load(base.read_text()), "Reload systemd after an AC power change")
+        for on, off, reloads in [(True, False, True), (False, True, True), (False, False, False)]:
+            with self.subTest(on=on, off=off):
+                step = {"name": "reload", "ansible.builtin.debug": {"msg": "reload"}, "when": task["when"]}
+                given = {"any_power_on": {"changed": on}, "any_power_off": {"changed": off}}
+                run = run_playbook([{"hosts": "localhost", "gather_facts": False, "vars": given, "tasks": [step]}])
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertEqual('"msg": "reload"' in run.stdout, reloads, run.stdout)
+
     def test_a_missing_or_unknown_role_stops_the_play(self):
-        args, _, _ = load_tasks()["assert"]
+        args = load_tasks()["assert"][0]
         step = {"ansible.builtin.assert": args}
         for given, passes in [({"device_role": r}, True) for r in ROLES] + [
             ({}, False),

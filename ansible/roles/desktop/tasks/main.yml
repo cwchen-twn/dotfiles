@@ -89,10 +89,11 @@
           ansible.builtin.apt: { name: [thunderbird, libvpx9], state: latest }
           when: "'thunderbird' in desktop and ansible_facts['distribution_release'] == 'forky'"
 
-        # Not an unattended-upgrades origin: it ignores the priority 1 above, and with trixie-security allowed it would also
-        # move dbus, WebKit, Ruby and more to trixie's builds (its own candidate code, run on a testing machine). So the
-        # daily upgrade service (on AC power only) upgrades just these after unattended-upgrades is done. --no-remove, and no "-" before the command: an
-        # upgrade that is held (apt-listbugs) or can't go through shows up as a failed unit.
+        # Not an unattended-upgrades origin: it ignores the priority 1 above, and with trixie-security allowed it would
+        # also move dbus, WebKit, Ruby and more to trixie's builds (its own candidate code, run on a testing machine).
+        # So the daily upgrade service (on a laptop, on AC power only) upgrades just these after unattended-upgrades is
+        # done. --no-remove, and no "-" before the command: an upgrade that is held (apt-listbugs) or can't go through
+        # shows up as a failed unit.
         - name: Thunderbird's daily security upgrade on testing
           when: "'thunderbird' in desktop and ansible_facts['distribution_release'] == 'forky'"
           block:

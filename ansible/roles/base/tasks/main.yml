@@ -276,6 +276,39 @@
           };
           {% endif %}
 
+    # apt-daily.service and apt-daily-upgrade.service carry ConditionACPower=true: with a disconnected mains adapter they
+    # don't run, and OnlyOnACPower above is never read. Except on a laptop, a drop-in resets it. An empty assignment
+    # resets every condition of the unit (man systemd.unit); these units have no other. A laptop has no drop-in, so a
+    # machine that becomes one again gets Debian's condition back.
+    - name: Drop-in directories of the apt services
+      ansible.builtin.file: { path: "/etc/systemd/system/{{ item }}.d", state: directory, mode: "0755" }
+      loop: [apt-daily.service, apt-daily-upgrade.service]
+      when: device_role != 'laptop'
+
+    - name: Apt services run on any power, except on a laptop
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item }}.d/50-dotfiles-any-power.conf"
+        mode: "0644"
+        content: |
+          # Managed by the dotfiles (ansible base role): run on battery and UPS power too.
+          [Unit]
+          ConditionACPower=
+      loop: [apt-daily.service, apt-daily-upgrade.service]
+      when: device_role != 'laptop'
+      register: any_power_on
+
+    - name: Apt services back to AC power only, on a laptop
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ item }}.d/50-dotfiles-any-power.conf"
+        state: absent
+      loop: [apt-daily.service, apt-daily-upgrade.service]
+      when: device_role == 'laptop'
+      register: any_power_off
+
+    - name: Reload systemd after an AC power change  # noqa: no-handler  inline on purpose
+      ansible.builtin.systemd_service: { daemon_reload: true }
+      when: any_power_on is changed or any_power_off is changed
+
 # A dev-server never sleeps. Elsewhere unmasked, so that a machine that stops being a dev-server sleeps again.
 - name: Sleep targets masked on a dev-server only
   ansible.builtin.systemd_service: { name: "{{ item }}", masked: "{{ device_role == 'dev-server' }}" }

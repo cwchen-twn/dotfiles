@@ -509,8 +509,8 @@ the panel volume menu / `pavucontrol` (profile A2DP for music, HSP/HFP when you 
 - **Version:** the ESR, from Debian's security updates. On Debian testing it comes from trixie-security, pinned for this
   package only: testing gets security releases late (153.9 was blocked while testing stayed on 153.7), and its build
   depends on `rnp`, flagged for removal over security bugs. A drop-in on `apt-daily-upgrade.service` upgrades it daily
-  on AC power; trixie-security is not an unattended-upgrades origin, because that would also move dbus and WebKit to
-  trixie's builds. The release channel is only needed for Microsoft Graph (154+).
+  (on a laptop, on AC power only); trixie-security is not an unattended-upgrades origin, because that would also move
+  dbus and WebKit to trixie's builds. The release channel is only needed for Microsoft Graph (154+).
 - **Existing machine:** add `thunderbird` to `desktop` in its `devices.yaml` entry and run `chezmoi apply --init` (an
   unlisted machine: `~/.config/chezmoi/chezmoi.toml`). Other profiles are kept, and Thunderbird opens the `dotfiles`
   one; `thunderbird -P` picks another.
