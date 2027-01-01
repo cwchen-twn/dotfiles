@@ -5,7 +5,7 @@
 # core
 lazygit = "latest"
 # renovate: datasource=github-releases depName=neovim/neovim extractVersion=^v(?<version>\d+\.\d+) versioning=loose
-"aqua:neovim/neovim" = "0.12"  # LazyVim needs >= 0.11; the minor floats, patches come with `mise up`
+"aqua:neovim/neovim" = "0.13"  # LazyVim needs >= 0.11; the minor floats, patches come with `mise up`
 glab = "latest"
 "forgejo:gitea/tea" = { version = "latest", api_url = "https://gitea.com/api/v1" }
 sops = "latest"
@@ -70,7 +70,7 @@ pnpm = "latest"
 # snacks.image draws ```mermaid blocks through it, as `mmdc`) load its dist/mermaid.min.js in headless Brave. Pinned,
 # so the check and the drawing are the same on every machine.
 # renovate: datasource=npm depName=mermaid
-"npm:mermaid" = "12.4.0"
+"npm:mermaid" = "12.4.1"
 {{- if has "claude-code" .extras }}
 # Claude Code toolkit (README "Claude Code"): spec-driven changes, and the MCP servers its browser subagents run
 # (on the installed Brave). Playwright Test itself is a per-project dev dependency.
@@ -87,7 +87,7 @@ pnpm = "latest"
 # mint's Flow backend (~/.local/bin/mint, mint skill): unofficial, drives Google Flow in Brave-as-Chrome
 # (mint ansible role) on the AI Plus credits. Pinned: it automates a private UI, so upgrades are reviewed.
 # renovate: datasource=pypi depName=gflow-cli versioning=pep440
-"pipx:gflow-cli" = "0.107.0"
+"pipx:gflow-cli" = "0.120.0"
 {{- end }}
 {{- if has "go" .runtimes }}
 go = "latest"
